@@ -1,0 +1,108 @@
+<!DOCTYPE html><html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>Slimani IA Videos Factory</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="shell"><header class="top">
+  <div class="brand-mark">S</div>
+  <div>
+    <p class="eyebrow">AI VIDEO STUDIO</p>
+    <h1>Slimani IA Videos Factory</h1>
+  </div>
+</header>
+
+<section class="intro">
+  <span class="pill">AI VIDEO FACTORY</span>
+  <h2>Turn your videos into new productions.</h2>
+  <p>
+    Upload a source video for topic understanding.
+    The final production will use completely new scenes
+    and an engaging English voiceover.
+  </p>
+</section>
+
+<section class="panel">
+  <h3>1. Upload your source video</h3>
+
+  <label class="dropzone" for="videoFile">
+    <span class="upload-icon">↑</span>
+    <strong>Choose a video from your phone</strong>
+    <span id="fileName">MP4, MOV or other video formats</span>
+  </label>
+
+  <input id="videoFile" type="file" accept="video/*">
+
+  <button id="uploadBtn" class="primary">
+    Upload video
+  </button>
+
+  <p id="status" class="status">
+    No video uploaded yet.
+  </p>
+</section>
+
+<section class="panel">
+  <h3>2. AI production team</h3>
+
+  <div class="steps">
+    <div class="step active">
+      <span>1</span>
+      <div>
+        <b>Video analysis</b>
+        <small>Understand the original topic</small>
+      </div>
+    </div>
+
+    <div class="step">
+      <span>2</span>
+      <div>
+        <b>Script and storyboard</b>
+        <small>Create an original production plan</small>
+      </div>
+    </div>
+
+    <div class="step">
+      <span>3</span>
+      <div>
+        <b>Generate new scenes</b>
+        <small>Original AI visuals</small>
+      </div>
+    </div>
+
+    <div class="step">
+      <span>4</span>
+      <div>
+        <b>English voiceover and editing</b>
+        <small>Final video production</small>
+      </div>
+    </div>
+  </div>
+
+  <p class="notice">
+    AI production services will be connected in the next development stage.
+  </p>
+</section>
+
+<section class="panel">
+  <h3>3. Watch and download</h3>
+
+  <div class="player-empty" id="playerArea">
+    Your completed video will appear here.
+  </div>
+
+  <a id="downloadLink" class="download disabled"
+     href="#" aria-disabled="true">
+    Download finished video
+  </a>
+</section>
+
+<footer>
+  Private workspace · No automatic publishing.
+</footer>
+
+  </main>  <script src="/app.js"></script></body>
+</html>
