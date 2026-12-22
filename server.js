@@ -11,9 +11,10 @@ const MAX_FILE_SIZE = 500 * 1024 * 1024;
 
 const DATA_DIR = path.join(__dirname, 'data');
 const UPLOAD_DIR = path.join(__dirname, 'uploads');
+const OUTPUT_DIR = path.join(__dirname, 'outputs');
 const JOBS_FILE = path.join(DATA_DIR, 'jobs.json');
 
-for (const dir of [DATA_DIR, UPLOAD_DIR]) {
+for (const dir of [DATA_DIR, UPLOAD_DIR, OUTPUT_DIR]) {
   fs.mkdirSync(dir, { recursive: true });
 }
 
@@ -268,7 +269,65 @@ app.get('/api/jobs/:id', (req, res) => {
     resultUrl: job.resultUrl
   });
 });
+// Watch the completed video
+app.get('/api/jobs/:id/video', async (req, res) => {
+  const job = jobs.get(req.params.id);
 
+  if (!job || job.status !== 'completed' || !job.resultFile) {
+    return res.status(404).json({
+      error: 'Finished video is not available yet.'
+    });
+  }
+
+  const filename = path.basename(job.resultFile);
+  const videoPath = path.resolve(OUTPUT_DIR, filename);
+
+  if (!videoPath.startsWith(OUTPUT_DIR + path.sep)) {
+    return res.status(400).json({
+      error: 'Invalid video path.'
+    });
+  }
+
+  try {
+    await fsp.access(videoPath);
+    res.type('mp4');
+    res.sendFile(videoPath);
+  } catch {
+    res.status(404).json({
+      error: 'Finished video file not found.'
+    });
+  }
+});
+
+// Download the completed video
+app.get('/api/jobs/:id/download', async (req, res) => {
+  const job = jobs.get(req.params.id);
+
+  if (!job || job.status !== 'completed' || !job.resultFile) {
+    return res.status(404).json({
+      error: 'Finished video is not available yet.'
+    });
+  }
+
+  const filename = path.basename(job.resultFile);
+  const videoPath = path.resolve(OUTPUT_DIR, filename);
+
+  if (!videoPath.startsWith(OUTPUT_DIR + path.sep)) {
+    return res.status(400).json({
+      error: 'Invalid video path.'
+    });
+  }
+
+  try {
+    await fsp.access(videoPath);
+
+    res.download(videoPath, 'slimani-ai-video.mp4');
+  } catch {
+    res.status(404).json({
+      error: 'Finished video file not found.'
+    });
+  }
+});
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
