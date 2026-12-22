@@ -8,7 +8,7 @@ fileInput.addEventListener('change', () => {
 const file = fileInput.files[0];
 
 fileName.textContent = file
-? "${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB"
+? `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB`
 : 'MP4, MOV or other video formats';
 });
 
