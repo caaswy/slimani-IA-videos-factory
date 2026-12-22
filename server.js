@@ -2,67 +2,271 @@ const express = require('express');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const fsp = require('fs/promises');
 const crypto = require('crypto');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT) || 3000;
+const MAX_FILE_SIZE = 500 * 1024 * 1024;
 
-const uploadDir = path.join(__dirname, 'uploads');
-const outputDir = path.join(__dirname, 'outputs');
+const DATA_DIR = path.join(__dirname, 'data');
+const UPLOAD_DIR = path.join(__dirname, 'uploads');
+const JOBS_FILE = path.join(DATA_DIR, 'jobs.json');
 
-fs.mkdirSync(uploadDir, { recursive: true });
-fs.mkdirSync(outputDir, { recursive: true });
+for (const dir of [DATA_DIR, UPLOAD_DIR]) {
+  fs.mkdirSync(dir, { recursive: true });
+}
+
+app.disable('x-powered-by');
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
+
+app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.json({ limit: '32kb' }));
+
+// Basic upload rate limit
+const uploadAttempts = new Map();
+
+app.use('/api/jobs', (req, res, next) => {
+  if (req.method !== 'POST') return next();
+
+  const now = Date.now();
+  const key = req.ip || req.socket.remoteAddress || 'unknown';
+
+  const recent = (uploadAttempts.get(key) || [])
+    .filter(time => now - time < 15 * 60 * 1000);
+
+  if (recent.length >= 10) {
+    return res.status(429).json({
+      error: 'Too many uploads. Please try again later.'
+    });
+  }
+
+  recent.push(now);
+  uploadAttempts.set(key, recent);
+  next();
+});
+
+let jobs = new Map();
+let saveQueue = Promise.resolve();
+
+async function loadJobs() {
+  try {
+    const raw = await fsp.readFile(JOBS_FILE, 'utf8');
+    const saved = JSON.parse(raw);
+
+    if (Array.isArray(saved)) {
+      jobs = new Map(
+        saved
+          .filter(job => job && typeof job.id === 'string')
+          .map(job => [job.id, job])
+      );
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      console.error('Could not load saved jobs:', error.message);
+    }
+  }
+}
+
+function saveJobs() {
+  const snapshot = JSON.stringify([...jobs.values()], null, 2);
+
+  saveQueue = saveQueue.then(async () => {
+    const tempFile = JOBS_FILE + '.' + crypto.randomUUID() + '.tmp';
+
+    await fsp.writeFile(tempFile, snapshot, {
+      mode: 0o600
+    });
+
+    await fsp.rename(tempFile, JOBS_FILE);
+  });
+
+  return saveQueue;
+}
+
+async function detectVideo(filePath) {
+  const handle = await fsp.open(filePath, 'r');
+
+  try {
+    const buffer = Buffer.alloc(16);
+
+    const result = await handle.read(
+      buffer,
+      0,
+      buffer.length,
+      0
+    );
+
+    const header = buffer.subarray(0, result.bytesRead);
+
+    if (
+      header.length >= 12 &&
+      header.toString('ascii', 4, 8) === 'ftyp'
+    ) {
+      return '.mp4';
+    }
+
+    if (
+      header.length >= 4 &&
+      header.subarray(0, 4).equals(
+        Buffer.from([0x1a, 0x45, 0xdf, 0xa3])
+      )
+    ) {
+      return '.mkv';
+    }
+
+    if (
+      header.length >= 12 &&
+      header.toString('ascii', 0, 4) === 'RIFF' &&
+      header.toString('ascii', 8, 12) === 'AVI '
+    ) {
+      return '.avi';
+    }
+
+    return null;
+  } finally {
+    await handle.close();
+  }
+}
 
 const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, uploadDir),
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    cb(null, `${Date.now()}-${crypto.randomUUID()}${ext}`);
+  destination: (_req, _file, cb) => {
+    cb(null, UPLOAD_DIR);
+  },
+
+  filename: (_req, _file, cb) => {
+    cb(null, crypto.randomUUID() + '.upload');
   }
 });
 
 const upload = multer({
   storage,
-  limits: { fileSize: 500 * 1024 * 1024 },
+
+  limits: {
+    fileSize: MAX_FILE_SIZE,
+    files: 1,
+    fields: 0,
+    parts: 1
+  },
+
   fileFilter: (_req, file, cb) => {
-    if (file.mimetype && file.mimetype.startsWith('video/')) {
-      return cb(null, true);
+    if (!file.mimetype || !file.mimetype.startsWith('video/')) {
+      return cb(new Error('Please select a video file.'));
     }
-    cb(new Error('Please upload a video file.'));
+
+    cb(null, true);
   }
 });
 
-app.use(express.static(path.join(__dirname, 'public')));
-app.use(express.json());
+app.post(
+  '/api/jobs',
+  upload.single('sourceVideo'),
+  async (req, res, next) => {
+    let tempPath = req.file ? req.file.path : null;
+    let finalPath = null;
 
-const jobs = new Map();
+    try {
+      if (!req.file) {
+        return res.status(400).json({
+          error: 'Please choose a video.'
+        });
+      }
 
-app.post('/api/jobs', upload.single('sourceVideo'), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ error: 'Please choose a video.' });
+      const extension = await detectVideo(tempPath);
+
+      if (!extension) {
+        await fsp.unlink(tempPath).catch(() => {});
+        tempPath = null;
+
+        return res.status(415).json({
+          error: 'The file does not appear to be a supported video.'
+        });
+      }
+
+      const id = crypto.randomUUID();
+      const filename = id + extension;
+
+      finalPath = path.join(UPLOAD_DIR, filename);
+
+      await fsp.rename(tempPath, finalPath);
+      tempPath = null;
+
+      const safeOriginalName = path
+        .basename(req.file.originalname || 'video')
+        .replace(/[\u0000-\u001f\u007f]/g, '')
+        .slice(0, 180) || 'video';
+
+      const job = {
+        id,
+        status: 'uploaded',
+        sourceName: safeOriginalName,
+        sourceSize: req.file.size,
+        sourceFile: filename,
+        message: 'Video uploaded and validated. AI processing is not connected yet.',
+        createdAt: new Date().toISOString(),
+        resultUrl: null
+      };
+
+      jobs.set(id, job);
+
+      try {
+        await saveJobs();
+      } catch (saveError) {
+        jobs.delete(id);
+        await fsp.unlink(finalPath).catch(() => {});
+        finalPath = null;
+        throw saveError;
+      }
+
+      res.status(201).json({
+        id: job.id,
+        status: job.status,
+        sourceName: job.sourceName,
+        sourceSize: job.sourceSize,
+        message: job.message,
+        createdAt: job.createdAt,
+        resultUrl: null
+      });
+
+    } catch (error) {
+      if (tempPath) {
+        await fsp.unlink(tempPath).catch(() => {});
+      }
+
+      if (finalPath) {
+        await fsp.unlink(finalPath).catch(() => {});
+      }
+
+      next(error);
+    }
   }
-
-  const job = {
-    id: crypto.randomUUID(),
-    status: 'uploaded',
-    sourceName: req.file.originalname,
-    message: 'Video uploaded successfully. AI processing is not connected yet.',
-    createdAt: new Date().toISOString(),
-    resultUrl: null
-  };
-
-  jobs.set(job.id, job);
-  res.status(201).json(job);
-});
+);
 
 app.get('/api/jobs/:id', (req, res) => {
   const job = jobs.get(req.params.id);
 
   if (!job) {
-    return res.status(404).json({ error: 'Job not found.' });
+    return res.status(404).json({
+      error: 'Job not found.'
+    });
   }
 
-  res.json(job);
+  res.json({
+    id: job.id,
+    status: job.status,
+    sourceName: job.sourceName,
+    sourceSize: job.sourceSize,
+    message: job.message,
+    createdAt: job.createdAt,
+    resultUrl: job.resultUrl
+  });
 });
 
 app.get('/api/health', (_req, res) => {
@@ -73,11 +277,32 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use((err, _req, res, _next) => {
+  if (err instanceof multer.MulterError) {
+    const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+
+    return res.status(status).json({
+      error: err.code === 'LIMIT_FILE_SIZE'
+        ? 'Video is larger than the 500 MB limit.'
+        : 'Upload request is invalid.'
+    });
+  }
+
+  console.error('Request failed:', err.message);
+
   res.status(400).json({
     error: err.message || 'Upload failed.'
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`Slimani IA Videos Factory running on port ${PORT}`);
-});
+loadJobs()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(
+        'Slimani IA Videos Factory running on port ' + PORT
+      );
+    });
+  })
+  .catch(error => {
+    console.error('Startup failed:', error);
+    process.exit(1);
+  });
