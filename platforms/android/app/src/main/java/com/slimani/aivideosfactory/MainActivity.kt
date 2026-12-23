@@ -5,6 +5,8 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.widget.VideoView
 import android.widget.MediaController
 import androidx.activity.ComponentActivity
@@ -34,6 +36,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,6 +47,16 @@ class MainActivity : ComponentActivity() {
 
 private data class ImportedVideo(val file: File, val displayName: String)
 private data class VideoFacts(val durationMs: Long, val width: Int, val height: Int, val rotation: String)
+
+private fun buildEnglishNarrationDraft(topic: String): String {
+    val subject = topic.trim().trimEnd('.', '!', '?')
+    return "Welcome. Today, we explore $subject.\\n\\n" +
+        "First, let's understand the key ideas behind $subject and why they matter. " +
+        "We will look at the important details, connect the main points, and make the subject easier to understand.\\n\\n" +
+        "As we continue, keep in mind how these ideas relate to the bigger picture. " +
+        "A clear understanding of the basics helps us see what makes $subject interesting and important.\\n\\n" +
+        "That brings us to the end of this overview. Thank you for watching, and join us for the next video."
+}
 
 private fun importIntoPrivateStorage(context: Context, uri: Uri): ImportedVideo {
     val resolver = context.contentResolver
@@ -115,6 +128,25 @@ private fun FactoryHome() {
     var facts by remember { mutableStateOf<VideoFacts?>(null) }
     var busy by remember { mutableStateOf(false) }
     var planPath by remember { mutableStateOf<String?>(null) }
+    var narrationStatus by remember { mutableStateOf("English narration has not been created yet.") }
+    var narrationText by remember { mutableStateOf<String?>(null) }
+    val ttsReady = remember { mutableStateOf(false) }
+    val tts = remember(context) {
+        TextToSpeech(context) { status -> ttsReady.value = status == TextToSpeech.SUCCESS }
+    }
+    DisposableEffect(tts) {
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String) { narrationStatus = "Creating English voice audio..." }
+            override fun onDone(utteranceId: String) { narrationStatus = "English voice audio saved on this phone." }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String) { narrationStatus = "Phone text-to-speech could not create the audio file." }
+            override fun onError(utteranceId: String, errorCode: Int) { narrationStatus = "Voice generation failed (code $errorCode)." }
+        })
+        onDispose {
+            tts.stop()
+            tts.shutdown()
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -125,6 +157,8 @@ private fun FactoryHome() {
                         selected = it
                         facts = null
                         planPath = null
+                        narrationText = null
+                        narrationStatus = "English narration has not been created yet."
                         topic = ""
                         message = "Video imported successfully. Enter its topic to prepare a production plan."
                     }
@@ -199,7 +233,46 @@ private fun FactoryHome() {
             }
             planPath?.let {
                 Text("Saved locally: projects/jobs • project JSON created")
-                Text("Next stage: connect on-device AI image generation, English voice-over and MP4 rendering. This preparation step does not create the final video yet.", style = MaterialTheme.typography.bodySmall)
+                Button(
+                    onClick = {
+                        val script = buildEnglishNarrationDraft(topic)
+                        narrationText = script
+                        narrationStatus = "Preparing English narration with your phone's installed speech engine..."
+                        scope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val folder = File(context.filesDir, "projects/jobs/narration").apply { mkdirs() }
+                                    val base = "narration_" + System.currentTimeMillis()
+                                    val textFile = File(folder, "$base.txt").apply { writeText(script) }
+                                    val audioFile = File(folder, "$base.wav")
+                                    textFile to audioFile
+                                }
+                            }.onSuccess { (textFile, audioFile) ->
+                                val language = tts.setLanguage(Locale.UK)
+                                if (!ttsReady.value || language < TextToSpeech.LANG_AVAILABLE) {
+                                    narrationStatus = "The phone's English text-to-speech voice is unavailable. Install an English voice in Android text-to-speech settings."
+                                } else {
+                                    val result = tts.synthesizeToFile(script, Bundle(), audioFile, audioFile.name)
+                                    narrationStatus = if (result == TextToSpeech.SUCCESS) {
+                                        "Narration requested. Audio will be saved in the app's private project folder."
+                                    } else {
+                                        "The phone's speech engine rejected the narration request."
+                                    }
+                                }
+                            }.onFailure {
+                                narrationStatus = "Could not save narration: ${it.message ?: "unknown error"}"
+                            }
+                        }
+                    },
+                    enabled = !busy && ttsReady.value,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Create English voice-over draft") }
+                Text(narrationStatus, style = MaterialTheme.typography.bodySmall)
+                narrationText?.let { script ->
+                    Text("English narration script", style = MaterialTheme.typography.titleSmall)
+                    Text(script, style = MaterialTheme.typography.bodySmall)
+                }
+                Text("This is a template-based English script spoken by your phone's installed text-to-speech engine. It is not AI-written narration, AI image generation or a finished MP4. The original source video is not included in the final output.", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
