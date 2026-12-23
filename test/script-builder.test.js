@@ -21,3 +21,14 @@ test('rejects missing narration and missing original image prompts', () => {
   assert.throws(() => buildProductionScript({ scenes: [] }), /narration/);
   assert.throws(() => buildProductionScript({ narrationText: 'Hello', scenes: [{}] }), /image prompt/);
 });
+
+test('rejects narration and image prompts larger than provider limits', () => {
+  assert.throws(() => buildProductionScript({
+    narrationText: 'x'.repeat(12001),
+    scenes: [{ imagePrompt: 'An original scene' }]
+  }), /12000 characters/);
+  assert.throws(() => buildProductionScript({
+    narrationText: 'A short narration',
+    scenes: [{ imagePrompt: 'x'.repeat(4001) }]
+  }), /4000 characters/);
+});
