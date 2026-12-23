@@ -254,3 +254,6 @@ font-size: 38px;
 .engine-item { display: flex; flex-direction: column; gap: 4px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 11px; background: #0d1726; }
 .engine-item strong { font-size: 13px; }
 .engine-item small { font-size: 11px; color: var(--muted); }
+
+.step.complete { opacity: 1; }
+.step.complete > span { background: #1d6b55; color: #ffffff; }
