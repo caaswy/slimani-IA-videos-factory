@@ -21,6 +21,7 @@ function startLocalServer() {
       HOST: '127.0.0.1',
       PORT: '0',
       FACTORY_DATA_DIR: path.join(app.getPath('userData'), 'factory-data'),
+      ...(app.isPackaged ? { NODE_PATH: path.join(app.getAppPath(), 'node_modules') } : {}),
       ENGINE_MODE: 'free',
       ALLOW_PAID_ENGINES: 'false'
     };
