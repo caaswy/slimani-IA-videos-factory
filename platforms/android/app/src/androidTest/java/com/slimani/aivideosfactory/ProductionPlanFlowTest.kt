@@ -25,10 +25,16 @@ class ProductionPlanFlowTest {
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra("com.slimani.aivideosfactory.TEST_VIDEO_PATH", fixture.absolutePath)
-        context.startActivity(launch)
+        // startActivitySync waits for the Activity to be created/resumed instead of
+        // racing the first Compose composition on slower software-rendered emulators.
+        instrumentation.startActivitySync(launch)
 
         val device = UiDevice.getInstance(instrumentation)
-        assertTrue("App did not launch", device.wait(Until.hasObject(By.text("Choose video")), 10_000))
+        // The first Compose frame can take considerably longer on GitHub's TCG emulator.
+        assertTrue(
+            "App did not display its video selection screen within 60 seconds",
+            device.wait(Until.hasObject(By.text("Choose video")), 60_000)
+        )
         val topic = device.findObject(By.clazz("android.widget.EditText"))
         assertTrue("Topic input is missing", topic != null)
         topic.setText("Automated production plan test")
