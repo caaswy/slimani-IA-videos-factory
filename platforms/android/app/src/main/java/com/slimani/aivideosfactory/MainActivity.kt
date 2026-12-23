@@ -471,42 +471,41 @@ private fun FactoryHome() {
                         narrationText = script
                         narrationStatus = "Preparing English narration with your phone's installed speech engine..."
                         scope.launch {
-                            if (tts == null) {
+                            val engine = tts
+                            if (engine == null) {
                                 narrationStatus = "Starting the phone's English speech engine. The button will become ready when initialization finishes."
                                 tts = TextToSpeech(context) { status ->
                                     ttsReady.value = status == TextToSpeech.SUCCESS
-                                    if (status != TextToSpeech.SUCCESS) {
-                                        narrationStatus = "Could not initialize the phone's speech engine. Check Android text-to-speech settings."
+                                    narrationStatus = if (status == TextToSpeech.SUCCESS) {
+                                        "English speech engine ready. Tap the button again to create the voice-over."
                                     } else {
-                                        narrationStatus = "English speech engine ready. Tap the button again to create the voice-over."
+                                        "Could not initialize the phone's speech engine. Check Android text-to-speech settings."
                                     }
                                 }
-                                return@Button
-                            }
-                            val engine = tts ?: return@Button
-                            runCatching {
-                                withContext(Dispatchers.IO) {
-                                    val folder = File(context.filesDir, "projects/jobs/narration").apply { mkdirs() }
-                                    val base = "narration_" + System.currentTimeMillis()
-                                    val textFile = File(folder, "$base.txt").apply { writeText(script) }
-                                    val audioFile = File(folder, "$base.wav")
-                                    textFile to audioFile
-                                }
-                            }.onSuccess { (_, audioFile) ->
-                                val language = engine.setLanguage(Locale.UK)
-                                if (language < TextToSpeech.LANG_AVAILABLE) {
-                                    narrationStatus = "The phone's English text-to-speech voice is unavailable. Install an English voice in Android text-to-speech settings."
-                                } else {
-                                    narrationAudioFile = audioFile
-                                    val result = engine.synthesizeToFile(script, Bundle(), audioFile, audioFile.name)
-                                    narrationStatus = if (result == TextToSpeech.SUCCESS) {
-                                        "Narration requested. Audio will be saved in the app's private project folder."
-                                    } else {
-                                        "The phone's speech engine rejected the narration request."
+                            } else {
+                                runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        val folder = File(context.filesDir, "projects/jobs/narration").apply { mkdirs() }
+                                        val base = "narration_" + System.currentTimeMillis()
+                                        File(folder, "$base.txt").writeText(script)
+                                        File(folder, "$base.wav")
                                     }
+                                }.onSuccess { audioFile ->
+                                    val language = engine.setLanguage(Locale.UK)
+                                    if (language < TextToSpeech.LANG_AVAILABLE) {
+                                        narrationStatus = "The phone's English text-to-speech voice is unavailable. Install an English voice in Android text-to-speech settings."
+                                    } else {
+                                        narrationAudioFile = audioFile
+                                        val result = engine.synthesizeToFile(script, Bundle(), audioFile, audioFile.name)
+                                        narrationStatus = if (result == TextToSpeech.SUCCESS) {
+                                            "Narration requested. Audio will be saved in the app's private project folder."
+                                        } else {
+                                            "The phone's speech engine rejected the narration request."
+                                        }
+                                    }
+                                }.onFailure {
+                                    narrationStatus = "Could not save narration: ${it.message ?: "unknown error"}"
                                 }
-                            }.onFailure {
-                                narrationStatus = "Could not save narration: ${it.message ?: "unknown error"}"
                             }
                         }
                     },
