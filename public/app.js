@@ -151,9 +151,12 @@ async function monitorJob(jobId) {
       if (job.status === 'processing') {
         statusEl.textContent = job.message || 'Your video is being produced. This page will update automatically.';
         playerArea.textContent = 'Video production is in progress. This area will show your finished video when it is ready.';
+      } else if (job.status === 'uploaded' && job.productionScript) {
+        statusEl.textContent = 'Your English script is ready. Review it and approve production when you are ready.';
+        // Preserve the approval button while the job remains in the review state.
       } else {
-        statusEl.textContent = 'Video uploaded successfully. It is waiting for the AI production service to start. Project ID: ' + job.id;
-        playerArea.textContent = 'Your source video is saved. The AI production service has not started this project yet.';
+        statusEl.textContent = 'Video uploaded successfully. It is waiting for AI analysis. Project ID: ' + job.id;
+        playerArea.textContent = 'Your source video is saved. The analysis service has not completed this project yet.';
       }
 
       await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS));
