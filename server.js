@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const crypto = require('crypto');
+const { getEnginePolicy } = require('./src/engines/config');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -391,6 +392,12 @@ app.get('/api/jobs/:id/download', async (req, res) => {
     });
   }
 });
+app.get('/api/engines', (_req, res) => {
+  const policy = getEnginePolicy();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ mode: policy.mode, allowPaidEngines: policy.allowPaidEngines, engines: policy.engines });
+});
+
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
