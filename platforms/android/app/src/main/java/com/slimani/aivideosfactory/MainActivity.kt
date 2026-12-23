@@ -200,20 +200,54 @@ private fun exportOriginalSlideVideo(
     transformer.start(composition, output.absolutePath)
 }
 
+private const val MAX_SOURCE_VIDEO_BYTES = 500L * 1024L * 1024L
+
 private fun importIntoPrivateStorage(context: Context, uri: Uri): ImportedVideo {
     val resolver = context.contentResolver
-    val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-        if (cursor.moveToFirst()) cursor.getString(0) else null
+    var declaredSize: Long? = null
+    val name = resolver.query(
+        uri,
+        arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+        null,
+        null,
+        null
+    )?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) declaredSize = cursor.getLong(sizeIndex)
+            cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
+        } else null
     } ?: "source-video"
+    require(declaredSize == null || declaredSize!! <= MAX_SOURCE_VIDEO_BYTES) {
+        "The selected video is larger than the 500 MB limit."
+    }
     val safeName = name.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
     val folder = File(context.filesDir, "projects/source").apply { mkdirs() }
     val destination = File(folder, System.currentTimeMillis().toString() + "_" + safeName)
-    resolver.openInputStream(uri).use { input ->
-        requireNotNull(input) { "Unable to open selected video." }.use { source ->
-            destination.outputStream().use { output -> source.copyTo(output) }
+    try {
+        resolver.openInputStream(uri).use { input ->
+            requireNotNull(input) { "Unable to open selected video." }.use { source ->
+                destination.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= MAX_SOURCE_VIDEO_BYTES) {
+                            "The selected video is larger than the 500 MB limit."
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
         }
+        require(destination.length() > 0L) { "The selected video is empty." }
+        return ImportedVideo(destination, safeName)
+    } catch (error: Throwable) {
+        destination.delete()
+        throw error
     }
-    return ImportedVideo(destination, safeName)
 }
 
 private fun readVideoFacts(file: File): VideoFacts {
@@ -316,10 +350,15 @@ private fun FactoryHome() {
         if (uri != null) {
             busy = true
             scope.launch {
-                runCatching { withContext(Dispatchers.IO) { importIntoPrivateStorage(context, uri) } }
-                    .onSuccess {
-                        selected = it
-                        facts = null
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        val imported = importIntoPrivateStorage(context, uri)
+                        imported to runCatching { readVideoFacts(imported.file) }.getOrNull()
+                    }
+                }
+                    .onSuccess { (imported, videoFacts) ->
+                        selected = imported
+                        facts = videoFacts
                         planPath = null
                         narrationText = null
                         narrationAudioFile = null
@@ -390,8 +429,8 @@ private fun FactoryHome() {
                                 error("Android could not create the private project folder.")
                             }
                             message = "Writing production plan..."
-                            val basicFacts = VideoFacts(0L, 0, 0, "unknown")
-                            val saved = saveProductionPlan(context, video, trimmedTopic, basicFacts)
+                            val videoFacts = facts ?: VideoFacts(0L, 0, 0, "unknown")
+                            val saved = saveProductionPlan(context, video, trimmedTopic, videoFacts)
                             check(saved.exists() && saved.length() > 20L) {
                                 "The project file was not created correctly."
                             }
