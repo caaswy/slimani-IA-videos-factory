@@ -88,6 +88,24 @@ export const server = createServer(async (request, response) => {
       });
     }
 
+    if (request.method === "POST" &&
+        (url.pathname === "/api/auth/signup" || url.pathname === "/api/auth/login")) {
+      if (!supabaseAuth) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
+      if (!request.headers["content-type"]?.toLowerCase().includes("application/json")) {
+        return json(response, 415, { error: "UNSUPPORTED_MEDIA_TYPE" });
+      }
+      const body = await readJson(request);
+      if (typeof body.email !== "string" || body.email.length > 254 ||
+          !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(body.email) ||
+          typeof body.password !== "string" || body.password.length < 8 || body.password.length > 128) {
+        return json(response, 400, { error: "INVALID_CREDENTIALS_FORMAT" });
+      }
+      const result = url.pathname.endsWith("/signup")
+        ? await supabaseAuth.signUp({ email: body.email.trim(), password: body.password })
+        : await supabaseAuth.signIn({ email: body.email.trim(), password: body.password });
+      return json(response, 200, result);
+    }
+
     if (request.method === "POST" && url.pathname === "/api/projects") {
       if (!request.headers["content-type"]?.toLowerCase().includes("application/json")) {
         return json(response, 415, { error: "UNSUPPORTED_MEDIA_TYPE" });
