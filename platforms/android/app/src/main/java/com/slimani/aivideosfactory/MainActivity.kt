@@ -267,7 +267,7 @@ private fun FactoryHome() {
     // Debug-only fixture injection lets the Android emulator test the real Compose button
     // without opening the system document picker. Release builds ignore this extra.
     val debugFixture = remember {
-        if (BuildConfig.DEBUG) {
+        if ((context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             (context as? ComponentActivity)?.intent
                 ?.getStringExtra("com.slimani.aivideosfactory.TEST_VIDEO_PATH")
                 ?.let(::File)
