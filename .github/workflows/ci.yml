@@ -76,7 +76,7 @@ jobs:
 
   android-instrumented-smoke-test:
     name: Android emulator UI smoke test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: android-debug
     steps:
       - uses: actions/checkout@v4
