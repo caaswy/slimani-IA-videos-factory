@@ -53,7 +53,7 @@ button {
   font: inherit; font-size: 13px; font-weight: 750; cursor: pointer;
 }
 button:disabled { opacity: .55; cursor: wait; }
-.primary { width: 100%; margin-top: 16px; background: var(--accent); color: #082018; }
+.auth-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }\n.auth-actions .primary { margin-top: 0; }\n.primary { width: 100%; margin-top: 16px; background: var(--accent); color: #082018; }\n[hidden] { display: none !important; }
 .secondary { min-height: 34px; padding: 7px 11px; background: #26364d; color: white; }
 .status { min-height: 20px; margin: 12px 0 0; font-size: 12px; }
 .muted, .project-meta { color: var(--muted); font-size: 13px; }
