@@ -83,7 +83,9 @@ async function monitorJob(jobId) {
     while (activeJobId === jobId) {
       const job = await getJob(jobId);
 
-      updateProductionSteps(job.status);\n\n      if (job.status === 'completed') {
+      updateProductionSteps(job.status);
+
+      if (job.status === 'completed') {
         statusEl.textContent = 'Your video is ready. You can watch it below or download it.';
         showCompletedVideo(job);
         return;
