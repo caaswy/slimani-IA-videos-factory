@@ -17,6 +17,18 @@ test("API exposes health and project creation/list endpoints", async () => {
     const address = server.address();
     const base = `http://127.0.0.1:${address.port}`;
     try {
+      const page = await fetch(`${base}/`);
+      assert.equal(page.status, 200);
+      assert.match(await page.text(), /Create a project/);
+
+      const script = await fetch(`${base}/app.js`);
+      assert.equal(script.status, 200);
+      assert.match(script.headers.get("content-type"), /javascript/);
+
+      const styles = await fetch(`${base}/styles.css`);
+      assert.equal(styles.status, 200);
+      assert.match(styles.headers.get("content-type"), /css/);
+
       const health = await fetch(`${base}/api/health`);
       assert.equal(health.status, 200);
       assert.equal((await health.json()).status, "ok");
