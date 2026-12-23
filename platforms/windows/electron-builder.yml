@@ -9,13 +9,11 @@ files:
   - package.json
   - platforms/windows/main.js
   - platforms/windows/preload.js
-  - node_modules/**
 asar: true
 asarUnpack:
   - server.js
   - public/**
   - src/**
-  - node_modules/**
 win:
   target:
     - target: nsis
