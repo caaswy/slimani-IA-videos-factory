@@ -116,12 +116,11 @@ jobs:
             set -eu
             echo "Waiting for Android Package Manager..."
             adb wait-for-device
-            PACKAGES_FILE="/tmp/slimani-android-packages.txt"
-            : > "$PACKAGES_FILE"
+            : > /tmp/slimani-android-packages.txt
             ready=false
             for attempt in $(seq 1 120); do
-              adb shell pm list packages > "$PACKAGES_FILE" 2>/dev/null || true
-              if grep -q '^package:' "$PACKAGES_FILE"; then
+              adb shell pm list packages > /tmp/slimani-android-packages.txt 2>/dev/null || true
+              if grep -q '^package:' /tmp/slimani-android-packages.txt; then
                 ready=true
                 break
               fi
@@ -135,7 +134,7 @@ jobs:
               exit 1
             fi
             echo "Android Package Manager is ready."
-            head -n 20 "$PACKAGES_FILE"
+            head -n 20 /tmp/slimani-android-packages.txt
             adb logcat -c
             test_exit=0
             gradle --no-daemon -p platforms/android connectedDebugAndroidTest || test_exit=$?
