@@ -259,6 +259,25 @@ app.post(
   }
 );
 
+
+// Extract technical metadata and representative frames from an uploaded source video.
+app.post('/api/jobs/:id/analyze', async (req, res) => {
+  const job = jobs.get(req.params.id);
+  if (!job) return res.status(404).json({ error: 'Job not found.' });
+  if (job.status !== 'uploaded') return res.status(409).json({ error: 'Only uploaded jobs can be analyzed.' });
+  try {
+    const { analyzeVideo } = require('./src/engines/video-analyzer');
+    const analysis = await analyzeVideo({ inputPath: path.join(UPLOAD_DIR, path.basename(job.sourceFile)), outputDirectory: path.join(DATA_DIR, 'analysis', job.id), maxFrames: 6 });
+    job.analysis = analysis;
+    job.message = 'Technical video analysis completed. Semantic understanding and script generation still require a configured local AI model.';
+    job.updatedAt = new Date().toISOString();
+    await saveJobs();
+    res.json({ id: job.id, analysis });
+  } catch (error) {
+    res.status(503).json({ error: 'Video analysis unavailable: ' + (error.message || 'unknown error') });
+  }
+});
+
 app.get('/api/jobs/:id', (req, res) => {
   const job = jobs.get(req.params.id);
 
