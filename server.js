@@ -322,7 +322,7 @@ app.get('/api/jobs/:id', (req, res) => {
 // Requires a trusted caller token and a server-side ComfyUI workflow JSON file.
 app.post('/api/jobs/:id/produce', async (req, res) => {
   const configuredToken = process.env.FACTORY_WORKER_TOKEN;
-  const suppliedToken = (req.get('authorization') || '').replace(/^Bearer\\s+/i, '');
+  const suppliedToken = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
   const expected = Buffer.from(configuredToken || '');
   const supplied = Buffer.from(suppliedToken || '');
   const validWorkerToken = Boolean(configuredToken && suppliedToken &&
