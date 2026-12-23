@@ -2,11 +2,11 @@
 
 ## Current exposure warning
 
-The current API has no authentication, authorization, upload endpoint, per-user isolation, rate limiting, or production-grade database. It is for local development and CI only. Do not deploy it to a public host or store real personal videos in it.
+The project API now has a Supabase Auth validation adapter, a Supabase Postgres project adapter, and owner-based RLS migration. The local JSON fallback remains available only outside production. Production startup fails closed when Supabase configuration is missing. However, no real Supabase project has been configured or tested, and the app is not yet safe for public production use. Do not accept real personal videos until the release gates below are satisfied.
 
 ## Required before accepting real uploads
 
-1. Authenticate every user and authorize every project/job/object access on the server.
+1. Configure Supabase Auth and apply the RLS migration; test two real accounts and verify every project/job/object access is owner-scoped on the server and in the database.
 2. Use short-lived upload credentials or a controlled streaming upload endpoint with strict byte limits.
 3. Validate file signatures (not only filename or browser MIME), duration, codec, and media container using a maintained media inspection tool.
 4. Generate server-side object names; never trust user-supplied paths.
