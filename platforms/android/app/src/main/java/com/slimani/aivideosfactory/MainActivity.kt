@@ -2,6 +2,7 @@ package com.slimani.aivideosfactory
 
 import android.content.Context
 import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -130,6 +131,7 @@ private fun FactoryHome() {
     var planPath by remember { mutableStateOf<String?>(null) }
     var narrationStatus by remember { mutableStateOf("English narration has not been created yet.") }
     var narrationText by remember { mutableStateOf<String?>(null) }
+    var narrationAudioFile by remember { mutableStateOf<File?>(null) }
     val ttsReady = remember { mutableStateOf(false) }
     val tts = remember(context) {
         TextToSpeech(context) { status -> ttsReady.value = status == TextToSpeech.SUCCESS }
@@ -137,7 +139,14 @@ private fun FactoryHome() {
     DisposableEffect(tts) {
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String) { narrationStatus = "Creating English voice audio..." }
-            override fun onDone(utteranceId: String) { narrationStatus = "English voice audio saved on this phone." }
+            override fun onDone(utteranceId: String) {
+                val audio = narrationAudioFile
+                narrationStatus = if (audio != null && audio.exists() && audio.length() > 0L) {
+                    "English voice audio saved on this phone (${audio.length() / 1024} KB)."
+                } else {
+                    "Speech engine finished, but no audio file was found. Check the installed Android speech engine."
+                }
+            }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String) { narrationStatus = "Phone text-to-speech could not create the audio file." }
             override fun onError(utteranceId: String, errorCode: Int) { narrationStatus = "Voice generation failed (code $errorCode)." }
@@ -158,6 +167,7 @@ private fun FactoryHome() {
                         facts = null
                         planPath = null
                         narrationText = null
+                        narrationAudioFile = null
                         narrationStatus = "English narration has not been created yet."
                         topic = ""
                         message = "Video imported successfully. Enter its topic to prepare a production plan."
@@ -252,6 +262,7 @@ private fun FactoryHome() {
                                 if (!ttsReady.value || language < TextToSpeech.LANG_AVAILABLE) {
                                     narrationStatus = "The phone's English text-to-speech voice is unavailable. Install an English voice in Android text-to-speech settings."
                                 } else {
+                                    narrationAudioFile = audioFile
                                     val result = tts.synthesizeToFile(script, Bundle(), audioFile, audioFile.name)
                                     narrationStatus = if (result == TextToSpeech.SUCCESS) {
                                         "Narration requested. Audio will be saved in the app's private project folder."
@@ -268,6 +279,22 @@ private fun FactoryHome() {
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Create English voice-over draft") }
                 Text(narrationStatus, style = MaterialTheme.typography.bodySmall)
+                narrationAudioFile?.takeIf { it.exists() && it.length() > 0L }?.let { audio ->
+                    Button(
+                        onClick = {
+                            runCatching {
+                                MediaPlayer.create(context, Uri.fromFile(audio))?.also { player ->
+                                    player.setOnCompletionListener { it.release() }
+                                    player.setOnErrorListener { media, _, _ -> media.release(); true }
+                                    player.start()
+                                } ?: error("Android could not open the generated voice file.")
+                            }.onFailure {
+                                narrationStatus = "Could not play narration: ${it.message ?: "unknown error"}"
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Play English voice-over") }
+                }
                 narrationText?.let { script ->
                     Text("English narration script", style = MaterialTheme.typography.titleSmall)
                     Text(script, style = MaterialTheme.typography.bodySmall)
