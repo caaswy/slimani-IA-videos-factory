@@ -170,8 +170,8 @@ private fun exportOriginalSlideVideo(
         EditedMediaItem.Builder(image).setFrameRate(30).build()
     }
     val audioItem = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(narrationAudio))).build()
-    val videoSequence = EditedMediaItemSequence.withVideoFrom(sceneItems)
-    val audioSequence = EditedMediaItemSequence.withAudioFrom(listOf(audioItem))
+    val videoSequence = EditedMediaItemSequence.Builder(sceneItems).build()
+    val audioSequence = EditedMediaItemSequence.Builder(listOf(audioItem)).build()
     val composition = Composition.Builder(videoSequence, audioSequence).build()
     val transformer = Transformer.Builder(context)
         .setVideoMimeType(MimeTypes.VIDEO_H264)
