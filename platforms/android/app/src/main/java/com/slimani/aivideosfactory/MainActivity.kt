@@ -23,7 +23,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -173,12 +172,8 @@ private fun exportOriginalSlideVideo(
         EditedMediaItem.Builder(image).setFrameRate(30).build()
     }
     val audioItem = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(narrationAudio))).build()
-    val videoSequence = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO))
-        .addItems(sceneItems)
-        .build()
-    val audioSequence = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
-        .addItem(audioItem)
-        .build()
+    val videoSequence = EditedMediaItemSequence.Builder(sceneItems).build()
+    val audioSequence = EditedMediaItemSequence.Builder(listOf(audioItem)).build()
     val composition = Composition.Builder(listOf(videoSequence, audioSequence)).build()
     val transformer = Transformer.Builder(context)
         .setVideoMimeType(MimeTypes.VIDEO_H264)
