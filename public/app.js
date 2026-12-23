@@ -75,8 +75,14 @@ async function analyzeUploadedJob(jobId) {
     const summary = document.createElement('p');
     summary.textContent = 'AI analysis ready: ' + script.title + '. ' +
       script.storyboard.length + ' original scene prompts and English narration are ready for review.';
-    playerArea.replaceChildren(summary);
-    statusEl.textContent = 'AI analysis and English storyboard completed. Production still requires the configured image, voice and rendering engines.';
+    const approval = document.createElement('button');
+    approval.id = 'produceBtn';
+    approval.className = 'primary';
+    approval.type = 'button';
+    approval.textContent = 'Approve script and create video';
+    approval.addEventListener('click', () => startLocalProduction(jobId));
+    playerArea.replaceChildren(summary, approval);
+    statusEl.textContent = 'AI analysis and English storyboard completed. Review the plan, then approve production.';
   } else {
     const note = document.createElement('p');
     note.textContent = 'Technical video analysis completed. To understand the content and write the English script, configure Ollama and a compatible vision model on this device.';
@@ -84,6 +90,26 @@ async function analyzeUploadedJob(jobId) {
     statusEl.textContent = 'Video metadata and frames extracted; semantic AI script generation is not configured yet.';
   }
   return data;
+}
+
+async function startLocalProduction(jobId) {
+  const button = document.getElementById('produceBtn');
+  if (button) { button.disabled = true; button.textContent = 'Starting production…'; }
+  statusEl.textContent = 'Requesting local image, voice and FFmpeg engines…';
+  try {
+    const response = await fetch('/api/jobs/' + encodeURIComponent(jobId) + '/produce', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not start production.');
+    statusEl.textContent = data.message || 'Production started.';
+    await monitorJob(jobId);
+  } catch (error) {
+    statusEl.textContent = error.message || 'Production could not start.';
+    if (button) { button.disabled = false; button.textContent = 'Approve script and create video'; }
+  }
 }
 
 async function getJob(jobId) {
