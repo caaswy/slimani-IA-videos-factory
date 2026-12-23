@@ -79,8 +79,7 @@ private fun FactoryHome() {
                     Text("Size: ${video.file.length() / 1024} KB")
                     AndroidView(
                         modifier = Modifier.fillMaxWidth(),
-                        factory = { viewContext -> VideoView(viewContext).apply { setVideoPath(video.file.absolutePath) } },
-                        update = { view -> view.setVideoPath(video.file.absolutePath) }
+                        factory = { viewContext -> VideoView(viewContext).apply { setVideoPath(video.file.absolutePath) } }
                     )
                 }
             }
