@@ -17,6 +17,29 @@ function setDownloadUnavailable() {
   downloadLink.removeAttribute('download');
 }
 
+function updateProductionSteps(status) {
+  const steps = [
+    document.getElementById('stepAnalysis'),
+    document.getElementById('stepScript'),
+    document.getElementById('stepScenes'),
+    document.getElementById('stepVoice')
+  ];
+  const completedByStatus = {
+    uploaded: 0,
+    processing: 2,
+    completed: 4,
+    failed: 0
+  };
+  const completed = completedByStatus[status] ?? 0;
+  steps.forEach((step, index) => {
+    if (!step) return;
+    step.classList.toggle('complete', index < completed);
+    step.classList.toggle('active', index === Math.min(completed, steps.length - 1) && status !== 'completed');
+    const marker = step.querySelector('span');
+    if (marker) marker.textContent = index < completed ? '✓' : String(index + 1);
+  });
+}
+
 function showCompletedVideo(job) {
   const video = document.createElement('video');
   video.controls = true;
@@ -60,7 +83,7 @@ async function monitorJob(jobId) {
     while (activeJobId === jobId) {
       const job = await getJob(jobId);
 
-      if (job.status === 'completed') {
+      updateProductionSteps(job.status);\n\n      if (job.status === 'completed') {
         statusEl.textContent = 'Your video is ready. You can watch it below or download it.';
         showCompletedVideo(job);
         return;
