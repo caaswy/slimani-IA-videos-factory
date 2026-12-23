@@ -13,6 +13,11 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest CI run for each push or pull-request ref.
+concurrency:
+  group: slimani-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   server-tests:
     name: Server and engine tests
