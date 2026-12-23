@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const { getEnginePolicy } = require('./src/engines/config');
 
 const app = express();
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = process.env.PORT === undefined ? 3000 : Number(process.env.PORT);
 const HOST = process.env.HOST || '127.0.0.1';
 const MAX_FILE_SIZE = 500 * 1024 * 1024;
 
