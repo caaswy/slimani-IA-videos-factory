@@ -81,6 +81,7 @@ jobs:
 
   android-instrumented-smoke-test:
     name: Android emulator UI smoke test
+        # Android emulator diagnostics are uploaded even when instrumentation fails.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     needs: android-debug
