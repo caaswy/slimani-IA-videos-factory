@@ -322,14 +322,25 @@ app.get('/api/jobs/:id', (req, res) => {
 // Requires a trusted caller token and a server-side ComfyUI workflow JSON file.
 app.post('/api/jobs/:id/produce', async (req, res) => {
   const configuredToken = process.env.FACTORY_WORKER_TOKEN;
-  const suppliedToken = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
-  if (!configuredToken || !suppliedToken) {
-    return res.status(401).json({ error: 'Production authentication required.' });
+  const suppliedToken = (req.get('authorization') || '').replace(/^Bearer\\s+/i, '');
+  const expected = Buffer.from(configuredToken || '');
+  const supplied = Buffer.from(suppliedToken || '');
+  const validWorkerToken = Boolean(configuredToken && suppliedToken &&
+    expected.length === supplied.length && crypto.timingSafeEqual(expected, supplied));
+  const remoteAddress = String(req.ip || req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  const isLoopback = remoteAddress === '127.0.0.1' || remoteAddress === '::1';
+  let sameOriginLocal = false;
+  const origin = req.get('origin');
+  if (origin) {
+    try {
+      const originUrl = new URL(origin);
+      sameOriginLocal = ['127.0.0.1', 'localhost', '[::1]'].includes(originUrl.hostname) &&
+        originUrl.host === req.get('host');
+    } catch { /* malformed Origin is not trusted */ }
   }
-  const expected = Buffer.from(configuredToken);
-  const supplied = Buffer.from(suppliedToken);
-  if (expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) {
-    return res.status(401).json({ error: 'Invalid production token.' });
+  const trustedLocalApproval = isLoopback && sameOriginLocal;
+  if (!validWorkerToken && !trustedLocalApproval) {
+    return res.status(401).json({ error: 'Production requires a worker token or same-origin local desktop approval.' });
   }
 
   const job = jobs.get(req.params.id);
@@ -338,10 +349,14 @@ app.post('/api/jobs/:id/produce', async (req, res) => {
     return res.status(409).json({ error: 'Only uploaded jobs can start production.' });
   }
 
-  const { storyboard, narrationText, voice } = req.body || {};
+  const approvedScript = trustedLocalApproval ? job.productionScript : null;
+  const requestBody = req.body || {};
+  const storyboard = approvedScript ? approvedScript.storyboard : requestBody.storyboard;
+  const narrationText = approvedScript ? approvedScript.narrationText : requestBody.narrationText;
+  const voice = requestBody.voice;
   if (!Array.isArray(storyboard) || storyboard.length < 1 || storyboard.length > 12 ||
       typeof narrationText !== 'string' || !narrationText.trim()) {
-    return res.status(400).json({ error: 'A storyboard of 1–12 scenes and narrationText are required.' });
+    return res.status(400).json({ error: 'An approved AI storyboard and English narration are required.' });
   }
 
   const workflowPath = process.env.COMFYUI_WORKFLOW_FILE;
