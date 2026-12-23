@@ -21,6 +21,20 @@ test("API exposes health and project creation/list endpoints", async () => {
       assert.equal(health.status, 200);
       assert.equal((await health.json()).status, "ok");
 
+      const wrongType = await fetch(`${base}/api/projects`, {
+        method: "POST",
+        headers: { "content-type": "text/plain" },
+        body: "title=wrong-type"
+      });
+      assert.equal(wrongType.status, 415);
+
+      const malformed = await fetch(`${base}/api/projects`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{not-json"
+      });
+      assert.equal(malformed.status, 400);
+
       const invalid = await fetch(`${base}/api/projects`, {
         method: "POST",
         headers: { "content-type": "application/json" },
