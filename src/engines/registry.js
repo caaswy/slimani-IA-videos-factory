@@ -6,7 +6,7 @@ const engines = [
   { id: 'huggingface', name: 'Hugging Face models', tasks: ['analysis', 'script', 'image'], tier: 'free-tier', execution: 'cloud-api-or-hosted', requiresSetup: true, status: 'planned' },
   { id: 'comfyui-local', name: 'ComfyUI (self-hosted)', tasks: ['image', 'video'], tier: 'free-software', execution: 'self-hosted-gpu', requiresSetup: true, status: 'planned' },
   { id: 'kokoro-local', name: 'Kokoro TTS (self-hosted)', tasks: ['voice'], tier: 'free-software', execution: 'self-hosted', requiresSetup: true, status: 'planned' },
-  { id: 'ffmpeg-local', name: 'FFmpeg', tasks: ['editing', 'render'], tier: 'free-software', execution: 'server-process', requiresSetup: true, status: 'planned' },
+  { id: 'ffmpeg-local', name: 'FFmpeg local renderer', tasks: ['editing', 'render'], tier: 'free-software', execution: 'server-process', requiresSetup: true, status: 'adapter-ready' },
   { id: 'veo', name: 'Google Veo', tasks: ['video'], tier: 'paid', execution: 'cloud-api', requiresSetup: true, status: 'locked' },
   { id: 'runway', name: 'Runway', tasks: ['video'], tier: 'paid', execution: 'cloud-api', requiresSetup: true, status: 'locked' },
   { id: 'kling', name: 'Kling', tasks: ['video'], tier: 'paid', execution: 'cloud-api', requiresSetup: true, status: 'locked' },
