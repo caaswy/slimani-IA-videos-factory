@@ -113,7 +113,14 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -wipe-data
           disable-animations: true
           script: |
-            set -eu; echo "Waiting for Android Package Manager..."; adb wait-for-device; ready=false; for attempt in $(seq 1 120); do adb shell pm list packages > /tmp/slimani-android-packages.txt 2>/dev/null || true; if grep -q '^package:' /tmp/slimani-android-packages.txt; then ready=true; break; fi; sleep 2; done; if [ "$ready" != "true" ]; then echo "Android Package Manager did not become ready."; adb shell getprop sys.boot_completed || true; adb shell getprop init.svc.system_server || true; adb logcat -d -t 1500 || true; exit 1; fi; echo "Android Package Manager is ready."; head -n 20 /tmp/slimani-android-packages.txt; adb logcat -c; test_exit=0; gradle --no-daemon -p platforms/android connectedDebugAndroidTest || test_exit=$?; adb logcat -d > /tmp/slimani-android-emulator-logcat.txt 2>&1 || true; exit "$test_exit"
+            set -eu; echo "Waiting for Android Package Manager..."; adb wait-for-device; ready=false; for attempt in $(seq 1 120); do adb shell pm list packages > /tmp/slimani-android-packages.txt 2>/dev/null || true; if grep -q '^package:' /tmp/slimani-android-packages.txt; then ready=true; break; fi; sleep 2; done; if [ "$ready" != "true" ]; then echo "Android Package Manager did not become ready."; adb shell getprop sys.boot_completed || true; adb shell getprop init.svc.system_server || true; adb logcat -d -t 1500 || true; exit 1; fi; echo "Android Package Manager is ready."; head -n 20 /tmp/slimani-android-packages.txt; adb logcat -c; test_exit=0; gradle --no-daemon -p platforms/android connectedDebugAndroidTest || test_exit=$?; mkdir -p /tmp/slimani-android-diagnostics; adb logcat -d > /tmp/slimani-android-emulator-logcat.txt 2>&1 || true; adb logcat -b crash -d > /tmp/slimani-android-diagnostics/crash-buffer.txt 2>&1 || true; adb shell dumpsys activity lastanr > /tmp/slimani-android-diagnostics/last-anr.txt 2>&1 || true; adb shell dumpsys meminfo com.slimani.aivideosfactory > /tmp/slimani-android-diagnostics/app-memory.txt 2>&1 || true; adb shell dumpsys cpuinfo > /tmp/slimani-android-diagnostics/cpu-info.txt 2>&1 || true; adb shell ls -l /data/anr > /tmp/slimani-android-diagnostics/anr-directory.txt 2>&1 || true; adb pull /data/anr /tmp/slimani-android-diagnostics/anr-traces > /tmp/slimani-android-diagnostics/anr-pull.txt 2>&1 || true; exit "$test_exit"
+      - name: Upload Android emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slimani-android-emulator-diagnostics
+          path: /tmp/slimani-android-diagnostics/
+          if-no-files-found: warn
       - name: Upload Android emulator logcat
         if: always()
         uses: actions/upload-artifact@v4
