@@ -7,6 +7,7 @@ import android.provider.OpenableColumns
 import android.widget.VideoView
 import android.widget.MediaController
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
