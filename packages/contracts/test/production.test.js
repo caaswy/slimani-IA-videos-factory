@@ -5,7 +5,7 @@ import {
   canTransition,
   assertTransition,
   validateCreateProject
-} from "../packages/contracts/src/production.js";
+} from "../src/production.js";
 
 test("production states are unique", () => {
   assert.equal(new Set(JOB_STATES).size, JOB_STATES.length);
