@@ -1,0 +1,113 @@
+import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { validateCreateProject } from "../../../packages/contracts/src/production.js";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../");
+const dataDir = path.join(root, "data");
+const projectsFile = path.join(dataDir, "projects.json");
+const port = Number(process.env.PORT || 8080);
+let writeQueue = Promise.resolve();
+
+async function readProjects() {
+  try {
+    const parsed = JSON.parse(await readFile(projectsFile, "utf8"));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
+}
+
+async function saveProjects(projects) {
+  await mkdir(dataDir, { recursive: true });
+  const temporary = `${projectsFile}.${process.pid}.tmp`;
+  await writeFile(temporary, JSON.stringify(projects, null, 2), { mode: 0o600 });
+  const { rename } = await import("node:fs/promises");
+  await rename(temporary, projectsFile);
+}
+
+function json(response, status, payload) {
+  response.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff"
+  });
+  response.end(JSON.stringify(payload));
+}
+
+async function readJson(request) {
+  let raw = "";
+  for await (const chunk of request) {
+    raw += chunk;
+    if (Buffer.byteLength(raw) > 16 * 1024) {
+      const error = new Error("Request body is too large");
+      error.statusCode = 413;
+      throw error;
+    }
+  }
+  try {
+    return JSON.parse(raw || "{}");
+  } catch {
+    const error = new Error("Invalid JSON body");
+    error.statusCode = 400;
+    throw error;
+  }
+}
+
+export const server = createServer(async (request, response) => {
+  try {
+    const url = new URL(request.url, "http://localhost");
+    if (request.method === "GET" && url.pathname === "/api/health") {
+      return json(response, 200, {
+        status: "ok",
+        service: "slimani-production-api",
+        storage: "local-json-foundation",
+        timestamp: new Date().toISOString()
+      });
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/projects") {
+      const body = await readJson(request);
+      const validation = validateCreateProject(body);
+      if (!validation.valid) return json(response, 400, { error: "VALIDATION_ERROR", details: validation.errors });
+
+      const project = {
+        id: randomUUID(),
+        title: body.title.trim(),
+        language: "en",
+        durationSeconds: body.durationSeconds ?? 60,
+        status: "created",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      writeQueue = writeQueue.then(async () => {
+        const projects = await readProjects();
+        projects.push(project);
+        await saveProjects(projects);
+      });
+      await writeQueue;
+      return json(response, 201, { project });
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/projects") {
+      await writeQueue;
+      return json(response, 200, { projects: await readProjects() });
+    }
+
+    return json(response, 404, { error: "NOT_FOUND" });
+  } catch (error) {
+    return json(response, error.statusCode || 500, {
+      error: error.statusCode ? "REQUEST_ERROR" : "INTERNAL_ERROR",
+      message: error.statusCode ? error.message : "The request could not be completed"
+    });
+  }
+});
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  server.listen(port, "0.0.0.0", () => {
+    process.stdout.write(`Slimani API listening on port ${port}\n`);
+  });
+}
