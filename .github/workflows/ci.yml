@@ -38,8 +38,12 @@ jobs:
           node --check src/engines/config.js
           node --check src/engines/video-analyzer.js
           node --check src/engines/ollama-vision-client.js
+          node --check src/engines/script-builder.js
+          node --check src/engines/production-pipeline.js
           node --check platforms/windows/main.js
           node --check platforms/windows/preload.js
+          node --check test/script-builder.test.js
+          node --check test/production-pipeline.test.js
       - name: Run unit tests
         run: npm test
 
