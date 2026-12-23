@@ -215,7 +215,8 @@ private fun importIntoPrivateStorage(context: Context, uri: Uri): ImportedVideo 
         if (cursor.moveToFirst()) {
             val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
             if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) declaredSize = cursor.getLong(sizeIndex)
-            cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
+            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (nameIndex >= 0 && !cursor.isNull(nameIndex)) cursor.getString(nameIndex) else null
         } else null
     } ?: "source-video"
     require(declaredSize == null || declaredSize!! <= MAX_SOURCE_VIDEO_BYTES) {
@@ -268,6 +269,7 @@ private fun readVideoFacts(file: File): VideoFacts {
 /** Creates a local preparation record only; no AI generation is claimed here. */
 private fun saveProductionPlan(context: Context, video: ImportedVideo, topic: String, facts: VideoFacts): File {
     require(topic.isNotBlank()) { "Enter the video's topic first." }
+    require(topic.length <= 200) { "Keep the video topic under 200 characters." }
     val jobs = File(context.filesDir, "projects/jobs").apply { mkdirs() }
     val project = File(jobs, "project_" + System.currentTimeMillis() + ".json")
     val prompts = JSONArray().put(
