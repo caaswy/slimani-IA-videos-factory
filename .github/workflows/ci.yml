@@ -118,7 +118,18 @@ jobs:
             echo "Waiting up to four minutes for Android Package Manager..."
             timeout 240s sh -c 'until adb shell cmd package list packages >/dev/null 2>&1; do sleep 2; done'
             adb shell cmd package list packages | head -n 20
+            adb logcat -c
+            adb logcat -v threadtime > "$RUNNER_TEMP/android-emulator-logcat.txt" 2>&1 &
+            LOGCAT_PID=$!
+            trap 'kill "$LOGCAT_PID" 2>/dev/null || true; wait "$LOGCAT_PID" 2>/dev/null || true' EXIT
             gradle --no-daemon -p platforms/android connectedDebugAndroidTest
+      - name: Upload Android emulator logcat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slimani-android-emulator-logcat
+          path: ${{ runner.temp }}/android-emulator-logcat.txt
+          if-no-files-found: warn
       - name: Upload Android UI test reports
         if: always()
         uses: actions/upload-artifact@v4
