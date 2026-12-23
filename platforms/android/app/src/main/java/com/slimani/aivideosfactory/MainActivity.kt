@@ -264,7 +264,18 @@ private fun saveProductionPlan(context: Context, video: ImportedVideo, topic: St
 private fun FactoryHome() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var selected by remember { mutableStateOf<ImportedVideo?>(null) }
+    // Debug-only fixture injection lets the Android emulator test the real Compose button
+    // without opening the system document picker. Release builds ignore this extra.
+    val debugFixture = remember {
+        if (BuildConfig.DEBUG) {
+            (context as? ComponentActivity)?.intent
+                ?.getStringExtra("com.slimani.aivideosfactory.TEST_VIDEO_PATH")
+                ?.let(::File)
+                ?.takeIf { it.exists() && it.length() > 0L }
+                ?.let { ImportedVideo(it, "instrumentation-test.mp4") }
+        } else null
+    }
+    var selected by remember { mutableStateOf<ImportedVideo?>(debugFixture) }
     var topic by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("Choose a source video. It stays in this phone's private app storage.") }
     var facts by remember { mutableStateOf<VideoFacts?>(null) }
