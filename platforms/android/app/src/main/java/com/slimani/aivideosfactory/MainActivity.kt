@@ -72,7 +72,7 @@ private fun buildEnglishNarrationDraft(topic: String): String {
         "First, let's understand the key ideas behind $subject and why they matter. " +
         "We will look at the important details, connect the main points, and make the subject easier to understand.\n\n" +
         "As we continue, keep in mind how these ideas relate to the bigger picture. " +
-        "A clear understanding of the basics helps us see what makes $subject interesting and important.\\n\\n" +
+        "A clear understanding of the basics helps us see what makes $subject interesting and important.\n\n" +
         "That brings us to the end of this overview. Thank you for watching, and join us for the next video."
 }
 
