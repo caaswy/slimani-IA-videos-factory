@@ -1,108 +1,76 @@
-<!DOCTYPE html><html lang="en">
+<!doctype html>
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
+  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101827">
-  <title>Slimani IA Videos Factory</title>
+  <title>Slimani AI Videos Factory</title>
   <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
 </head>
 <body>
-  <main class="shell"><header class="top">
-  <div class="brand-mark">S</div>
-  <div>
-    <p class="eyebrow">AI VIDEO STUDIO</p>
-    <h1>Slimani IA Videos Factory</h1>
-  </div>
-</header>
-
-<section class="intro">
-  <span class="pill">AI VIDEO FACTORY</span>
-  <h2>Turn your videos into new productions.</h2>
-  <p>
-    Upload a source video for topic understanding.
-    The final production will use completely new scenes
-    and an engaging English voiceover.
-  </p>
-</section>
-
-<section class="panel">
-  <h3>1. Upload your source video</h3>
-
-  <label class="dropzone" for="videoFile">
-    <span class="upload-icon">↑</span>
-    <strong>Choose a video from your phone</strong>
-    <span id="fileName">MP4, MOV or other video formats</span>
-  </label>
-
-  <input id="videoFile" type="file" accept="video/*">
-
-  <button id="uploadBtn" class="primary">
-    Upload video
-  </button>
-
-  <p id="status" class="status">
-    No video uploaded yet.
-  </p>
-</section>
-
-<section class="panel">
-  <h3>2. AI production team</h3>
-
-  <div class="steps">
-    <div class="step active">
-      <span>1</span>
+  <main class="shell">
+    <header class="top">
+      <div class="brand-mark" aria-hidden="true">S</div>
       <div>
-        <b>Video analysis</b>
-        <small>Understand the original topic</small>
+        <p class="eyebrow">AI VIDEO STUDIO</p>
+        <h1>Slimani AI Videos Factory</h1>
       </div>
-    </div>
+    </header>
 
-    <div class="step">
-      <span>2</span>
-      <div>
-        <b>Script and storyboard</b>
-        <small>Create an original production plan</small>
+    <section class="intro">
+      <span class="pill">EARLY DEVELOPMENT</span>
+      <h2>Build a completely new video from your idea.</h2>
+      <p>The production platform is being built in stages. Your original video will be used only to understand its topic; new scenes and English narration will be created for the final production.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="create-heading">
+      <div class="section-heading">
+        <span class="step-number">01</span>
+        <h2 id="create-heading">Create a project</h2>
       </div>
-    </div>
+      <form id="projectForm">
+        <label for="projectTitle">Project title</label>
+        <input id="projectTitle" name="title" maxlength="120" required placeholder="Example: The hidden history of the ocean">
+        <label for="duration">Target video length</label>
+        <select id="duration" name="durationSeconds">
+          <option value="30">30 seconds</option>
+          <option value="60" selected>1 minute</option>
+          <option value="180">3 minutes</option>
+          <option value="300">5 minutes</option>
+          <option value="600">10 minutes</option>
+        </select>
+        <button id="createButton" class="primary" type="submit">Create project</button>
+      </form>
+      <p id="formStatus" class="status" role="status" aria-live="polite">Projects are saved by the development API. Video upload and AI generation are not connected yet.</p>
+    </section>
 
-    <div class="step">
-      <span>3</span>
-      <div>
-        <b>Generate new scenes</b>
-        <small>Original AI visuals</small>
+    <section class="panel" aria-labelledby="projects-heading">
+      <div class="section-heading">
+        <span class="step-number">02</span>
+        <h2 id="projects-heading">Your projects</h2>
+        <button id="refreshButton" class="secondary" type="button">Refresh</button>
       </div>
-    </div>
-
-    <div class="step">
-      <span>4</span>
-      <div>
-        <b>English voiceover and editing</b>
-        <small>Final video production</small>
+      <div id="projectList" class="project-list" aria-live="polite">
+        <p class="muted">Loading projects…</p>
       </div>
-    </div>
-  </div>
+    </section>
 
-  <p class="notice">
-    AI production services will be connected in the next development stage.
-  </p>
-</section>
+    <section class="panel pipeline">
+      <div class="section-heading">
+        <span class="step-number">03</span>
+        <h2>Production pipeline</h2>
+      </div>
+      <ol>
+        <li><strong>Video analysis</strong><span>Understand the topic of the source video.</span></li>
+        <li><strong>Plan and approval</strong><span>Create a script and storyboard for your approval.</span></li>
+        <li><strong>Original scenes</strong><span>Generate new visual assets; do not reuse source footage.</span></li>
+        <li><strong>Voice and editing</strong><span>Create English narration and render the final MP4.</span></li>
+      </ol>
+      <p class="notice">These production stages are planned and are not operational yet. No video is uploaded or generated by this development build.</p>
+    </section>
 
-<section class="panel">
-  <h3>3. Watch and download</h3>
-
-  <div class="player-empty" id="playerArea">
-    Your completed video will appear here.
-  </div>
-
-  <a id="downloadLink" class="download disabled"
-     href="#" aria-disabled="true">
-    Download finished video
-  </a>
-</section>
-
-<footer>
-  Private workspace · No automatic publishing.
-</footer>
-
-  </main>  <script src="/app.js"></script></body>
+    <footer>Private workspace · No automatic publishing · Development build</footer>
+  </main>
+</body>
 </html>
