@@ -279,6 +279,78 @@ app.get('/api/jobs/:id', (req, res) => {
   });
 });
 
+// Start the local free-engine production pipeline for an uploaded job.
+// Requires a trusted caller token and a server-side ComfyUI workflow JSON file.
+app.post('/api/jobs/:id/produce', async (req, res) => {
+  const configuredToken = process.env.FACTORY_WORKER_TOKEN;
+  const suppliedToken = (req.get('authorization') || '').replace(/^Bearer\\s+/i, '');
+  if (!configuredToken || !suppliedToken) {
+    return res.status(401).json({ error: 'Production authentication required.' });
+  }
+  const expected = Buffer.from(configuredToken);
+  const supplied = Buffer.from(suppliedToken);
+  if (expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) {
+    return res.status(401).json({ error: 'Invalid production token.' });
+  }
+
+  const job = jobs.get(req.params.id);
+  if (!job) return res.status(404).json({ error: 'Job not found.' });
+  if (job.status !== 'uploaded') {
+    return res.status(409).json({ error: 'Only uploaded jobs can start production.' });
+  }
+
+  const { storyboard, narrationText, voice } = req.body || {};
+  if (!Array.isArray(storyboard) || storyboard.length < 1 || storyboard.length > 12 ||
+      typeof narrationText !== 'string' || !narrationText.trim()) {
+    return res.status(400).json({ error: 'A storyboard of 1–12 scenes and narrationText are required.' });
+  }
+
+  const workflowPath = process.env.COMFYUI_WORKFLOW_FILE;
+  if (!workflowPath) {
+    return res.status(503).json({ error: 'ComfyUI is not configured. Set COMFYUI_WORKFLOW_FILE on the server.' });
+  }
+
+  let workflow;
+  try {
+    workflow = JSON.parse(await fsp.readFile(path.resolve(workflowPath), 'utf8'));
+  } catch (error) {
+    return res.status(503).json({ error: 'Could not load the ComfyUI workflow: ' + error.message });
+  }
+
+  job.status = 'processing';
+  job.message = 'Generating original scenes, English narration and final MP4.';
+  job.updatedAt = new Date().toISOString();
+  await saveJobs();
+  res.status(202).json({ id: job.id, status: job.status, message: job.message });
+
+  setImmediate(async () => {
+    try {
+      const { produceFromStoryboard } = require('./src/engines/production-pipeline');
+      const outputPath = path.join(OUTPUT_DIR, job.id + '.mp4');
+      const result = await produceFromStoryboard({
+        jobDirectory: path.join(DATA_DIR, 'work', job.id),
+        storyboard,
+        narrationText,
+        comfyWorkflow: workflow,
+        outputPath,
+        ...(typeof voice === 'string' && voice ? { voice } : {})
+      });
+      job.status = 'completed';
+      job.resultFile = path.basename(result.outputPath);
+      job.resultUrl = '/api/jobs/' + job.id + '/video';
+      job.message = 'Video production completed.';
+      job.updatedAt = new Date().toISOString();
+      await saveJobs();
+    } catch (error) {
+      job.status = 'failed';
+      job.message = (error.message || 'Video production failed.').slice(0, 500);
+      job.updatedAt = new Date().toISOString();
+      await saveJobs().catch(saveError => console.error('Could not save failed job:', saveError.message));
+      console.error('Production failed for job ' + job.id + ':', error.message);
+    }
+  });
+});
+
 // Secure callback for the external video worker.
 // Set FACTORY_WORKER_TOKEN in the hosting environment before using this route.
 app.post('/api/jobs/:id/worker-update', async (req, res, next) => {
