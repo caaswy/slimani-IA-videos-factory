@@ -6,6 +6,89 @@ const playerArea = document.getElementById('playerArea');
 const downloadLink = document.getElementById('downloadLink');
 
 const MAX_FILE_SIZE = 500 * 1024 * 1024;
+const POLL_INTERVAL_MS = 5000;
+let activeJobId = null;
+let polling = false;
+
+function setDownloadUnavailable() {
+  downloadLink.href = '#';
+  downloadLink.classList.add('disabled');
+  downloadLink.setAttribute('aria-disabled', 'true');
+  downloadLink.removeAttribute('download');
+}
+
+function showCompletedVideo(job) {
+  const video = document.createElement('video');
+  video.controls = true;
+  video.playsInline = true;
+  video.preload = 'metadata';
+  video.style.width = '100%';
+  video.style.maxHeight = '70vh';
+
+  const source = document.createElement('source');
+  source.src = job.resultUrl || '/api/jobs/' + encodeURIComponent(job.id) + '/video';
+  source.type = 'video/mp4';
+  video.appendChild(source);
+
+  playerArea.replaceChildren(video);
+
+  downloadLink.href = '/api/jobs/' + encodeURIComponent(job.id) + '/download';
+  downloadLink.classList.remove('disabled');
+  downloadLink.setAttribute('aria-disabled', 'false');
+  downloadLink.setAttribute('download', 'slimani-ai-video.mp4');
+}
+
+async function getJob(jobId) {
+  const response = await fetch('/api/jobs/' + encodeURIComponent(jobId), {
+    cache: 'no-store'
+  });
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || 'Could not check the project status.');
+  }
+
+  return data;
+}
+
+async function monitorJob(jobId) {
+  if (polling) return;
+  polling = true;
+  activeJobId = jobId;
+
+  try {
+    while (activeJobId === jobId) {
+      const job = await getJob(jobId);
+
+      if (job.status === 'completed') {
+        statusEl.textContent = 'Your video is ready. You can watch it below or download it.';
+        showCompletedVideo(job);
+        return;
+      }
+
+      if (job.status === 'failed') {
+        statusEl.textContent = job.message || 'Video production failed.';
+        playerArea.textContent = 'The video could not be completed.';
+        return;
+      }
+
+      if (job.status === 'processing') {
+        statusEl.textContent = job.message || 'Your video is being produced. This page will update automatically.';
+        playerArea.textContent = 'Video production is in progress. This area will show your finished video when it is ready.';
+      } else {
+        statusEl.textContent = 'Video uploaded successfully. It is waiting for the AI production service to start. Project ID: ' + job.id;
+        playerArea.textContent = 'Your source video is saved. The AI production service has not started this project yet.';
+      }
+
+      await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS));
+    }
+  } catch (error) {
+    statusEl.textContent = (error.message || 'Could not check project status.') +
+      ' Your upload is saved; refresh this page and upload status can be checked again using the project ID.';
+  } finally {
+    polling = false;
+  }
+}
 
 fileInput.addEventListener('change', () => {
   const file = fileInput.files[0];
@@ -47,45 +130,23 @@ uploadBtn.addEventListener('click', async () => {
   uploadBtn.disabled = true;
   uploadBtn.textContent = 'Uploading…';
   statusEl.textContent = 'Uploading your video securely…';
-
+  activeJobId = null;
   playerArea.textContent = 'Your video has not been processed yet.';
-
-  downloadLink.href = '#';
-  downloadLink.classList.add('disabled');
-  downloadLink.setAttribute('aria-disabled', 'true');
+  setDownloadUnavailable();
 
   try {
     const response = await fetch('/api/jobs', {
       method: 'POST',
       body: formData
     });
-
     const data = await response.json();
 
     if (!response.ok) {
       throw new Error(data.error || 'Upload failed.');
     }
 
-    statusEl.textContent =
-      'Upload successful. Checking your project…';
-
-    const checkResponse = await fetch(
-      '/api/jobs/' + encodeURIComponent(data.id)
-    );
-
-    const job = await checkResponse.json();
-
-    if (!checkResponse.ok) {
-      throw new Error(job.error || 'Could not verify the uploaded project.');
-    }
-
-    statusEl.textContent =
-      'Video uploaded successfully. Project ID: ' + job.id +
-      '. Status: ' + job.status + '.';
-
-    playerArea.textContent =
-      'Your source video is saved. AI production is not connected yet, so no finished video is available.';
-
+    statusEl.textContent = 'Upload successful. Starting status checks…';
+    await monitorJob(data.id);
   } catch (error) {
     statusEl.textContent = error.message || 'Something went wrong.';
   } finally {
@@ -93,3 +154,5 @@ uploadBtn.addEventListener('click', async () => {
     uploadBtn.textContent = 'Upload video';
   }
 });
+
+setDownloadUnavailable();
