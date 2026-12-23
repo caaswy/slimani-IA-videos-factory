@@ -6,7 +6,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -29,7 +31,7 @@ class ProductionPlanFlowTest {
         assertTrue("App did not launch", device.wait(Until.hasObject(By.text("Choose video")), 10_000))
         val topic = device.findObject(By.clazz("android.widget.EditText"))
         assertTrue("Topic input is missing", topic != null)
-        topic.text = "Automated production plan test"
+        topic.setText("Automated production plan test")
 
         val prepare = device.findObject(By.text("Prepare production plan"))
         assertTrue("Prepare button is missing", prepare != null)
@@ -45,8 +47,8 @@ class ProductionPlanFlowTest {
             ?.maxByOrNull { it.lastModified() }
         assertTrue("No production plan JSON was created", plan != null && plan.length() > 20)
 
-        val json = plan!!.readText()
-        assertTrue("Topic was not saved in the project plan", json.contains("Automated production plan test"))
-        assertTrue("Source video must not be included in the final render", json.contains("\"sourceVideoUsedForFinalRender\": false"))
+        val json = JSONObject(plan!!.readText())
+        assertTrue("Topic was not saved in the project plan", json.getString("topic") == "Automated production plan test")
+        assertFalse("Source video must not be included in the final render", json.getBoolean("sourceVideoUsedForFinalRender"))
     }
 }
