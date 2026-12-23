@@ -7,7 +7,8 @@ const crypto = require('crypto');
 const { getEnginePolicy } = require('./src/engines/config');
 
 const app = express();
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = process.env.PORT === undefined ? 3000 : Number(process.env.PORT);
+const HOST = process.env.HOST || '127.0.0.1';
 const MAX_FILE_SIZE = 500 * 1024 * 1024;
 
 // Tests and hosted deployments can isolate persistent files outside the source tree.
@@ -280,10 +281,16 @@ app.post('/api/jobs/:id/analyze', async (req, res) => {
       analysis.ai = vision;
     }
     job.analysis = analysis;
-    job.message = analysis.semanticAnalysis === 'completed' ? 'Video analysis and English script generation completed.' : 'Technical analysis completed. Set OLLAMA_URL and install a vision model to generate the English script.';
+    if (analysis.semanticAnalysis === 'completed' && analysis.ai) {
+      const { buildProductionScript } = require('./src/engines/script-builder');
+      job.productionScript = buildProductionScript(analysis.ai);
+    }
+    job.message = job.productionScript
+      ? 'Video analysis and English storyboard are ready for review.'
+      : 'Technical analysis completed. Configure a local vision model to create the English script.';
     job.updatedAt = new Date().toISOString();
     await saveJobs();
-    res.json({ id: job.id, analysis });
+    res.json({ id: job.id, analysis, productionScript: job.productionScript || null });
   } catch (error) {
     res.status(503).json({ error: 'Video analysis unavailable: ' + (error.message || 'unknown error') });
   }
@@ -305,7 +312,9 @@ app.get('/api/jobs/:id', (req, res) => {
     sourceSize: job.sourceSize,
     message: job.message,
     createdAt: job.createdAt,
-    resultUrl: job.resultUrl
+    resultUrl: job.resultUrl,
+    analysis: job.analysis || null,
+    productionScript: job.productionScript || null
   });
 });
 
@@ -314,13 +323,24 @@ app.get('/api/jobs/:id', (req, res) => {
 app.post('/api/jobs/:id/produce', async (req, res) => {
   const configuredToken = process.env.FACTORY_WORKER_TOKEN;
   const suppliedToken = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
-  if (!configuredToken || !suppliedToken) {
-    return res.status(401).json({ error: 'Production authentication required.' });
+  const expected = Buffer.from(configuredToken || '');
+  const supplied = Buffer.from(suppliedToken || '');
+  const validWorkerToken = Boolean(configuredToken && suppliedToken &&
+    expected.length === supplied.length && crypto.timingSafeEqual(expected, supplied));
+  const remoteAddress = String(req.ip || req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  const isLoopback = remoteAddress === '127.0.0.1' || remoteAddress === '::1';
+  let sameOriginLocal = false;
+  const origin = req.get('origin');
+  if (origin) {
+    try {
+      const originUrl = new URL(origin);
+      sameOriginLocal = ['127.0.0.1', 'localhost', '[::1]'].includes(originUrl.hostname) &&
+        originUrl.host === req.get('host');
+    } catch { /* malformed Origin is not trusted */ }
   }
-  const expected = Buffer.from(configuredToken);
-  const supplied = Buffer.from(suppliedToken);
-  if (expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) {
-    return res.status(401).json({ error: 'Invalid production token.' });
+  const trustedLocalApproval = isLoopback && sameOriginLocal;
+  if (!validWorkerToken && !trustedLocalApproval) {
+    return res.status(401).json({ error: 'Production requires a worker token or same-origin local desktop approval.' });
   }
 
   const job = jobs.get(req.params.id);
@@ -329,10 +349,14 @@ app.post('/api/jobs/:id/produce', async (req, res) => {
     return res.status(409).json({ error: 'Only uploaded jobs can start production.' });
   }
 
-  const { storyboard, narrationText, voice } = req.body || {};
+  const approvedScript = trustedLocalApproval ? job.productionScript : null;
+  const requestBody = req.body || {};
+  const storyboard = approvedScript ? approvedScript.storyboard : requestBody.storyboard;
+  const narrationText = approvedScript ? approvedScript.narrationText : requestBody.narrationText;
+  const voice = requestBody.voice;
   if (!Array.isArray(storyboard) || storyboard.length < 1 || storyboard.length > 12 ||
       typeof narrationText !== 'string' || !narrationText.trim()) {
-    return res.status(400).json({ error: 'A storyboard of 1–12 scenes and narrationText are required.' });
+    return res.status(400).json({ error: 'An approved AI storyboard and English narration are required.' });
   }
 
   const workflowPath = process.env.COMFYUI_WORKFLOW_FILE;
@@ -502,6 +526,29 @@ app.get('/api/jobs/:id/download', async (req, res) => {
     });
   }
 });
+app.get('/api/engines/health', async (_req, res) => {
+  const checks = {};
+  const { checkFfmpeg, checkFfprobe } = require('./src/engines/ffmpeg-renderer');
+  checks.ffmpeg = await checkFfmpeg();
+  checks.ffprobe = await checkFfprobe();
+  const ollamaBaseUrl = (process.env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/+$/, '');
+  const probes = [
+    ['ollama', ollamaBaseUrl + '/api/tags'],
+    ['comfyui', process.env.COMFYUI_URL || 'http://127.0.0.1:8188/system_stats'],
+    ['kokoro', process.env.KOKORO_URL || 'http://127.0.0.1:7860/health']
+  ];
+  for (const [name, url] of probes) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(2500) });
+      checks[name] = { available: response.ok, status: response.status, endpoint: new URL(url).origin };
+    } catch (error) {
+      checks[name] = { available: false, reason: error.name === 'TimeoutError' ? 'Connection timed out' : 'Service unavailable', endpoint: new URL(url).origin };
+    }
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ mode: 'free', checks });
+});
+
 app.get('/api/engines', (_req, res) => {
   const policy = getEnginePolicy();
   res.setHeader('Cache-Control', 'no-store');
@@ -535,10 +582,8 @@ app.use((err, _req, res, _next) => {
 
 loadJobs()
   .then(() => {
-    app.listen(PORT, () => {
-      console.log(
-        'Slimani IA Videos Factory running on port ' + PORT
-      );
+    const server = app.listen(PORT, HOST, () => {
+      console.log('Slimani IA Videos Factory running on port ' + server.address().port);
     });
   })
   .catch(error => {

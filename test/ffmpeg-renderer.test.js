@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { spawnSync } = require('node:child_process');
-const { checkFfmpeg, renderVideo } = require('../src/engines/ffmpeg-renderer');
+const { checkFfmpeg, checkFfprobe, fitSceneDurations, renderVideo } = require('../src/engines/ffmpeg-renderer');
 
 function makeSilentWav(seconds = 2, sampleRate = 8000) {
   const samples = seconds * sampleRate;
@@ -28,10 +28,34 @@ function makeSilentWav(seconds = 2, sampleRate = 8000) {
   return wav;
 }
 
+test('scene timing extends the final original scene to cover longer narration', () => {
+  const scenes = [
+    { imagePath: 'one.png', durationSeconds: 3 },
+    { imagePath: 'two.png', durationSeconds: 4 }
+  ];
+  const aligned = fitSceneDurations(scenes, 12);
+  assert.deepEqual(aligned.map(scene => scene.durationSeconds), [3, 9]);
+  assert.deepEqual(scenes.map(scene => scene.durationSeconds), [3, 4]);
+});
+
+test('scene timing never shortens a storyboard when narration is shorter', () => {
+  const aligned = fitSceneDurations([
+    { imagePath: 'one.png', durationSeconds: 3 },
+    { imagePath: 'two.png', durationSeconds: 4 }
+  ], 5);
+  assert.deepEqual(aligned.map(scene => scene.durationSeconds), [3, 4]);
+});
+
 test('FFmpeg availability check returns a safe unavailable result for a missing executable', async () => {
   const result = await checkFfmpeg(path.join(os.tmpdir(), 'slimani-no-such-ffmpeg'));
   assert.equal(result.available, false);
   assert.match(result.reason, /not found/i);
+});
+
+test('FFprobe availability check returns a safe unavailable result for a missing executable', async () => {
+  const result = await checkFfprobe(path.join(os.tmpdir(), 'slimani-no-such-ffprobe'));
+  assert.equal(result.available, false);
+  assert.match(result.reason, /FFprobe executable was not found/i);
 });
 
 test('renderer rejects missing scenes and audio before starting FFmpeg', async () => {
