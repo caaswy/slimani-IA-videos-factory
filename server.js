@@ -526,6 +526,26 @@ app.get('/api/jobs/:id/download', async (req, res) => {
     });
   }
 });
+app.get('/api/engines/health', async (_req, res) => {
+  const checks = {};
+  const { checkFfmpeg } = require('./src/engines/ffmpeg-renderer');
+  checks.ffmpeg = await checkFfmpeg();
+  const probes = [
+    ['comfyui', process.env.COMFYUI_URL || 'http://127.0.0.1:8188/system_stats'],
+    ['kokoro', process.env.KOKORO_URL || 'http://127.0.0.1:7860/health']
+  ];
+  for (const [name, url] of probes) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(2500) });
+      checks[name] = { available: response.ok, status: response.status, endpoint: new URL(url).origin };
+    } catch (error) {
+      checks[name] = { available: false, reason: error.name === 'TimeoutError' ? 'Connection timed out' : 'Service unavailable', endpoint: new URL(url).origin };
+    }
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ mode: 'free', checks });
+});
+
 app.get('/api/engines', (_req, res) => {
   const policy = getEnginePolicy();
   res.setHeader('Cache-Control', 'no-store');
