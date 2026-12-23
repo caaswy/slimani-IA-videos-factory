@@ -326,11 +326,14 @@ private fun FactoryHome() {
     var exportStatus by remember { mutableStateOf("No MP4 has been exported yet.") }
     var exporting by remember { mutableStateOf(false) }
     val ttsReady = remember { mutableStateOf(false) }
-    val tts = remember(context) {
-        TextToSpeech(context) { status -> ttsReady.value = status == TextToSpeech.SUCCESS }
+    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    val skipVideoPreview = remember {
+        (context as? ComponentActivity)?.intent
+            ?.getBooleanExtra("com.slimani.aivideosfactory.SKIP_VIDEO_PREVIEW", false) == true
     }
     DisposableEffect(tts) {
-        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+        val engine = tts
+        engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String) { narrationStatus = "Creating English voice audio..." }
             override fun onDone(utteranceId: String) {
                 val audio = narrationAudioFile
@@ -345,8 +348,8 @@ private fun FactoryHome() {
             override fun onError(utteranceId: String, errorCode: Int) { narrationStatus = "Voice generation failed (code $errorCode)." }
         })
         onDispose {
-            tts.stop()
-            tts.shutdown()
+            engine?.stop()
+            engine?.shutdown()
         }
     }
 
@@ -393,13 +396,15 @@ private fun FactoryHome() {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(video.displayName, style = MaterialTheme.typography.titleMedium)
                     Text("Size: ${video.file.length() / 1024} KB")
-                    AndroidView(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 260.dp),
-                        factory = { viewContext -> VideoView(viewContext).apply {
-                            setMediaController(MediaController(viewContext).also { it.setAnchorView(this) })
-                            setVideoPath(video.file.absolutePath)
-                        } }
-                    )
+                    if (!skipVideoPreview) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 260.dp),
+                            factory = { viewContext -> VideoView(viewContext).apply {
+                                setMediaController(MediaController(viewContext).also { it.setAnchorView(this) })
+                                setVideoPath(video.file.absolutePath)
+                            } }
+                        )
+                    }
                 }
             }
 
@@ -466,6 +471,19 @@ private fun FactoryHome() {
                         narrationText = script
                         narrationStatus = "Preparing English narration with your phone's installed speech engine..."
                         scope.launch {
+                            if (tts == null) {
+                                narrationStatus = "Starting the phone's English speech engine. The button will become ready when initialization finishes."
+                                tts = TextToSpeech(context) { status ->
+                                    ttsReady.value = status == TextToSpeech.SUCCESS
+                                    if (status != TextToSpeech.SUCCESS) {
+                                        narrationStatus = "Could not initialize the phone's speech engine. Check Android text-to-speech settings."
+                                    } else {
+                                        narrationStatus = "English speech engine ready. Tap the button again to create the voice-over."
+                                    }
+                                }
+                                return@Button
+                            }
+                            val engine = tts ?: return@Button
                             runCatching {
                                 withContext(Dispatchers.IO) {
                                     val folder = File(context.filesDir, "projects/jobs/narration").apply { mkdirs() }
@@ -474,13 +492,13 @@ private fun FactoryHome() {
                                     val audioFile = File(folder, "$base.wav")
                                     textFile to audioFile
                                 }
-                            }.onSuccess { (textFile, audioFile) ->
-                                val language = tts.setLanguage(Locale.UK)
-                                if (!ttsReady.value || language < TextToSpeech.LANG_AVAILABLE) {
+                            }.onSuccess { (_, audioFile) ->
+                                val language = engine.setLanguage(Locale.UK)
+                                if (language < TextToSpeech.LANG_AVAILABLE) {
                                     narrationStatus = "The phone's English text-to-speech voice is unavailable. Install an English voice in Android text-to-speech settings."
                                 } else {
                                     narrationAudioFile = audioFile
-                                    val result = tts.synthesizeToFile(script, Bundle(), audioFile, audioFile.name)
+                                    val result = engine.synthesizeToFile(script, Bundle(), audioFile, audioFile.name)
                                     narrationStatus = if (result == TextToSpeech.SUCCESS) {
                                         "Narration requested. Audio will be saved in the app's private project folder."
                                     } else {
@@ -492,7 +510,7 @@ private fun FactoryHome() {
                             }
                         }
                     },
-                    enabled = !busy && ttsReady.value,
+                    enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Create English voice-over draft") }
                 Text(narrationStatus, style = MaterialTheme.typography.bodySmall)
