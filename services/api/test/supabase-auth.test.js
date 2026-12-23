@@ -76,7 +76,7 @@ test("password sign-in returns a validated access token and user identity", asyn
     supabaseUrl: "https://example.supabase.co",
     anonKey: "public-test-key",
     fetchImpl: async (url, options) => {
-      assert.match(url, /token\\?grant_type=password$/);
+      assert.match(url, /token\?grant_type=password$/);
       assert.equal(JSON.parse(options.body).password, "safe-test-password");
       return new Response(JSON.stringify({
         access_token: "supabase-access-token",
