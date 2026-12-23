@@ -96,7 +96,7 @@ export const server = createServer(async (request, response) => {
       }
       const body = await readJson(request);
       if (typeof body.email !== "string" || body.email.length > 254 ||
-          !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(body.email) ||
+          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email) ||
           typeof body.password !== "string" || body.password.length < 8 || body.password.length > 128) {
         return json(response, 400, { error: "INVALID_CREDENTIALS_FORMAT" });
       }
