@@ -15,6 +15,7 @@ This is a source review plus CI-backed verification. It is not a security certif
 5. **Engine diagnostics omitted Ollama.** The readiness endpoint now checks the configured Ollama `/api/tags` endpoint.
 6. **Long narration could be cut off by short scene timings.** The FFmpeg renderer now uses FFprobe to read narration duration and extends the final generated still-image scene when the storyboard is shorter. A unit test covers both longer and shorter narration timing.
 7. **FFprobe was an implicit dependency.** It now has its own readiness check and appears in engine diagnostics.
+8. **AI script fields could exceed provider limits.** Script validation now rejects narration longer than 12,000 characters and image prompts longer than 4,000 characters before the production pipeline starts.
 
 ## Important remaining limitations and risks
 
@@ -49,7 +50,7 @@ The previously observed workflow run `51248521955` had passed:
 - Windows NSIS installer build, installation, packaged-app launch, and local health probe.
 - Android debug APK build.
 
-Its Android emulator UI smoke test was still running when last inspected. Subsequent code changes from this audit triggered new workflow runs; the latest run must finish before these changes can be called CI-verified.
+Its Android emulator UI smoke test was still running when last inspected. Subsequent code changes from this audit triggered new workflow runs. The workflow for the latest branch head at the time of this update (`75b4e98d2db627dc27257be67e6279f37e443ada`, run `51249677369`) was queued, so these changes cannot yet be called CI-verified.
 
 ## Recommended next work
 
