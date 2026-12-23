@@ -17,7 +17,56 @@ export function createSupabaseAuth({ supabaseUrl, anonKey, fetchImpl = fetch }) 
   }
   const endpoint = baseUrl.origin;
 
+  async function authRequest(path, body, failureCode) {
+    let response;
+    try {
+      response = await fetchImpl(`${endpoint}/auth/v1/${path}`, {
+        method: "POST",
+        headers: { apikey: anonKey, "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(8000)
+      });
+    } catch {
+      throw new AuthenticationError(503, "AUTHENTICATION_SERVICE_UNAVAILABLE");
+    }
+    if (!response.ok) {
+      if (response.status >= 500) throw new AuthenticationError(503, "AUTHENTICATION_SERVICE_UNAVAILABLE");
+      throw new AuthenticationError(400, failureCode);
+    }
+    try {
+      return await response.json();
+    } catch {
+      throw new AuthenticationError(503, "AUTHENTICATION_SERVICE_INVALID_RESPONSE");
+    }
+  }
+
   return Object.freeze({
+    async signUp({ email, password }) {
+      const result = await authRequest("signup", { email, password }, "SIGN_UP_REJECTED");
+      const accessToken = result.access_token || result.session?.access_token || null;
+      const user = result.user || null;
+      if (user && user.id && !UUID.test(user.id)) {
+        throw new AuthenticationError(503, "AUTHENTICATION_SERVICE_INVALID_RESPONSE");
+      }
+      return {
+        accessToken,
+        user: user ? { id: user.id, email: user.email || email } : null,
+        requiresEmailConfirmation: !accessToken
+      };
+    },
+
+    async signIn({ email, password }) {
+      const result = await authRequest("token?grant_type=password", { email, password }, "SIGN_IN_REJECTED");
+      if (typeof result.access_token !== "string" || !result.user ||
+          typeof result.user.id !== "string" || !UUID.test(result.user.id)) {
+        throw new AuthenticationError(503, "AUTHENTICATION_SERVICE_INVALID_RESPONSE");
+      }
+      return {
+        accessToken: result.access_token,
+        user: { id: result.user.id, email: result.user.email || email }
+      };
+    },
+
     async authenticate(request) {
       const header = request.headers.authorization;
       const match = typeof header === "string" && /^Bearer ([^\s]+)$/i.exec(header);
