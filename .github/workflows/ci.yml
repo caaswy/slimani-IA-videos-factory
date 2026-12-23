@@ -113,20 +113,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -wipe-data
           disable-animations: true
           script: |
-            set -eu
-            echo "Waiting for Android Package Manager..."
-            adb wait-for-device
-            : > /tmp/slimani-android-packages.txt
-            ready=false
-            for attempt in $(seq 1 120); do adb shell pm list packages > /tmp/slimani-android-packages.txt 2>/dev/null || true; if grep -q '^package:' /tmp/slimani-android-packages.txt; then ready=true; break; fi; sleep 2; done
-            if [ "$ready" != "true" ]; then echo "Android Package Manager did not become ready."; adb shell getprop sys.boot_completed || true; adb shell getprop init.svc.system_server || true; adb logcat -d -t 1500 || true; exit 1; fi
-            echo "Android Package Manager is ready."
-            head -n 20 /tmp/slimani-android-packages.txt
-            adb logcat -c
-            test_exit=0
-            gradle --no-daemon -p platforms/android connectedDebugAndroidTest || test_exit=$?
-            adb logcat -d > "/tmp/slimani-android-emulator-logcat.txt" 2>&1 || true
-            exit "$test_exit"
+            set -eu; echo "Waiting for Android Package Manager..."; adb wait-for-device; ready=false; for attempt in $(seq 1 120); do adb shell pm list packages > /tmp/slimani-android-packages.txt 2>/dev/null || true; if grep -q '^package:' /tmp/slimani-android-packages.txt; then ready=true; break; fi; sleep 2; done; if [ "$ready" != "true" ]; then echo "Android Package Manager did not become ready."; adb shell getprop sys.boot_completed || true; adb shell getprop init.svc.system_server || true; adb logcat -d -t 1500 || true; exit 1; fi; echo "Android Package Manager is ready."; head -n 20 /tmp/slimani-android-packages.txt; adb logcat -c; test_exit=0; gradle --no-daemon -p platforms/android connectedDebugAndroidTest || test_exit=$?; adb logcat -d > /tmp/slimani-android-emulator-logcat.txt 2>&1 || true; exit "$test_exit"
       - name: Upload Android emulator logcat
         if: always()
         uses: actions/upload-artifact@v4
