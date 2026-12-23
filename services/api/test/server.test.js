@@ -8,8 +8,8 @@ import path from "node:path";
 // API smoke tests use a temporary working directory so no user project data is touched.
 test("API exposes health and project creation/list endpoints", async () => {
   const temp = await mkdtemp(path.join(os.tmpdir(), "slimani-api-"));
-  const previous = process.cwd();
-  process.chdir(temp);
+  const previousDataDir = process.env.DATA_DIR;
+  process.env.DATA_DIR = temp;
   try {
     const { server } = await import(`../src/server.js?test=${Date.now()}`);
     server.listen(0, "127.0.0.1");
@@ -46,7 +46,8 @@ test("API exposes health and project creation/list endpoints", async () => {
       await once(server, "close");
     }
   } finally {
-    process.chdir(previous);
+    if (previousDataDir === undefined) delete process.env.DATA_DIR;
+    else process.env.DATA_DIR = previousDataDir;
     await rm(temp, { recursive: true, force: true });
   }
 });
