@@ -1,13 +1,24 @@
-# Slimani AI Factory — Windows product
+# Slimani AI Factory — Windows desktop product
 
-This folder is reserved for the independent Windows desktop application.
+## Implemented starter
+- Electron desktop shell launches the Node/Express engine as its own local child process.
+- API binds to loopback only and uses a dynamic local port.
+- The UI runs inside a desktop window; no Android device, phone browser, LAN connection, or remote Windows host is required.
+- Renderer Node integration is disabled; context isolation and sandboxing are enabled.
+- Project files are stored under the per-user application data directory.
+- Paid engines are disabled by default.
 
-## Independence contract
-- Must install and launch without an Android device.
-- Own local API/worker, settings, project database, storage, and logs.
-- Run FFmpeg/FFprobe locally; optionally use Ollama and other local engines after hardware checks.
-- Must not require Android or a phone browser for upload, processing, preview, or export.
-- Must not auto-publish content.
+## Build on Windows
+Requirements: Windows 10/11 x64, Node.js 20+, npm.
 
-## Build status
-Architecture scaffold only. Windows desktop shell, installer, service lifecycle, and end-to-end tests are not yet implemented. Do not distribute this folder as an installable app.
+From repository root:
+```powershell
+npm install
+npm run desktop:dev
+npm run desktop:dist:win
+```
+
+The NSIS installer should be written to `release/windows`. This command has not yet been run on a Windows machine, so no installer is claimed ready. FFmpeg and optional Ollama/model installations are separate prerequisites.
+
+## Not implemented yet
+Complete original scene generation, English voice-over/TTS, final MP4 rendering, Windows installer smoke tests, code signing, and real Windows hardware validation.
