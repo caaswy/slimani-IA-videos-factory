@@ -2,7 +2,9 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const runFile = promisify(execFile);
 
 function positiveNumber(value, name) {
   if (!Number.isFinite(value) || value <= 0) {
@@ -35,6 +37,29 @@ function runProcess(command, args, options = {}) {
       reject(new Error('FFmpeg exited with code ' + code + (stderr ? ': ' + stderr : '')));
     });
   });
+}
+
+async function getAudioDuration(audioPath, ffprobePath = process.env.FFPROBE_PATH || 'ffprobe') {
+  const { stdout } = await runFile(ffprobePath, [
+    '-v', 'error',
+    '-show_entries', 'format=duration',
+    '-of', 'default=noprint_wrappers=1:nokey=1',
+    path.resolve(audioPath)
+  ], { timeout: 30000, windowsHide: true, maxBuffer: 1024 * 1024 });
+  const duration = Number(String(stdout).trim());
+  if (!Number.isFinite(duration) || duration <= 0) {
+    throw new Error('FFprobe could not determine a valid narration duration.');
+  }
+  return duration;
+}
+
+function fitSceneDurations(scenes, audioDuration) {
+  const totalDuration = scenes.reduce((sum, scene) => sum + scene.durationSeconds, 0);
+  const extraDuration = Math.max(0, audioDuration - totalDuration);
+  return scenes.map((scene, index) => ({
+    ...scene,
+    durationSeconds: scene.durationSeconds + (index === scenes.length - 1 ? extraDuration : 0)
+  }));
 }
 
 async function checkFfmpeg(ffmpegPath = process.env.FFMPEG_PATH || 'ffmpeg') {
@@ -87,25 +112,27 @@ async function renderVideo({
     await fs.access(scene.imagePath);
   }
   await fs.access(audioPath);
+  const audioDuration = await getAudioDuration(audioPath);
+  const alignedScenes = fitSceneDurations(scenes, audioDuration);
 
   const destination = path.resolve(outputPath);
   await fs.mkdir(path.dirname(destination), { recursive: true });
 
   const args = [];
-  for (const scene of scenes) {
+  for (const scene of alignedScenes) {
     args.push('-loop', '1', '-framerate', String(fps), '-t',
       String(scene.durationSeconds), '-i', path.resolve(scene.imagePath));
   }
   args.push('-i', path.resolve(audioPath));
 
-  const filters = scenes.map((_, index) =>
+  const filters = alignedScenes.map((_, index) =>
     '[' + index + ':v]scale=' + width + ':' + height +
     ':force_original_aspect_ratio=increase,crop=' + width + ':' + height +
     ',fps=' + fps + ',format=yuv420p,setpts=PTS-STARTPTS[v' + index + ']'
   );
-  const joined = scenes.map((_, index) => '[v' + index + ']').join('');
-  filters.push(joined + 'concat=n=' + scenes.length + ':v=1:a=0[vout]');
-  filters.push('[' + scenes.length + ':a]aresample=48000,asetpts=PTS-STARTPTS[aout]');
+  const joined = alignedScenes.map((_, index) => '[v' + index + ']').join('');
+  filters.push(joined + 'concat=n=' + alignedScenes.length + ':v=1:a=0[vout]');
+  filters.push('[' + alignedScenes.length + ':a]aresample=48000,asetpts=PTS-STARTPTS[aout]');
 
   args.push(
     '-filter_complex', filters.join(';'),
@@ -131,11 +158,13 @@ async function renderVideo({
   return {
     outputPath: destination,
     size: result.size,
-    sceneCount: scenes.length,
+    sceneCount: alignedScenes.length,
+    audioDurationSeconds: audioDuration,
+    renderedSceneDurationSeconds: alignedScenes.reduce((sum, scene) => sum + scene.durationSeconds, 0),
     width,
     height,
     fps
   };
 }
 
-module.exports = { checkFfmpeg, renderVideo };
+module.exports = { checkFfmpeg, fitSceneDurations, getAudioDuration, renderVideo };
