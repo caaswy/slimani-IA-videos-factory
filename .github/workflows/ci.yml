@@ -115,8 +115,26 @@ jobs:
           disable-spellchecker: true
           script: |
             set -eu
-            echo "Waiting up to four minutes for Android Package Manager..."
-            timeout 240s sh -c 'until adb shell cmd package list packages >/dev/null 2>&1; do sleep 2; done'
+            echo "Waiting for Android to finish booting and Package Manager to become fully ready..."
+            # A successful `cmd package list packages` call alone is not a boot
+            # readiness signal: the shell can answer while system_server is still
+            # bringing up Package Manager, which makes the first APK install race
+            # the remainder of Android boot on software-rendered GitHub runners.
+            timeout 600s sh -c '
+              until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do
+                sleep 2
+              done
+              until adb shell pm path android 2>/dev/null | grep -q "^package:"; do
+                sleep 2
+              done
+              until adb shell cmd package list packages 2>/dev/null | grep -q "^package:android$"; do
+                sleep 2
+              done
+            '
+            echo "Android boot completed; Package Manager is responding."
+            adb shell getprop sys.boot_completed
+            adb shell pm path android
+            adb shell df -h /data
             adb shell cmd package list packages | head -n 20
             adb logcat -c
             adb logcat -v threadtime > "$RUNNER_TEMP/android-emulator-logcat.txt" 2>&1 &
