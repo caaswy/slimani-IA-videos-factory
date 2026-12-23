@@ -116,30 +116,35 @@ jobs:
           script: |
             set -eu
             echo "Waiting for Android to finish booting and Package Manager to become fully ready..."
-            # A successful `cmd package list packages` call alone is not a boot
-            # readiness signal: the shell can answer while system_server is still
-            # bringing up Package Manager, which makes the first APK install race
-            # the remainder of Android boot on software-rendered GitHub runners.
-            timeout 600s sh -c '
-              until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do
-                sleep 2
-              done
-              until adb shell pm path android 2>/dev/null | grep -q "^package:"; do
-                sleep 2
-              done
-              until adb shell cmd package list packages 2>/dev/null | grep -q "^package:android$"; do
-                sleep 2
-              done
-            '
+            # The emulator action already waits for its boot sequence. Keep an
+            # explicit bounded readiness check here, but do not nest sh -c:
+            # its single-quoted payload is re-parsed by the action's shell wrapper.
+            BOOT_DEADLINE=$(( $(date +%s) + 600 ))
+            while [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" != "1" ]; do
+              if [ "$(date +%s)" -ge "$BOOT_DEADLINE" ]; then
+                echo "Timed out waiting for sys.boot_completed=1."
+                adb shell getprop sys.boot_completed || true
+                adb shell ps -A | grep system_server || true
+                exit 1
+              fi
+              sleep 2
+            done
+            while ! adb shell pm list packages 2>/dev/null | grep -q "^package:"; do
+              if [ "$(date +%s)" -ge "$BOOT_DEADLINE" ]; then
+                echo "Android boot completed but Package Manager did not return installed packages."
+                adb shell dumpsys package || true
+                exit 1
+              fi
+              sleep 2
+            done
             echo "Android boot completed; Package Manager is responding."
             adb shell getprop sys.boot_completed
-            adb shell pm path android
+            adb shell pm list packages | head -n 20
             adb shell df -h /data
-            adb shell cmd package list packages | head -n 20
             adb logcat -c
             adb logcat -v threadtime > "$RUNNER_TEMP/android-emulator-logcat.txt" 2>&1 &
             LOGCAT_PID=$!
-            trap 'kill "$LOGCAT_PID" 2>/dev/null || true; wait "$LOGCAT_PID" 2>/dev/null || true' EXIT
+            trap "kill \"$LOGCAT_PID\" 2>/dev/null || true; wait \"$LOGCAT_PID\" 2>/dev/null || true" EXIT
             gradle --no-daemon -p platforms/android connectedDebugAndroidTest
       - name: Upload Android emulator logcat
         if: always()
