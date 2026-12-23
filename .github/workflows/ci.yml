@@ -116,7 +116,7 @@ jobs:
             set -eu
             echo "Waiting for Android Package Manager..."
             adb wait-for-device
-            PACKAGES_FILE="$RUNNER_TEMP/android-packages.txt"
+            PACKAGES_FILE="/tmp/slimani-android-packages.txt"
             : > "$PACKAGES_FILE"
             ready=false
             for attempt in $(seq 1 120); do
@@ -139,14 +139,14 @@ jobs:
             adb logcat -c
             test_exit=0
             gradle --no-daemon -p platforms/android connectedDebugAndroidTest || test_exit=$?
-            adb logcat -d > "$RUNNER_TEMP/android-emulator-logcat.txt" 2>&1 || true
+            adb logcat -d > "/tmp/slimani-android-emulator-logcat.txt" 2>&1 || true
             exit "$test_exit"
       - name: Upload Android emulator logcat
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: slimani-android-emulator-logcat
-          path: ${{ runner.temp }}/android-emulator-logcat.txt
+          path: /tmp/slimani-android-emulator-logcat.txt
           if-no-files-found: warn
       - name: Upload Android UI test reports
         if: always()
