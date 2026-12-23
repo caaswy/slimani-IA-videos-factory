@@ -112,7 +112,6 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -wipe-data
           disable-animations: true
-          disable-spellchecker: true
           script: |
             set -eu
             echo "Waiting for Android to finish booting and Package Manager to become fully ready..."
