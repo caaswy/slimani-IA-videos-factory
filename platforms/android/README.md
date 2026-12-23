@@ -1,14 +1,14 @@
 # Slimani AI Factory — Android product
 
-This folder is reserved for the independent Android application.
+## Implemented starter
+- Native Kotlin + Jetpack Compose Android project.
+- Android document picker for importing a video.
+- Copies the selected source into private app storage; no Windows PC, LAN server, or account is required.
+- Displays file information and an in-app video preview.
+- No automatic upload or publishing.
 
-## Independence contract
-- Must install and launch without a Windows PC.
-- Own app settings, local project metadata, media permissions, cache, and exports.
-- Own processing path: supported on-device tasks and/or a separately deployed Android cloud worker.
-- Must never send jobs to a user's Windows machine as a required step.
-- Must support preview and saving the completed MP4 to Android storage.
-- Must not auto-publish content.
+## Build
+Open the `platforms/android` folder in Android Studio with Android SDK 35 support, allow Gradle sync, then build the app module. Package id: `com.slimani.aivideosfactory`.
 
-## Build status
-Architecture scaffold only. Native Android project, processing service, APK/AAB, and real-device tests are not yet implemented. Do not distribute this folder as an installable app.
+## Not implemented yet
+On-device semantic video understanding, original scene generation, English TTS, final MP4 rendering/export, project recovery UI, release signing, and real-device acceptance tests. This is an Android app starter, not the completed AI video factory.
