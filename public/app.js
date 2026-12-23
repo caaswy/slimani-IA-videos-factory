@@ -92,6 +92,26 @@ async function analyzeUploadedJob(jobId) {
   return data;
 }
 
+function showAnalysisRetry(jobId, detail) {
+  statusEl.textContent = 'The video is saved, but analysis did not finish: ' +
+    (detail || 'AI analysis is not ready.') + ' You can retry when the local analysis engine is available.';
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'primary';
+  retry.textContent = 'Retry video analysis';
+  retry.addEventListener('click', async () => {
+    retry.disabled = true;
+    retry.textContent = 'Retrying analysis…';
+    try {
+      const result = await analyzeUploadedJob(jobId);
+      if (result.productionScript) await monitorJob(jobId);
+    } catch (error) {
+      showAnalysisRetry(jobId, error.message || 'unknown error');
+    }
+  });
+  playerArea.replaceChildren(retry);
+}
+
 async function startLocalProduction(jobId) {
   const button = document.getElementById('produceBtn');
   if (button) { button.disabled = true; button.textContent = 'Starting production…'; }
@@ -177,9 +197,13 @@ async function monitorJob(jobId) {
       } else if (job.status === 'uploaded' && job.productionScript) {
         statusEl.textContent = 'Your English script is ready. Review it and approve production when you are ready.';
         // Preserve the approval button while the job remains in the review state.
-      } else {
-        statusEl.textContent = 'Video uploaded successfully. It is waiting for AI analysis. Project ID: ' + job.id;
-        playerArea.textContent = 'Your source video is saved. The analysis service has not completed this project yet.';
+      } else if (job.status === 'uploaded' && job.analysis && !job.productionScript) {
+        statusEl.textContent = job.message || 'Technical analysis is complete, but a vision model is not configured.';
+        playerArea.textContent = 'The source video was analyzed technically. Configure Ollama with a compatible vision model, then retry analysis.';
+        return;
+      } else if (job.status === 'uploaded' && !job.analysis) {
+        showAnalysisRetry(jobId, job.message || 'Analysis has not completed.');
+        return;
       }
 
       await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS));
@@ -251,11 +275,11 @@ uploadBtn.addEventListener('click', async () => {
     await checkLocalEngines();
     statusEl.textContent = 'Upload successful. Starting video analysis…';
     try {
-      await analyzeUploadedJob(data.id);
+      const analysis = await analyzeUploadedJob(data.id);
+      if (analysis.productionScript) await monitorJob(data.id);
     } catch (analysisError) {
-      statusEl.textContent = 'Video saved, but analysis could not run: ' + (analysisError.message || 'unknown error');
+      showAnalysisRetry(data.id, analysisError.message || 'unknown error');
     }
-    await monitorJob(data.id);
   } catch (error) {
     statusEl.textContent = error.message || 'Something went wrong.';
   } finally {
