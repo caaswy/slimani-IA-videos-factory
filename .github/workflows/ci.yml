@@ -14,8 +14,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Server and engine integration tests
+  server-tests:
+    name: Server and engine tests
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -38,5 +38,50 @@ jobs:
           node --check src/engines/config.js
           node --check src/engines/video-analyzer.js
           node --check src/engines/ollama-vision-client.js
+          node --check platforms/windows/main.js
+          node --check platforms/windows/preload.js
       - name: Run unit tests
         run: npm test
+
+  android-debug:
+    name: Build Android debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build Android app
+        run: gradle --no-daemon -p platforms/android assembleDebug
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: slimani-android-debug-apk
+          path: platforms/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  windows-installer:
+    name: Build Windows NSIS installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        run: npm install
+      - name: Build Windows installer
+        run: npm run desktop:dist:win
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: slimani-windows-installer
+          path: release/windows/*.exe
+          if-no-files-found: error
