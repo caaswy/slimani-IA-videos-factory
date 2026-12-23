@@ -156,3 +156,41 @@ uploadBtn.addEventListener('click', async () => {
 });
 
 setDownloadUnavailable();
+
+
+// Display the server-side engine policy. This is informational only;
+// selecting a catalog entry does not invoke an AI provider.
+async function loadEngineCatalog() {
+  const modeEl = document.getElementById('engineMode');
+  const listEl = document.getElementById('engineList');
+  if (!modeEl || !listEl) return;
+
+  try {
+    const response = await fetch('/api/engines', { cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not load engine catalog.');
+
+    modeEl.textContent = 'Current mode: ' + String(data.mode || 'free').toUpperCase() +
+      ' · Paid engines: ' + (data.allowPaidEngines ? 'enabled by server configuration' : 'locked');
+
+    const fragment = document.createDocumentFragment();
+    (Array.isArray(data.engines) ? data.engines : []).forEach(engine => {
+      const item = document.createElement('div');
+      item.className = 'engine-item';
+      const heading = document.createElement('strong');
+      heading.textContent = engine.name;
+      const detail = document.createElement('small');
+      detail.textContent = (engine.tier === 'paid' ? 'PAID' : 'FREE / OPEN') +
+        ' · ' + (engine.enabled ? 'Policy enabled' : 'Locked') +
+        ' · ' + (engine.status || 'planned');
+      item.append(heading, detail);
+      fragment.appendChild(item);
+    });
+    listEl.replaceChildren(fragment);
+  } catch (error) {
+    modeEl.textContent = 'Engine catalog unavailable.';
+    listEl.textContent = error.message || 'Could not load engine catalog.';
+  }
+}
+
+loadEngineCatalog();
