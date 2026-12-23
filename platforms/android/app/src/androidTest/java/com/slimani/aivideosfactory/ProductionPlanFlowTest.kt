@@ -25,6 +25,7 @@ class ProductionPlanFlowTest {
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra("com.slimani.aivideosfactory.TEST_VIDEO_PATH", fixture.absolutePath)
+            .putExtra("com.slimani.aivideosfactory.SKIP_VIDEO_PREVIEW", true)
         // startActivitySync waits for the Activity to be created/resumed instead of
         // racing the first Compose composition on slower software-rendered emulators.
         instrumentation.startActivitySync(launch)
