@@ -44,6 +44,7 @@ jobs:
           node --check platforms/windows/preload.js
           node --check test/script-builder.test.js
           node --check test/production-pipeline.test.js
+          node --check test/ffmpeg-renderer.integration.test.js
       - name: Run unit tests
         run: npm test
 
