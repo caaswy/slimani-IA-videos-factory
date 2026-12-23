@@ -5,8 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateCreateProject } from "../../../packages/contracts/src/production.js";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../");
-const dataDir = path.join(root, "data");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../");
+const dataDir = process.env.DATA_DIR || path.join(root, "data");
 const projectsFile = path.join(dataDir, "projects.json");
 const port = Number(process.env.PORT || 8080);
 let writeQueue = Promise.resolve();
