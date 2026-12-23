@@ -8,6 +8,7 @@ const { getEnginePolicy } = require('./src/engines/config');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '127.0.0.1';
 const MAX_FILE_SIZE = 500 * 1024 * 1024;
 
 // Tests and hosted deployments can isolate persistent files outside the source tree.
@@ -535,10 +536,8 @@ app.use((err, _req, res, _next) => {
 
 loadJobs()
   .then(() => {
-    app.listen(PORT, () => {
-      console.log(
-        'Slimani IA Videos Factory running on port ' + PORT
-      );
+    const server = app.listen(PORT, HOST, () => {
+      console.log('Slimani IA Videos Factory running on port ' + server.address().port);
     });
   })
   .catch(error => {
