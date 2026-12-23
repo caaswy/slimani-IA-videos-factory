@@ -1,17 +1,16 @@
 {
-  "name": "slimani-ia-videos-factory",
-  "version": "0.1.0",
+  "name": "slimani-ai-videos-factory",
+  "version": "0.2.0",
   "private": true,
-  "description": "AI-powered video production platform",
-  "main": "server.js",
+  "description": "Mobile-first cloud AI video production platform",
+  "type": "module",
   "scripts": {
-    "start": "node server.js"
+    "start": "node services/api/src/server.js",
+    "test": "node --test",
+    "test:watch": "node --test --watch",
+    "check": "node --check services/api/src/server.js && node --test"
   },
   "engines": {
     "node": ">=20"
-  },
-  "dependencies": {
-    "express": "^4.21.2",
-    "multer": "^2.5.0"
   }
 }
