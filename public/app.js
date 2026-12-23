@@ -1,158 +1,98 @@
-const fileInput = document.getElementById('videoFile');
-const fileName = document.getElementById('fileName');
-const uploadBtn = document.getElementById('uploadBtn');
-const statusEl = document.getElementById('status');
-const playerArea = document.getElementById('playerArea');
-const downloadLink = document.getElementById('downloadLink');
+const form = document.querySelector("#projectForm");
+const titleInput = document.querySelector("#projectTitle");
+const durationInput = document.querySelector("#duration");
+const createButton = document.querySelector("#createButton");
+const refreshButton = document.querySelector("#refreshButton");
+const formStatus = document.querySelector("#formStatus");
+const projectList = document.querySelector("#projectList");
 
-const MAX_FILE_SIZE = 500 * 1024 * 1024;
-const POLL_INTERVAL_MS = 5000;
-let activeJobId = null;
-let polling = false;
-
-function setDownloadUnavailable() {
-  downloadLink.href = '#';
-  downloadLink.classList.add('disabled');
-  downloadLink.setAttribute('aria-disabled', 'true');
-  downloadLink.removeAttribute('download');
+function element(tag, className, value) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (value !== undefined) node.textContent = value;
+  return node;
 }
 
-function showCompletedVideo(job) {
-  const video = document.createElement('video');
-  video.controls = true;
-  video.playsInline = true;
-  video.preload = 'metadata';
-  video.style.width = '100%';
-  video.style.maxHeight = '70vh';
-
-  const source = document.createElement('source');
-  source.src = job.resultUrl || '/api/jobs/' + encodeURIComponent(job.id) + '/video';
-  source.type = 'video/mp4';
-  video.appendChild(source);
-
-  playerArea.replaceChildren(video);
-
-  downloadLink.href = '/api/jobs/' + encodeURIComponent(job.id) + '/download';
-  downloadLink.classList.remove('disabled');
-  downloadLink.setAttribute('aria-disabled', 'false');
-  downloadLink.setAttribute('download', 'slimani-ai-video.mp4');
-}
-
-async function getJob(jobId) {
-  const response = await fetch('/api/jobs/' + encodeURIComponent(jobId), {
-    cache: 'no-store'
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    cache: "no-store",
+    ...options,
+    headers: {
+      ...(options.body ? { "content-type": "application/json" } : {}),
+      ...options.headers
+    }
   });
-  const data = await response.json();
-
+  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(data.error || 'Could not check the project status.');
+    throw new Error(data.message || data.error || `Request failed (${response.status})`);
   }
-
   return data;
 }
 
-async function monitorJob(jobId) {
-  if (polling) return;
-  polling = true;
-  activeJobId = jobId;
+function renderProjects(projects) {
+  projectList.replaceChildren();
+  if (!projects.length) {
+    projectList.append(element("p", "muted", "No projects yet. Create your first project above."));
+    return;
+  }
 
-  try {
-    while (activeJobId === jobId) {
-      const job = await getJob(jobId);
-
-      if (job.status === 'completed') {
-        statusEl.textContent = 'Your video is ready. You can watch it below or download it.';
-        showCompletedVideo(job);
-        return;
-      }
-
-      if (job.status === 'failed') {
-        statusEl.textContent = job.message || 'Video production failed.';
-        playerArea.textContent = 'The video could not be completed.';
-        return;
-      }
-
-      if (job.status === 'processing') {
-        statusEl.textContent = job.message || 'Your video is being produced. This page will update automatically.';
-        playerArea.textContent = 'Video production is in progress. This area will show your finished video when it is ready.';
-      } else {
-        statusEl.textContent = 'Video uploaded successfully. It is waiting for the AI production service to start. Project ID: ' + job.id;
-        playerArea.textContent = 'Your source video is saved. The AI production service has not started this project yet.';
-      }
-
-      await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS));
-    }
-  } catch (error) {
-    statusEl.textContent = (error.message || 'Could not check project status.') +
-      ' Your upload is saved; refresh this page and upload status can be checked again using the project ID.';
-  } finally {
-    polling = false;
+  for (const project of [...projects].reverse()) {
+    const card = element("article", "project-card");
+    const heading = element("div", "project-card-heading");
+    heading.append(element("h3", "", project.title));
+    heading.append(element("span", "status-tag", project.status));
+    const meta = element("p", "project-meta",
+      `${Math.round(project.durationSeconds / 60 * 10) / 10} min · English narration · Created ${new Date(project.createdAt).toLocaleString()}`);
+    const note = element("p", "project-note", "Project record saved. Upload, analysis, AI generation and rendering are not available in this build.");
+    card.append(heading, meta, note);
+    projectList.append(card);
   }
 }
 
-fileInput.addEventListener('change', () => {
-  const file = fileInput.files[0];
-
-  fileName.textContent = file
-    ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB`
-    : 'MP4, MOV or other video formats';
-
-  if (file && file.size > MAX_FILE_SIZE) {
-    statusEl.textContent = 'This video is larger than the 500 MB limit.';
-  } else {
-    statusEl.textContent = file
-      ? 'Video selected. Ready to upload.'
-      : 'No video uploaded yet.';
-  }
-});
-
-uploadBtn.addEventListener('click', async () => {
-  const file = fileInput.files[0];
-
-  if (!file) {
-    statusEl.textContent = 'Please choose a video first.';
-    return;
-  }
-
-  if (file.size > MAX_FILE_SIZE) {
-    statusEl.textContent = 'This video is larger than the 500 MB limit.';
-    return;
-  }
-
-  if (!file.type || !file.type.startsWith('video/')) {
-    statusEl.textContent = 'Please choose a valid video file.';
-    return;
-  }
-
-  const formData = new FormData();
-  formData.append('sourceVideo', file);
-
-  uploadBtn.disabled = true;
-  uploadBtn.textContent = 'Uploading…';
-  statusEl.textContent = 'Uploading your video securely…';
-  activeJobId = null;
-  playerArea.textContent = 'Your video has not been processed yet.';
-  setDownloadUnavailable();
-
+async function loadProjects() {
+  refreshButton.disabled = true;
   try {
-    const response = await fetch('/api/jobs', {
-      method: 'POST',
-      body: formData
-    });
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || 'Upload failed.');
-    }
-
-    statusEl.textContent = 'Upload successful. Starting status checks…';
-    await monitorJob(data.id);
+    const data = await api("/api/projects");
+    renderProjects(data.projects || []);
   } catch (error) {
-    statusEl.textContent = error.message || 'Something went wrong.';
+    projectList.replaceChildren(element("p", "error", `Could not load projects: ${error.message}`));
   } finally {
-    uploadBtn.disabled = false;
-    uploadBtn.textContent = 'Upload video';
+    refreshButton.disabled = false;
+  }
+}
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  const title = titleInput.value.trim();
+  if (!title) {
+    formStatus.textContent = "Enter a project title first.";
+    titleInput.focus();
+    return;
+  }
+
+  createButton.disabled = true;
+  createButton.textContent = "Creating…";
+  formStatus.textContent = "Saving your project…";
+  try {
+    const data = await api("/api/projects", {
+      method: "POST",
+      body: JSON.stringify({
+        title,
+        language: "en",
+        durationSeconds: Number(durationInput.value)
+      })
+    });
+    formStatus.textContent = `Project created successfully. ID: ${data.project.id}`;
+    form.reset();
+    durationInput.value = "60";
+    await loadProjects();
+  } catch (error) {
+    formStatus.textContent = `Could not create project: ${error.message}`;
+  } finally {
+    createButton.disabled = false;
+    createButton.textContent = "Create project";
   }
 });
 
-setDownloadUnavailable();
+refreshButton.addEventListener("click", loadProjects);
+loadProjects();
