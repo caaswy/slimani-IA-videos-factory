@@ -247,3 +247,10 @@ h2 {
 font-size: 38px;
 }
 }
+
+
+.engine-mode { font-size: 13px; color: var(--accent); }
+.engine-list { display: grid; gap: 10px; }
+.engine-item { display: flex; flex-direction: column; gap: 4px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 11px; background: #0d1726; }
+.engine-item strong { font-size: 13px; }
+.engine-item small { font-size: 11px; color: var(--muted); }
