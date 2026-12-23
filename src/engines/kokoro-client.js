@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 
 async function generateSpeech({
-  baseUrl = process.env.KOKORO_URL || 'http://127.0.0.1:8880',
+  baseUrl = process.env.KOKORO_URL || 'http://127.0.0.1:7860',
   text,
   outputPath,
   voice = process.env.KOKORO_VOICE || 'af_heart',
