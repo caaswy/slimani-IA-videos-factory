@@ -2,7 +2,7 @@
 
 const fs = require('node:fs/promises');
 
-async function analyzeFramesWithOllama({ frames, model = process.env.OLLAMA_VISION_MODEL || 'llava:7b', baseUrl = process.env.OLLAMA_URL || 'http://127.0.0.1:11434', fetchImpl = fetch } = {}) {
+async function analyzeFramesWithOllama({ frames, model = process.env.OLLAMA_VISION_MODEL || 'moondream', baseUrl = process.env.OLLAMA_URL || 'http://127.0.0.1:11434', fetchImpl = fetch } = {}) {
   if (!Array.isArray(frames) || frames.length < 1 || frames.length > 12) throw new TypeError('frames must contain 1–12 extracted frames.');
   const images = [];
   for (const frame of frames) images.push((await fs.readFile(frame.path)).toString('base64'));
