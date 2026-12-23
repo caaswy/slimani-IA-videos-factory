@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateCreateProject } from "../../../packages/contracts/src/production.js";
@@ -25,7 +25,6 @@ async function saveProjects(projects) {
   await mkdir(dataDir, { recursive: true });
   const temporary = `${projectsFile}.${process.pid}.tmp`;
   await writeFile(temporary, JSON.stringify(projects, null, 2), { mode: 0o600 });
-  const { rename } = await import("node:fs/promises");
   await rename(temporary, projectsFile);
 }
 
@@ -70,6 +69,9 @@ export const server = createServer(async (request, response) => {
     }
 
     if (request.method === "POST" && url.pathname === "/api/projects") {
+      if (!request.headers["content-type"]?.toLowerCase().includes("application/json")) {
+        return json(response, 415, { error: "UNSUPPORTED_MEDIA_TYPE" });
+      }
       const body = await readJson(request);
       const validation = validateCreateProject(body);
       if (!validation.valid) return json(response, 400, { error: "VALIDATION_ERROR", details: validation.errors });
@@ -83,12 +85,14 @@ export const server = createServer(async (request, response) => {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
-      writeQueue = writeQueue.then(async () => {
+      const operation = writeQueue.then(async () => {
         const projects = await readProjects();
         projects.push(project);
         await saveProjects(projects);
       });
-      await writeQueue;
+      // Keep the queue usable after an individual persistence failure.
+      writeQueue = operation.catch(() => {});
+      await operation;
       return json(response, 201, { project });
     }
 
