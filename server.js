@@ -10,9 +10,17 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_FILE_SIZE = 500 * 1024 * 1024;
 
-const DATA_DIR = path.join(__dirname, 'data');
-const UPLOAD_DIR = path.join(__dirname, 'uploads');
-const OUTPUT_DIR = path.join(__dirname, 'outputs');
+// Tests and hosted deployments can isolate persistent files outside the source tree.
+const ISOLATED_DATA_DIR = process.env.FACTORY_DATA_DIR
+  ? path.resolve(process.env.FACTORY_DATA_DIR)
+  : null;
+const DATA_DIR = ISOLATED_DATA_DIR || path.join(__dirname, 'data');
+const UPLOAD_DIR = ISOLATED_DATA_DIR
+  ? path.join(DATA_DIR, 'uploads')
+  : path.join(__dirname, 'uploads');
+const OUTPUT_DIR = ISOLATED_DATA_DIR
+  ? path.join(DATA_DIR, 'outputs')
+  : path.join(__dirname, 'outputs');
 const JOBS_FILE = path.join(DATA_DIR, 'jobs.json');
 
 for (const dir of [DATA_DIR, UPLOAD_DIR, OUTPUT_DIR]) {
