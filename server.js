@@ -269,6 +269,69 @@ app.get('/api/jobs/:id', (req, res) => {
     resultUrl: job.resultUrl
   });
 });
+
+// Secure callback for the external video worker.
+// Set FACTORY_WORKER_TOKEN in the hosting environment before using this route.
+app.post('/api/jobs/:id/worker-update', async (req, res, next) => {
+  try {
+    const configuredToken = process.env.FACTORY_WORKER_TOKEN;
+    const suppliedToken = (req.get('authorization') || '').replace(/^Bearer\\s+/i, '');
+
+    if (!configuredToken || !suppliedToken) {
+      return res.status(401).json({ error: 'Worker authentication required.' });
+    }
+
+    const expected = Buffer.from(configuredToken);
+    const supplied = Buffer.from(suppliedToken);
+
+    if (expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) {
+      return res.status(401).json({ error: 'Invalid worker token.' });
+    }
+
+    const job = jobs.get(req.params.id);
+    if (!job) {
+      return res.status(404).json({ error: 'Job not found.' });
+    }
+
+    const { status, message } = req.body || {};
+    if (!['processing', 'completed', 'failed'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid job status.' });
+    }
+
+    if (status === 'completed') {
+      const filename = job.id + '.mp4';
+      const outputPath = path.resolve(OUTPUT_DIR, filename);
+      await fsp.access(outputPath);
+      job.resultFile = filename;
+      job.resultUrl = '/api/jobs/' + job.id + '/video';
+    }
+
+    job.status = status;
+    job.message = typeof message === 'string'
+      ? message.slice(0, 500)
+      : status === 'completed'
+        ? 'Video production completed.'
+        : status === 'failed'
+          ? 'Video production failed.'
+          : 'Video production is in progress.';
+    job.updatedAt = new Date().toISOString();
+
+    await saveJobs();
+
+    res.json({
+      id: job.id,
+      status: job.status,
+      message: job.message,
+      resultUrl: job.resultUrl
+    });
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      return res.status(409).json({ error: 'The completed MP4 output is missing.' });
+    }
+    next(error);
+  }
+});
+
 // Watch the completed video
 app.get('/api/jobs/:id/video', async (req, res) => {
   const job = jobs.get(req.params.id);
