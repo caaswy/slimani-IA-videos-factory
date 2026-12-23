@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +46,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -377,7 +379,7 @@ private fun FactoryHome() {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(20.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("Slimani AI Videos Factory", style = MaterialTheme.typography.headlineSmall)
@@ -416,34 +418,36 @@ private fun FactoryHome() {
                     if (topic.trim().isBlank()) {
                         message = "Please enter the video's topic in the text box above, then tap Prepare production plan again."
                     } else {
-                        // This operation only writes a tiny local JSON file. Keep it synchronous:
-                        // this removes coroutine scheduling/dispatch as a possible cause of a stuck button.
                         busy = true
                         message = "Creating project folder..."
                         planPath = null
-                        try {
-                            val trimmedTopic = topic.trim()
-                            require(video.file.exists() && video.file.length() > 0L) {
-                                "The imported source video is missing or empty. Please choose it again."
+                        val trimmedTopic = topic.trim()
+                        val currentFacts = facts ?: VideoFacts(0L, 0, 0, "unknown")
+                        scope.launch {
+                            try {
+                                val saved = withContext(Dispatchers.IO) {
+                                    require(video.file.exists() && video.file.length() > 0L) {
+                                        "The imported source video is missing or empty. Please choose it again."
+                                    }
+                                    val jobsDirectory = File(context.filesDir, "projects/jobs")
+                                    if (!jobsDirectory.exists() && !jobsDirectory.mkdirs()) {
+                                        error("Android could not create the private project folder.")
+                                    }
+                                    saveProductionPlan(context, video, trimmedTopic, currentFacts).also {
+                                        check(it.exists() && it.length() > 20L) {
+                                            "The project file was not created correctly."
+                                        }
+                                    }
+                                }
+                                planPath = saved.absolutePath
+                                facts = null
+                                message = "SUCCESS: Production plan saved on this phone. File: ${saved.name}"
+                            } catch (error: Throwable) {
+                                android.util.Log.e("SlimaniFactory", "Production plan creation failed", error)
+                                message = "ERROR: ${error.javaClass.simpleName}: ${error.message ?: "No error details"}. Please try again."
+                            } finally {
+                                busy = false
                             }
-                            val jobsDirectory = File(context.filesDir, "projects/jobs")
-                            if (!jobsDirectory.exists() && !jobsDirectory.mkdirs()) {
-                                error("Android could not create the private project folder.")
-                            }
-                            message = "Writing production plan..."
-                            val videoFacts = facts ?: VideoFacts(0L, 0, 0, "unknown")
-                            val saved = saveProductionPlan(context, video, trimmedTopic, videoFacts)
-                            check(saved.exists() && saved.length() > 20L) {
-                                "The project file was not created correctly."
-                            }
-                            planPath = saved.absolutePath
-                            facts = null
-                            message = "SUCCESS: Production plan saved on this phone. File: ${saved.name}"
-                        } catch (error: Throwable) {
-                            android.util.Log.e("SlimaniFactory", "Production plan creation failed", error)
-                            message = "ERROR: ${error.javaClass.simpleName}: ${error.message ?: "No error details"}. Please try again."
-                        } finally {
-                            busy = false
                         }
                     }
                 },
