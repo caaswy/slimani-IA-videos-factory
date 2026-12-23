@@ -11,7 +11,9 @@ let startupBuffer = '';
 
 function startLocalServer() {
   return new Promise((resolve, reject) => {
-    const appRoot = app.isPackaged ? app.getAppPath() : path.resolve(__dirname, '../..');
+    const appRoot = app.isPackaged
+      ? path.join(path.dirname(app.getAppPath()), 'app.asar.unpacked')
+      : path.resolve(__dirname, '../..');
     const serverEntry = path.join(appRoot, 'server.js');
     const env = {
       ...process.env,
