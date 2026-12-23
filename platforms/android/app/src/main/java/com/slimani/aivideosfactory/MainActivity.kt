@@ -12,6 +12,8 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -21,6 +23,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -170,18 +173,30 @@ private fun exportOriginalSlideVideo(
         EditedMediaItem.Builder(image).setFrameRate(30).build()
     }
     val audioItem = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(narrationAudio))).build()
-    val videoSequence = EditedMediaItemSequence.Builder(sceneItems).build()
-    val audioSequence = EditedMediaItemSequence.Builder(listOf(audioItem)).build()
-    val composition = Composition.Builder(videoSequence, audioSequence).build()
+    val videoSequence = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO))
+        .addItems(sceneItems)
+        .build()
+    val audioSequence = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
+        .addItem(audioItem)
+        .build()
+    val composition = Composition.Builder(listOf(videoSequence, audioSequence)).build()
     val transformer = Transformer.Builder(context)
         .setVideoMimeType(MimeTypes.VIDEO_H264)
         .setAudioMimeType(MimeTypes.AUDIO_AAC)
         .addListener(object : Transformer.Listener {
             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                onComplete("MP4 created successfully: ${output.length() / 1024} KB. These are original designed graphics, not AI-generated images.")
+                Handler(Looper.getMainLooper()).post {
+                    if (output.exists() && output.length() > 0L) {
+                        onComplete("MP4 created successfully: ${output.length() / 1024} KB. These are original designed graphics, not AI-generated images.")
+                    } else {
+                        onComplete("Export reported completion, but the MP4 file is missing or empty.")
+                    }
+                }
             }
             override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-                onComplete("MP4 export failed: ${exportException.message ?: "media encoder error"}")
+                Handler(Looper.getMainLooper()).post {
+                    onComplete("MP4 export failed: ${exportException.message ?: "media encoder error"}")
+                }
             }
         })
         .build()
