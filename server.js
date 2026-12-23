@@ -281,10 +281,16 @@ app.post('/api/jobs/:id/analyze', async (req, res) => {
       analysis.ai = vision;
     }
     job.analysis = analysis;
-    job.message = analysis.semanticAnalysis === 'completed' ? 'Video analysis and English script generation completed.' : 'Technical analysis completed. Set OLLAMA_URL and install a vision model to generate the English script.';
+    if (analysis.semanticAnalysis === 'completed' && analysis.ai) {
+      const { buildProductionScript } = require('./src/engines/script-builder');
+      job.productionScript = buildProductionScript(analysis.ai);
+    }
+    job.message = job.productionScript
+      ? 'Video analysis and English storyboard are ready for review.'
+      : 'Technical analysis completed. Configure a local vision model to create the English script.';
     job.updatedAt = new Date().toISOString();
     await saveJobs();
-    res.json({ id: job.id, analysis });
+    res.json({ id: job.id, analysis, productionScript: job.productionScript || null });
   } catch (error) {
     res.status(503).json({ error: 'Video analysis unavailable: ' + (error.message || 'unknown error') });
   }
@@ -306,7 +312,9 @@ app.get('/api/jobs/:id', (req, res) => {
     sourceSize: job.sourceSize,
     message: job.message,
     createdAt: job.createdAt,
-    resultUrl: job.resultUrl
+    resultUrl: job.resultUrl,
+    analysis: job.analysis || null,
+    productionScript: job.productionScript || null
   });
 });
 
