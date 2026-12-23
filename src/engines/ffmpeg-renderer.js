@@ -53,6 +53,21 @@ async function getAudioDuration(audioPath, ffprobePath = process.env.FFPROBE_PAT
   return duration;
 }
 
+async function checkFfprobe(ffprobePath = process.env.FFPROBE_PATH || 'ffprobe') {
+  try {
+    await runFile(ffprobePath, ['-version'], { timeout: 10000, windowsHide: true, maxBuffer: 1024 * 1024 });
+    return { available: true, executable: ffprobePath };
+  } catch (error) {
+    return {
+      available: false,
+      executable: ffprobePath,
+      reason: error.code === 'ENOENT'
+        ? 'FFprobe executable was not found. Install FFmpeg (which includes FFprobe) or set FFPROBE_PATH.'
+        : error.message
+    };
+  }
+}
+
 function fitSceneDurations(scenes, audioDuration) {
   const totalDuration = scenes.reduce((sum, scene) => sum + scene.durationSeconds, 0);
   const extraDuration = Math.max(0, audioDuration - totalDuration);
@@ -167,4 +182,4 @@ async function renderVideo({
   };
 }
 
-module.exports = { checkFfmpeg, fitSceneDurations, getAudioDuration, renderVideo };
+module.exports = { checkFfmpeg, checkFfprobe, fitSceneDurations, getAudioDuration, renderVideo };
