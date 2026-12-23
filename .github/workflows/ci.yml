@@ -84,6 +84,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     needs: android-debug
+    # GitHub-hosted Linux runners may not expose KVM. Android Emulator 37+
+    # requires this explicit opt-in for software CPU emulation (TCG).
+    env:
+      ANDROID_I_WANT_MY_TCG: yes
     steps:
       - uses: actions/checkout@v4
       - name: Set up Java
