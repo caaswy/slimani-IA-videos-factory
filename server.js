@@ -273,7 +273,7 @@ app.post('/api/jobs/:id/analyze', async (req, res) => {
       const { analyzeFramesWithOllama } = require('./src/engines/ollama-vision-client');
       const vision = await analyzeFramesWithOllama({
         frames: analysis.frames.map(frame => ({ ...frame, path: path.join(analysisDirectory, path.basename(frame.file)) })),
-        model: process.env.OLLAMA_VISION_MODEL || 'llava:7b',
+        model: process.env.OLLAMA_VISION_MODEL || 'moondream',
         baseUrl: process.env.OLLAMA_URL
       });
       analysis.semanticAnalysis = 'completed';
