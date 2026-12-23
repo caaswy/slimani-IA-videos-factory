@@ -361,26 +361,30 @@ private fun FactoryHome() {
 
             Button(
                 onClick = {
-                    busy = true
-                    message = "Reading video properties and preparing your local project..."
-                    scope.launch {
-                        runCatching {
-                            withContext(Dispatchers.IO) {
-                                val metadata = readVideoFacts(video.file)
-                                val saved = saveProductionPlan(context, video, topic, metadata)
-                                metadata to saved
+                    if (topic.trim().isBlank()) {
+                        message = "Please enter the video's topic in the text box above, then tap Prepare production plan again."
+                    } else {
+                        busy = true
+                        message = "Reading video properties and preparing your local project..."
+                        scope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val metadata = readVideoFacts(video.file)
+                                    val saved = saveProductionPlan(context, video, topic.trim(), metadata)
+                                    metadata to saved
+                                }
+                            }.onSuccess { (metadata, saved) ->
+                                facts = metadata
+                                planPath = saved.absolutePath
+                                message = "Production plan prepared and saved privately on this phone."
+                            }.onFailure { error ->
+                                message = "Could not prepare project: ${error.message ?: error.javaClass.simpleName}"
                             }
-                        }.onSuccess { (metadata, saved) ->
-                            facts = metadata
-                            planPath = saved.absolutePath
-                            message = "Production plan prepared and saved privately on this phone."
-                        }.onFailure {
-                            message = "Could not prepare project: ${it.message ?: "unknown error"}"
+                            busy = false
                         }
-                        busy = false
                     }
                 },
-                enabled = !busy && topic.isNotBlank(),
+                enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (busy) "Preparing..." else "Prepare production plan") }
 
