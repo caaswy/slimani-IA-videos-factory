@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { spawnSync } = require('node:child_process');
-const { checkFfmpeg, fitSceneDurations, renderVideo } = require('../src/engines/ffmpeg-renderer');
+const { checkFfmpeg, checkFfprobe, fitSceneDurations, renderVideo } = require('../src/engines/ffmpeg-renderer');
 
 function makeSilentWav(seconds = 2, sampleRate = 8000) {
   const samples = seconds * sampleRate;
@@ -50,6 +50,12 @@ test('FFmpeg availability check returns a safe unavailable result for a missing 
   const result = await checkFfmpeg(path.join(os.tmpdir(), 'slimani-no-such-ffmpeg'));
   assert.equal(result.available, false);
   assert.match(result.reason, /not found/i);
+});
+
+test('FFprobe availability check returns a safe unavailable result for a missing executable', async () => {
+  const result = await checkFfprobe(path.join(os.tmpdir(), 'slimani-no-such-ffprobe'));
+  assert.equal(result.available, false);
+  assert.match(result.reason, /FFprobe executable was not found/i);
 });
 
 test('renderer rejects missing scenes and audio before starting FFmpeg', async () => {
