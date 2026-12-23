@@ -275,7 +275,7 @@ app.get('/api/jobs/:id', (req, res) => {
 app.post('/api/jobs/:id/worker-update', async (req, res, next) => {
   try {
     const configuredToken = process.env.FACTORY_WORKER_TOKEN;
-    const suppliedToken = (req.get('authorization') || '').replace(/^Bearer\\s+/i, '');
+    const suppliedToken = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
 
     if (!configuredToken || !suppliedToken) {
       return res.status(401).json({ error: 'Worker authentication required.' });
