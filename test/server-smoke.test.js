@@ -70,7 +70,13 @@ test('server health, engine policy, auth, upload and job status', async () => {
     assert.ok(engines.engines.length > 0);
     assert.ok(engines.engines.filter(engine => engine.tier === 'paid').every(engine => !engine.enabled));
 
-    const unauthProduce = await fetch(baseUrl + '/api/jobs/not-a-real-job/produce', {\n      method: 'POST',\n      headers: { 'content-type': 'application/json' },\n      body: JSON.stringify({ storyboard: [{ imagePrompt: 'test', durationSeconds: 2 }], narrationText: 'test' })\n    });\n    assert.equal(unauthProduce.status, 401);\n\n    const unauthorized = await fetch(baseUrl + '/api/jobs/not-a-real-job/worker-update', {
+    const unauthProduce = await fetch(baseUrl + '/api/jobs/not-a-real-job/produce', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ storyboard: [{ imagePrompt: 'test', durationSeconds: 2 }], narrationText: 'test' })
+    });
+    assert.equal(unauthProduce.status, 401);
+\n    const unauthorized = await fetch(baseUrl + '/api/jobs/not-a-real-job/worker-update', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ status: 'processing' })
