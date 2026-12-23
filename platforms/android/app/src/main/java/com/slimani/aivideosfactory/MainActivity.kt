@@ -1,6 +1,13 @@
 package com.slimani.aivideosfactory
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.graphics.Typeface
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
@@ -14,6 +21,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +54,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
+import kotlin.math.max
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,12 +68,126 @@ private data class VideoFacts(val durationMs: Long, val width: Int, val height: 
 
 private fun buildEnglishNarrationDraft(topic: String): String {
     val subject = topic.trim().trimEnd('.', '!', '?')
-    return "Welcome. Today, we explore $subject.\\n\\n" +
+    return "Welcome. Today, we explore $subject.\n\n" +
         "First, let's understand the key ideas behind $subject and why they matter. " +
-        "We will look at the important details, connect the main points, and make the subject easier to understand.\\n\\n" +
+        "We will look at the important details, connect the main points, and make the subject easier to understand.\n\n" +
         "As we continue, keep in mind how these ideas relate to the bigger picture. " +
         "A clear understanding of the basics helps us see what makes $subject interesting and important.\\n\\n" +
         "That brings us to the end of this overview. Thank you for watching, and join us for the next video."
+}
+
+
+private fun createOriginalSceneCard(context: Context, topic: String, index: Int, label: String, destination: File) {
+    val width = 1280
+    val height = 720
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val palettes = listOf(
+        intArrayOf(0xFF101B35.toInt(), 0xFF245B72.toInt()),
+        intArrayOf(0xFF24143D.toInt(), 0xFF74436C.toInt()),
+        intArrayOf(0xFF102D2A.toInt(), 0xFF39765D.toInt())
+    )
+    val palette = palettes[index % palettes.size]
+    val background = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), palette[0], palette[1], Shader.TileMode.CLAMP)
+    }
+    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), background)
+    val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x22FFFFFF }
+    canvas.drawCircle(1050f - index * 55f, 170f + index * 40f, 230f, glow)
+    val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x66FFFFFF
+        strokeWidth = 3f
+        style = Paint.Style.STROKE
+    }
+    canvas.drawRoundRect(RectF(70f, 70f, 1210f, 650f), 34f, 34f, line)
+    val small = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFBCE7E2.toInt()
+        textSize = 28f
+        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        letterSpacing = 0.08f
+    }
+    canvas.drawText("SLIMANI  /  ORIGINAL STORY", 112f, 145f, small)
+    val title = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFFFFFF.toInt()
+        textSize = 68f
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        setShadowLayer(12f, 0f, 4f, 0x88000000.toInt())
+    }
+    val words = topic.trim().split(Regex("\\s+"))
+    val lines = mutableListOf<String>()
+    var current = ""
+    for (word in words) {
+        val candidate = if (current.isEmpty()) word else "$current $word"
+        if (title.measureText(candidate) > 1020f && current.isNotEmpty()) {
+            lines.add(current)
+            current = word
+        } else current = candidate
+    }
+    if (current.isNotBlank()) lines.add(current)
+    lines.take(3).forEachIndexed { lineIndex, text ->
+        canvas.drawText(text, 112f, 300f + lineIndex * 82f, title)
+    }
+    val subtitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFE2F0F4.toInt()
+        textSize = 34f
+        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+    }
+    canvas.drawText(label.uppercase(Locale.UK), 112f, 535f, subtitle)
+    val marker = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8CE0C7.toInt() }
+    canvas.drawRoundRect(RectF(112f, 570f, 112f + 110f + index * 24f, 582f), 6f, 6f, marker)
+    destination.parentFile?.mkdirs()
+    destination.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    bitmap.recycle()
+}
+
+@OptIn(UnstableApi::class)
+private fun exportOriginalSlideVideo(
+    context: Context,
+    topic: String,
+    narrationAudio: File,
+    output: File,
+    onComplete: (String) -> Unit
+) {
+    require(narrationAudio.exists() && narrationAudio.length() > 0L) { "Create the English voice-over first." }
+    val retriever = MediaMetadataRetriever()
+    val durationMs = try {
+        retriever.setDataSource(narrationAudio.absolutePath)
+        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+    } finally {
+        retriever.release()
+    }
+    require(durationMs > 0L) { "Could not read the narration audio duration. Please regenerate the voice-over." }
+    val sceneFolder = File(output.parentFile, "scenes").apply { mkdirs() }
+    val labels = listOf("THE BIG PICTURE", "KEY IDEAS", "WHY IT MATTERS")
+    val sceneItems = labels.mapIndexed { index, label ->
+        val imageFile = File(sceneFolder, "scene_${index + 1}.png")
+        createOriginalSceneCard(context, topic, index, label, imageFile)
+        val itemDuration = if (index == labels.lastIndex) durationMs - (durationMs / 3L) * 2L else durationMs / 3L
+        val image = MediaItem.Builder()
+            .setUri(Uri.fromFile(imageFile))
+            .setImageDurationMs(max(1500L, itemDuration))
+            .build()
+        EditedMediaItem.Builder(image).setFrameRate(30).build()
+    }
+    val audioItem = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(narrationAudio))).build()
+    val videoSequence = EditedMediaItemSequence.withVideoFrom(sceneItems)
+    val audioSequence = EditedMediaItemSequence.withAudioFrom(listOf(audioItem))
+    val composition = Composition.Builder(videoSequence, audioSequence).build()
+    val transformer = Transformer.Builder(context)
+        .setVideoMimeType(MimeTypes.VIDEO_H264)
+        .setAudioMimeType(MimeTypes.AUDIO_AAC)
+        .addListener(object : Transformer.Listener {
+            override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                onComplete("MP4 created successfully: ${output.length() / 1024} KB. These are original designed graphics, not AI-generated images.")
+            }
+            override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                onComplete("MP4 export failed: ${exportException.message ?: "media encoder error"}")
+            }
+        })
+        .build()
+    output.parentFile?.mkdirs()
+    if (output.exists()) output.delete()
+    transformer.start(composition, output.absolutePath)
 }
 
 private fun importIntoPrivateStorage(context: Context, uri: Uri): ImportedVideo {
@@ -132,6 +263,9 @@ private fun FactoryHome() {
     var narrationStatus by remember { mutableStateOf("English narration has not been created yet.") }
     var narrationText by remember { mutableStateOf<String?>(null) }
     var narrationAudioFile by remember { mutableStateOf<File?>(null) }
+    var finalVideoFile by remember { mutableStateOf<File?>(null) }
+    var exportStatus by remember { mutableStateOf("No MP4 has been exported yet.") }
+    var exporting by remember { mutableStateOf(false) }
     val ttsReady = remember { mutableStateOf(false) }
     val tts = remember(context) {
         TextToSpeech(context) { status -> ttsReady.value = status == TextToSpeech.SUCCESS }
@@ -168,6 +302,8 @@ private fun FactoryHome() {
                         planPath = null
                         narrationText = null
                         narrationAudioFile = null
+                        finalVideoFile = null
+                        exportStatus = "No MP4 has been exported yet."
                         narrationStatus = "English narration has not been created yet."
                         topic = ""
                         message = "Video imported successfully. Enter its topic to prepare a production plan."
@@ -295,6 +431,64 @@ private fun FactoryHome() {
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Play English voice-over") }
                 }
+
+                Button(
+                    onClick = {
+                        val audio = narrationAudioFile
+                        if (audio == null || !audio.exists() || audio.length() == 0L) {
+                            exportStatus = "Create the English voice-over first."
+                        } else {
+                            exporting = true
+                            exportStatus = "Designing original scenes and exporting MP4..."
+                            val output = File(File(context.filesDir, "projects/exports").apply { mkdirs() },
+                                "slimani_video_${System.currentTimeMillis()}.mp4")
+                            runCatching {
+                                exportOriginalSlideVideo(context, topic, audio, output) { result ->
+                                    exporting = false
+                                    exportStatus = result
+                                    if (output.exists() && output.length() > 0L && result.startsWith("MP4 created")) {
+                                        finalVideoFile = output
+                                    }
+                                }
+                            }.onFailure {
+                                exporting = false
+                                exportStatus = "Could not start MP4 export: ${it.message ?: "unknown error"}"
+                            }
+                        }
+                    },
+                    enabled = !busy && !exporting && narrationAudioFile?.exists() == true,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (exporting) "Creating MP4..." else "Create original-scene MP4") }
+                Text(exportStatus, style = MaterialTheme.typography.bodySmall)
+                finalVideoFile?.let { video ->
+                    Text("Final video saved privately on this phone: ${video.length() / 1024} KB")
+                    AndroidView(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 260.dp),
+                        factory = { viewContext -> VideoView(viewContext).apply {
+                            setMediaController(MediaController(viewContext).also { it.setAnchorView(this) })
+                            setVideoPath(video.absolutePath)
+                        } }
+                    )
+                    val saveVideoPicker = rememberLauncherForActivityResult(
+                        ActivityResultContracts.CreateDocument("video/mp4")
+                    ) { destination ->
+                        if (destination != null) {
+                            runCatching {
+                                context.contentResolver.openOutputStream(destination)?.use { output ->
+                                    video.inputStream().use { input -> input.copyTo(output) }
+                                } ?: error("Could not open the selected destination.")
+                            }.onSuccess {
+                                exportStatus = "MP4 copied to the location you selected."
+                            }.onFailure {
+                                exportStatus = "Download failed: ${it.message ?: "unknown error"}"
+                            }
+                        }
+                    }
+                    Button(onClick = { saveVideoPicker.launch("slimani-video.mp4") }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Save MP4 to phone")
+                    }
+                }
+                Text("First offline export uses original graphic title cards and your English phone voice. It does not yet generate AI images or cinematic motion. The uploaded source video is never placed in this MP4.", style = MaterialTheme.typography.bodySmall)
                 narrationText?.let { script ->
                     Text("English narration script", style = MaterialTheme.typography.titleSmall)
                     Text(script, style = MaterialTheme.typography.bodySmall)
