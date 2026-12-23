@@ -112,6 +112,29 @@ async function startLocalProduction(jobId) {
   }
 }
 
+async function checkLocalEngines() {
+  try {
+    const response = await fetch('/api/engines/health', { cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Engine diagnostics failed.');
+    const rows = Object.entries(data.checks || {}).map(([name, result]) => {
+      const line = document.createElement('p');
+      line.textContent = name.toUpperCase() + ': ' +
+        (result.available ? 'AVAILABLE' : 'NOT READY') +
+        (result.reason ? ' — ' + result.reason : '') +
+        (result.status ? ' (HTTP ' + result.status + ')' : '');
+      return line;
+    });
+    const panel = document.createElement('section');
+    const heading = document.createElement('h3');
+    heading.textContent = 'Local engine readiness';
+    panel.append(heading, ...rows);
+    playerArea.append(panel);
+  } catch (error) {
+    statusEl.textContent = 'Could not check local engines: ' + error.message;
+  }
+}
+
 async function getJob(jobId) {
   const response = await fetch('/api/jobs/' + encodeURIComponent(jobId), {
     cache: 'no-store'
@@ -224,6 +247,8 @@ uploadBtn.addEventListener('click', async () => {
       throw new Error(data.error || 'Upload failed.');
     }
 
+    statusEl.textContent = 'Upload successful. Checking local engines…';
+    await checkLocalEngines();
     statusEl.textContent = 'Upload successful. Starting video analysis…';
     try {
       await analyzeUploadedJob(data.id);
