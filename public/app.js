@@ -61,6 +61,31 @@ function showCompletedVideo(job) {
   downloadLink.setAttribute('download', 'slimani-ai-video.mp4');
 }
 
+async function analyzeUploadedJob(jobId) {
+  statusEl.textContent = 'Upload complete. Extracting video metadata and representative frames…';
+  const response = await fetch('/api/jobs/' + encodeURIComponent(jobId) + '/analyze', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({})
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Video analysis failed.');
+  const script = data.productionScript;
+  if (script) {
+    const summary = document.createElement('p');
+    summary.textContent = 'AI analysis ready: ' + script.title + '. ' +
+      script.storyboard.length + ' original scene prompts and English narration are ready for review.';
+    playerArea.replaceChildren(summary);
+    statusEl.textContent = 'AI analysis and English storyboard completed. Production still requires the configured image, voice and rendering engines.';
+  } else {
+    const note = document.createElement('p');
+    note.textContent = 'Technical video analysis completed. To understand the content and write the English script, configure Ollama and a compatible vision model on this device.';
+    playerArea.replaceChildren(note);
+    statusEl.textContent = 'Video metadata and frames extracted; semantic AI script generation is not configured yet.';
+  }
+  return data;
+}
+
 async function getJob(jobId) {
   const response = await fetch('/api/jobs/' + encodeURIComponent(jobId), {
     cache: 'no-store'
@@ -170,7 +195,12 @@ uploadBtn.addEventListener('click', async () => {
       throw new Error(data.error || 'Upload failed.');
     }
 
-    statusEl.textContent = 'Upload successful. Starting status checks…';
+    statusEl.textContent = 'Upload successful. Starting video analysis…';
+    try {
+      await analyzeUploadedJob(data.id);
+    } catch (analysisError) {
+      statusEl.textContent = 'Video saved, but analysis could not run: ' + (analysisError.message || 'unknown error');
+    }
     await monitorJob(data.id);
   } catch (error) {
     statusEl.textContent = error.message || 'Something went wrong.';
