@@ -118,21 +118,8 @@ jobs:
             adb wait-for-device
             : > /tmp/slimani-android-packages.txt
             ready=false
-            for attempt in $(seq 1 120); do
-              adb shell pm list packages > /tmp/slimani-android-packages.txt 2>/dev/null || true
-              if grep -q '^package:' /tmp/slimani-android-packages.txt; then
-                ready=true
-                break
-              fi
-              sleep 2
-            done
-            if [ "$ready" != "true" ]; then
-              echo "Android Package Manager did not become ready."
-              adb shell getprop sys.boot_completed || true
-              adb shell getprop init.svc.system_server || true
-              adb logcat -d -t 1500 || true
-              exit 1
-            fi
+            for attempt in $(seq 1 120); do adb shell pm list packages > /tmp/slimani-android-packages.txt 2>/dev/null || true; if grep -q '^package:' /tmp/slimani-android-packages.txt; then ready=true; break; fi; sleep 2; done
+            if [ "$ready" != "true" ]; then echo "Android Package Manager did not become ready."; adb shell getprop sys.boot_completed || true; adb shell getprop init.svc.system_server || true; adb logcat -d -t 1500 || true; exit 1; fi
             echo "Android Package Manager is ready."
             head -n 20 /tmp/slimani-android-packages.txt
             adb logcat -c
