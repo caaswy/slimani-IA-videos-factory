@@ -14,6 +14,7 @@ asarUnpack:
   - server.js
   - public/**
   - src/**
+  - node_modules/**
 win:
   target:
     - target: nsis
