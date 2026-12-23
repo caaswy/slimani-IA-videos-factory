@@ -367,20 +367,22 @@ private fun FactoryHome() {
                         busy = true
                         message = "Reading video properties and preparing your local project..."
                         scope.launch {
-                            runCatching {
-                                withContext(Dispatchers.IO) {
-                                    val metadata = readVideoFacts(video.file)
-                                    val saved = saveProductionPlan(context, video, topic.trim(), metadata)
-                                    metadata to saved
+                            try {
+                                message = "Saving your project plan..."
+                                // Metadata extraction can hang on some phone video decoders.
+                                // It is optional for the plan, so do not block project creation on it.
+                                val basicFacts = VideoFacts(0L, 0, 0, "unknown")
+                                val saved = withContext(Dispatchers.IO) {
+                                    saveProductionPlan(context, video, topic.trim(), basicFacts)
                                 }
-                            }.onSuccess { (metadata, saved) ->
-                                facts = metadata
+                                facts = null
                                 planPath = saved.absolutePath
                                 message = "Production plan prepared and saved privately on this phone."
-                            }.onFailure { error ->
+                            } catch (error: Exception) {
                                 message = "Could not prepare project: ${error.message ?: error.javaClass.simpleName}"
+                            } finally {
+                                busy = false
                             }
-                            busy = false
                         }
                     }
                 },
