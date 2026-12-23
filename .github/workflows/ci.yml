@@ -115,22 +115,8 @@ jobs:
           disable-spellchecker: true
           script: |
             set -eu
-            echo "Waiting for Android Package Manager to become available..."
-            ready=false
-            for attempt in $(seq 1 120); do
-              if adb shell cmd package list packages >/dev/null 2>&1; then
-                ready=true
-                break
-              fi
-              sleep 2
-            done
-            if [ "$ready" != "true" ]; then
-              echo "Android Package Manager did not become available after emulator boot."
-              adb shell getprop sys.boot_completed || true
-              adb shell getprop init.svc.system_server || true
-              adb logcat -d -t 1500 || true
-              exit 1
-            fi
+            echo "Waiting up to four minutes for Android Package Manager..."
+            timeout 240s sh -c 'until adb shell cmd package list packages >/dev/null 2>&1; do sleep 2; done'
             adb shell cmd package list packages | head -n 20
             gradle --no-daemon -p platforms/android connectedDebugAndroidTest
       - name: Upload Android UI test reports
