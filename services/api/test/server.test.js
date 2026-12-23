@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+// API smoke tests use a temporary working directory so no user project data is touched.
+test("API exposes health and project creation/list endpoints", async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), "slimani-api-"));
+  const previous = process.cwd();
+  process.chdir(temp);
+  try {
+    const { server } = await import(`../src/server.js?test=${Date.now()}`);
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    const base = `http://127.0.0.1:${address.port}`;
+    try {
+      const health = await fetch(`${base}/api/health`);
+      assert.equal(health.status, 200);
+      assert.equal((await health.json()).status, "ok");
+
+      const invalid = await fetch(`${base}/api/projects`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({})
+      });
+      assert.equal(invalid.status, 400);
+
+      const created = await fetch(`${base}/api/projects`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: "Smoke test project" })
+      });
+      assert.equal(created.status, 201);
+      const payload = await created.json();
+      assert.equal(payload.project.status, "created");
+
+      const listed = await fetch(`${base}/api/projects`);
+      const listPayload = await listed.json();
+      assert.equal(listPayload.projects.length, 1);
+      assert.equal(listPayload.projects[0].id, payload.project.id);
+    } finally {
+      server.close();
+      await once(server, "close");
+    }
+  } finally {
+    process.chdir(previous);
+    await rm(temp, { recursive: true, force: true });
+  }
+});
