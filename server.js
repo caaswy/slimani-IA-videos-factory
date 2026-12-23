@@ -530,7 +530,9 @@ app.get('/api/engines/health', async (_req, res) => {
   const checks = {};
   const { checkFfmpeg } = require('./src/engines/ffmpeg-renderer');
   checks.ffmpeg = await checkFfmpeg();
+  const ollamaBaseUrl = (process.env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\\/+$/, '');
   const probes = [
+    ['ollama', ollamaBaseUrl + '/api/tags'],
     ['comfyui', process.env.COMFYUI_URL || 'http://127.0.0.1:8188/system_stats'],
     ['kokoro', process.env.KOKORO_URL || 'http://127.0.0.1:7860/health']
   ];
