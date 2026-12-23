@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.widget.VideoView
+import android.widget.MediaController
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -79,7 +80,7 @@ private fun FactoryHome() {
                     Text("Size: ${video.file.length() / 1024} KB")
                     AndroidView(
                         modifier = Modifier.fillMaxWidth(),
-                        factory = { viewContext -> VideoView(viewContext).apply { setVideoPath(video.file.absolutePath) } }
+                        factory = { viewContext -> VideoView(viewContext).apply {\n                            setMediaController(MediaController(viewContext).also { it.setAnchorView(this) })\n                            setVideoPath(video.file.absolutePath)\n                        } }
                     )
                 }
             }
