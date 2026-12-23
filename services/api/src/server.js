@@ -4,11 +4,30 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateCreateProject } from "../../../packages/contracts/src/production.js";
+import { createSupabaseAuth, AuthenticationError } from "./auth/supabase-auth.js";
+import { createSupabaseProjectStore } from "./projects/supabase-project-store.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../");
 const dataDir = process.env.DATA_DIR || path.join(root, "data");
 const projectsFile = path.join(dataDir, "projects.json");
 const port = Number(process.env.PORT || 8080);
+const hasSupabaseUrl = Boolean(process.env.SUPABASE_URL);
+const hasSupabaseKey = Boolean(process.env.SUPABASE_ANON_KEY);
+
+if (hasSupabaseUrl !== hasSupabaseKey) {
+  throw new Error("SUPABASE_URL and SUPABASE_ANON_KEY must be configured together");
+}
+if (process.env.NODE_ENV === "production" && !hasSupabaseUrl) {
+  throw new Error("Production startup blocked: Supabase authentication/database configuration is required");
+}
+
+const supabaseAuth = hasSupabaseUrl
+  ? createSupabaseAuth({ supabaseUrl: process.env.SUPABASE_URL, anonKey: process.env.SUPABASE_ANON_KEY })
+  : null;
+const supabaseProjects = hasSupabaseUrl
+  ? createSupabaseProjectStore({ supabaseUrl: process.env.SUPABASE_URL, anonKey: process.env.SUPABASE_ANON_KEY })
+  : null;
+
 let writeQueue = Promise.resolve();
 
 async function readProjects() {
@@ -63,7 +82,8 @@ export const server = createServer(async (request, response) => {
       return json(response, 200, {
         status: "ok",
         service: "slimani-production-api",
-        storage: "local-json-foundation",
+        storage: supabaseProjects ? "supabase-postgres" : "local-json-development-only",
+        authentication: supabaseAuth ? "supabase-auth" : "disabled-local-development-only",
         timestamp: new Date().toISOString()
       });
     }
@@ -76,6 +96,18 @@ export const server = createServer(async (request, response) => {
       const validation = validateCreateProject(body);
       if (!validation.valid) return json(response, 400, { error: "VALIDATION_ERROR", details: validation.errors });
 
+      if (supabaseAuth && supabaseProjects) {
+        const identity = await supabaseAuth.authenticate(request);
+        const project = await supabaseProjects.create({
+          userId: identity.id,
+          accessToken: identity.accessToken,
+          title: body.title.trim(),
+          durationSeconds: body.durationSeconds ?? 60
+        });
+        return json(response, 201, { project });
+      }
+
+      // Local-only compatibility path. Production startup is blocked without Supabase.
       const project = {
         id: randomUUID(),
         title: body.title.trim(),
@@ -90,13 +122,20 @@ export const server = createServer(async (request, response) => {
         projects.push(project);
         await saveProjects(projects);
       });
-      // Keep the queue usable after an individual persistence failure.
       writeQueue = operation.catch(() => {});
       await operation;
       return json(response, 201, { project });
     }
 
     if (request.method === "GET" && url.pathname === "/api/projects") {
+      if (supabaseAuth && supabaseProjects) {
+        const identity = await supabaseAuth.authenticate(request);
+        const projects = await supabaseProjects.list({
+          userId: identity.id,
+          accessToken: identity.accessToken
+        });
+        return json(response, 200, { projects });
+      }
       await writeQueue;
       return json(response, 200, { projects: await readProjects() });
     }
@@ -124,10 +163,13 @@ export const server = createServer(async (request, response) => {
 
     return json(response, 404, { error: "NOT_FOUND" });
   } catch (error) {
-    return json(response, error.statusCode || 500, {
-      error: error.statusCode ? "REQUEST_ERROR" : "INTERNAL_ERROR",
-      message: error.statusCode ? error.message : "The request could not be completed"
-    });
+    if (error instanceof AuthenticationError) {
+      return json(response, error.statusCode, { error: error.code });
+    }
+    if (error.statusCode) {
+      return json(response, error.statusCode, { error: error.message });
+    }
+    return json(response, 500, { error: "INTERNAL_ERROR", message: "The request could not be completed" });
   }
 });
 
