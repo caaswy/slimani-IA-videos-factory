@@ -528,8 +528,9 @@ app.get('/api/jobs/:id/download', async (req, res) => {
 });
 app.get('/api/engines/health', async (_req, res) => {
   const checks = {};
-  const { checkFfmpeg } = require('./src/engines/ffmpeg-renderer');
+  const { checkFfmpeg, checkFfprobe } = require('./src/engines/ffmpeg-renderer');
   checks.ffmpeg = await checkFfmpeg();
+  checks.ffprobe = await checkFfprobe();
   const ollamaBaseUrl = (process.env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/+$/, '');
   const probes = [
     ['ollama', ollamaBaseUrl + '/api/tags'],
