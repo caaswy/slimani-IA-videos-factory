@@ -8,7 +8,7 @@
     "start": "node services/api/src/server.js",
     "test": "node --test",
     "test:watch": "node --test --watch",
-    "check": "node --check services/api/src/server.js && node --test"
+    "check": "node --check services/api/src/server.js && node --check public/app.js && node --test"
   },
   "engines": {
     "node": ">=20"
