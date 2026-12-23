@@ -103,10 +103,36 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
-          target: google_apis
+          target: aosp_atd
           arch: x86_64
           profile: pixel_2
-          script: gradle --no-daemon -p platforms/android connectedDebugAndroidTest
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -wipe-data
+          disable-animations: true
+          disable-spellchecker: true
+          script: |
+            set -eu
+            echo "Waiting for Android Package Manager to become available..."
+            ready=false
+            for attempt in $(seq 1 120); do
+              if adb shell cmd package list packages >/dev/null 2>&1; then
+                ready=true
+                break
+              fi
+              sleep 2
+            done
+            if [ "$ready" != "true" ]; then
+              echo "Android Package Manager did not become available after emulator boot."
+              adb shell getprop sys.boot_completed || true
+              adb shell getprop init.svc.system_server || true
+              adb logcat -d -t 1500 || true
+              exit 1
+            fi
+            adb shell cmd package list packages | head -n 20
+            gradle --no-daemon -p platforms/android connectedDebugAndroidTest
       - name: Upload Android UI test reports
         if: always()
         uses: actions/upload-artifact@v4
