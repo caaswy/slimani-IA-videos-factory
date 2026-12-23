@@ -267,9 +267,20 @@ app.post('/api/jobs/:id/analyze', async (req, res) => {
   if (job.status !== 'uploaded') return res.status(409).json({ error: 'Only uploaded jobs can be analyzed.' });
   try {
     const { analyzeVideo } = require('./src/engines/video-analyzer');
-    const analysis = await analyzeVideo({ inputPath: path.join(UPLOAD_DIR, path.basename(job.sourceFile)), outputDirectory: path.join(DATA_DIR, 'analysis', job.id), maxFrames: 6 });
+    const analysisDirectory = path.join(DATA_DIR, 'analysis', job.id);
+    const analysis = await analyzeVideo({ inputPath: path.join(UPLOAD_DIR, path.basename(job.sourceFile)), outputDirectory: analysisDirectory, maxFrames: 6 });
+    if (process.env.OLLAMA_URL) {
+      const { analyzeFramesWithOllama } = require('./src/engines/ollama-vision-client');
+      const vision = await analyzeFramesWithOllama({
+        frames: analysis.frames.map(frame => ({ ...frame, path: path.join(analysisDirectory, path.basename(frame.file)) })),
+        model: process.env.OLLAMA_VISION_MODEL || 'llava:7b',
+        baseUrl: process.env.OLLAMA_URL
+      });
+      analysis.semanticAnalysis = 'completed';
+      analysis.ai = vision;
+    }
     job.analysis = analysis;
-    job.message = 'Technical video analysis completed. Semantic understanding and script generation still require a configured local AI model.';
+    job.message = analysis.semanticAnalysis === 'completed' ? 'Video analysis and English script generation completed.' : 'Technical analysis completed. Set OLLAMA_URL and install a vision model to generate the English script.';
     job.updatedAt = new Date().toISOString();
     await saveJobs();
     res.json({ id: job.id, analysis });
