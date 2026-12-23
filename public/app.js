@@ -88,13 +88,14 @@ async function analyzeUploadedJob(jobId) {
     note.textContent = 'Technical video analysis completed. To understand the content and write the English script, configure Ollama and a compatible vision model on this device.';
     playerArea.replaceChildren(note);
     statusEl.textContent = 'Video metadata and frames extracted; semantic AI script generation is not configured yet.';
+    showAnalysisRetry(jobId, 'Technical analysis is complete, but Ollama semantic analysis is not configured. Start Ollama with a compatible vision model, then retry.');
   }
   return data;
 }
 
 function showAnalysisRetry(jobId, detail) {
-  statusEl.textContent = 'The video is saved, but analysis did not finish: ' +
-    (detail || 'AI analysis is not ready.') + ' You can retry when the local analysis engine is available.';
+  statusEl.textContent = 'The video is saved. ' +
+    (detail || 'AI analysis is not ready.') + ' Retry when the local analysis engine is available.';
   const retry = document.createElement('button');
   retry.type = 'button';
   retry.className = 'primary';
@@ -198,8 +199,7 @@ async function monitorJob(jobId) {
         statusEl.textContent = 'Your English script is ready. Review it and approve production when you are ready.';
         // Preserve the approval button while the job remains in the review state.
       } else if (job.status === 'uploaded' && job.analysis && !job.productionScript) {
-        statusEl.textContent = job.message || 'Technical analysis is complete, but a vision model is not configured.';
-        playerArea.textContent = 'The source video was analyzed technically. Configure Ollama with a compatible vision model, then retry analysis.';
+        showAnalysisRetry(jobId, job.message || 'Technical analysis is complete, but a vision model is not configured. Start Ollama with a compatible vision model, then retry.');
         return;
       } else if (job.status === 'uploaded' && !job.analysis) {
         showAnalysisRetry(jobId, job.message || 'Analysis has not completed.');
