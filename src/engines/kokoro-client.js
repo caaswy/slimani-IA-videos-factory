@@ -28,7 +28,7 @@ async function generateSpeech({
   const headers = { 'content-type': 'application/json' };
   if (apiKey) headers.authorization = 'Bearer ' + apiKey;
 
-  const response = await fetch(url, {
+  const response = await fetchImpl(url, {
     method: 'POST',
     headers,
     body: JSON.stringify({
