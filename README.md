@@ -30,7 +30,7 @@ Not implemented yet:
 - Browser production UI, preview/download flow and Windows client.
 - Cloud deployment and operational monitoring.
 
-Do not expose the current API publicly. It has no authentication and is intended only for local development and CI.
+Do not expose the current API publicly yet. Production startup now fails closed unless Supabase is configured, but live deployment, migration execution, HTTPS hosting, host-level rate limiting and real two-account isolation tests are still release blockers.
 
 ## Requirements
 
@@ -74,7 +74,7 @@ Copy `.env.example` to `.env` for local reference. The current API reads `PORT` 
 
 - [Rebuild blueprint](docs/REBUILD_BLUEPRINT.md)
 - [Acceptance checklist](docs/REBUILD_ACCEPTANCE.md)
-- [Security and storage baseline](docs/SECURITY_AND_STORAGE.md)
+- [Security and storage baseline](docs/SECURITY_AND_STORAGE.md)\n- [Supabase authentication and database setup](docs/SUPABASE_AUTH_AND_DATABASE_SETUP.md)
 
 ## Development policy
 
