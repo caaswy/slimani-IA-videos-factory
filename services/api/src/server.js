@@ -101,6 +101,27 @@ export const server = createServer(async (request, response) => {
       return json(response, 200, { projects: await readProjects() });
     }
 
+    if (request.method === "GET") {
+      const staticFiles = new Map([
+        ["/", ["index.html", "text/html; charset=utf-8"]],
+        ["/index.html", ["index.html", "text/html; charset=utf-8"]],
+        ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
+        ["/styles.css", ["styles.css", "text/css; charset=utf-8"]]
+      ]);
+      const asset = staticFiles.get(url.pathname);
+      if (asset) {
+        const content = await readFile(path.join(root, "public", asset[0]));
+        response.writeHead(200, {
+          "content-type": asset[1],
+          "cache-control": "no-cache",
+          "x-content-type-options": "nosniff",
+          "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+        });
+        response.end(content);
+        return;
+      }
+    }
+
     return json(response, 404, { error: "NOT_FOUND" });
   } catch (error) {
     return json(response, error.statusCode || 500, {
