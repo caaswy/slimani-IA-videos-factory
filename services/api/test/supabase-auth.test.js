@@ -58,3 +58,33 @@ test("auth refuses non-HTTPS remote Supabase URLs", () => {
     anonKey: "public-test-key"
   }), /HTTPS/);
 });
+
+test("sign-up handles email-confirmation mode without inventing a session", async () => {
+  const auth = createSupabaseAuth({
+    supabaseUrl: "https://example.supabase.co",
+    anonKey: "public-test-key",
+    fetchImpl: async () => new Response(JSON.stringify({ user: { id: userId, email: "test@example.com" } }), { status: 200 })
+  });
+  const result = await auth.signUp({ email: "test@example.com", password: "safe-test-password" });
+  assert.equal(result.accessToken, null);
+  assert.equal(result.requiresEmailConfirmation, true);
+  assert.equal(result.user.id, userId);
+});
+
+test("password sign-in returns a validated access token and user identity", async () => {
+  const auth = createSupabaseAuth({
+    supabaseUrl: "https://example.supabase.co",
+    anonKey: "public-test-key",
+    fetchImpl: async (url, options) => {
+      assert.match(url, /token\\?grant_type=password$/);
+      assert.equal(JSON.parse(options.body).password, "safe-test-password");
+      return new Response(JSON.stringify({
+        access_token: "supabase-access-token",
+        user: { id: userId, email: "test@example.com" }
+      }), { status: 200 });
+    }
+  });
+  const result = await auth.signIn({ email: "test@example.com", password: "safe-test-password" });
+  assert.equal(result.accessToken, "supabase-access-token");
+  assert.equal(result.user.id, userId);
+});
