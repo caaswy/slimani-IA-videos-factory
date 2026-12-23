@@ -20,7 +20,7 @@ async function getFreePort() {
 test('server health, engine policy, auth, upload and job status', async () => {
   const port = await getFreePort();
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'slimani-factory-'));
-  const baseUrl = `http://127.0.0.1:${port}`;
+  const baseUrl = 'http://127.0.0.1:' + port;
   const child = spawn(process.execPath, ['server.js'], {
     cwd: path.resolve(__dirname, '..'),
     env: {
@@ -43,7 +43,7 @@ test('server health, engine policy, auth, upload and job status', async () => {
     let lastError;
     while (Date.now() < deadline) {
       if (child.exitCode !== null) {
-        throw new Error(`Server exited early (code ${child.exitCode}). ${logs}`);
+        throw new Error('Server exited early (code ' + child.exitCode + '). ' + logs);
       }
       try {
         const response = await fetch(baseUrl + '/api/health');
@@ -53,12 +53,11 @@ test('server health, engine policy, auth, upload and job status', async () => {
       }
       await new Promise(resolve => setTimeout(resolve, 200));
     }
-    throw new Error(`Server did not become ready. ${lastError || ''} ${logs}`);
+    throw new Error('Server did not become ready. ' + (lastError || '') + ' ' + logs);
   }
 
   try {
-    const healthResponse = await requestUntilReady();
-    const health = await healthResponse.json();
+    const health = await (await requestUntilReady()).json();
     assert.equal(health.ok, true);
     assert.equal(health.app, 'Slimani IA Videos Factory');
 
@@ -73,10 +72,14 @@ test('server health, engine policy, auth, upload and job status', async () => {
     const unauthProduce = await fetch(baseUrl + '/api/jobs/not-a-real-job/produce', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ storyboard: [{ imagePrompt: 'test', durationSeconds: 2 }], narrationText: 'test' })
+      body: JSON.stringify({
+        storyboard: [{ imagePrompt: 'test', durationSeconds: 2 }],
+        narrationText: 'test'
+      })
     });
     assert.equal(unauthProduce.status, 401);
-\n    const unauthorized = await fetch(baseUrl + '/api/jobs/not-a-real-job/worker-update', {
+
+    const unauthorized = await fetch(baseUrl + '/api/jobs/not-a-real-job/worker-update', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ status: 'processing' })
@@ -110,7 +113,6 @@ test('server health, engine policy, auth, upload and job status', async () => {
 
     const videoResponse = await fetch(baseUrl + '/api/jobs/' + encodeURIComponent(job.id) + '/video');
     assert.equal(videoResponse.status, 404);
-
     const downloadResponse = await fetch(baseUrl + '/api/jobs/' + encodeURIComponent(job.id) + '/download');
     assert.equal(downloadResponse.status, 404);
 
