@@ -8,6 +8,7 @@ test("worker refuses to claim a job when no processor is configured", async () =
   let claimed = false;
   const queue = {
     claimNext: async () => { claimed = true; return job; },
+    heartbeat: async () => {},
     finishJob: async () => {}
   };
   await assert.rejects(runWorkerOnce({ queue, workerId: "worker-a" }), /WORKER_PROCESSOR_REQUIRED/);
@@ -16,7 +17,7 @@ test("worker refuses to claim a job when no processor is configured", async () =
 
 test("worker leaves an empty queue untouched", async () => {
   const result = await runWorkerOnce({
-    queue: { claimNext: async () => null, finishJob: async () => {} },
+    queue: { claimNext: async () => null, heartbeat: async () => {}, finishJob: async () => {} },
     workerId: "worker-a",
     processJob: async () => ({ outputStoragePath: "outputs/video.mp4" })
   });
@@ -27,6 +28,7 @@ test("worker reports progress and finalizes a successful processor result", asyn
   const calls = [];
   const queue = {
     claimNext: async () => job,
+    heartbeat: async update => calls.push(["heartbeat", update]),
     updateProgress: async update => calls.push(["progress", update]),
     finishJob: async update => calls.push(["finish", update])
   };
@@ -40,10 +42,11 @@ test("worker reports progress and finalizes a successful processor result", asyn
     }
   });
   assert.equal(result.completed, true);
-  assert.deepEqual(calls[0], ["progress", {
+  assert.deepEqual(calls[0], ["heartbeat", { jobId: job.id, workerId: "worker-a" }]);
+  assert.deepEqual(calls[1], ["progress", {
     jobId: job.id, workerId: "worker-a", currentStep: "visuals", progress: 35
   }]);
-  assert.deepEqual(calls[1], ["finish", {
+  assert.deepEqual(calls[2], ["finish", {
     jobId: job.id, workerId: "worker-a", status: "completed",
     outputStoragePath: "outputs/video.mp4"
   }]);
@@ -54,6 +57,7 @@ test("worker records a generic failure without exposing processor errors", async
   const result = await runWorkerOnce({
     queue: {
       claimNext: async () => job,
+      heartbeat: async () => {},
       finishJob: async update => { finished = update; }
     },
     workerId: "worker-a",
