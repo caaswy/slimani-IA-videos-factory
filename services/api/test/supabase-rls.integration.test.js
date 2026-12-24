@@ -8,11 +8,26 @@ const userAToken = process.env.SUPABASE_TEST_USER_A_TOKEN;
 const userBToken = process.env.SUPABASE_TEST_USER_B_TOKEN;
 const configured = Boolean(supabaseUrl && anonKey && userAToken && userBToken);
 
-function endpoint() {
+function supabaseBase() {
   if (!supabaseUrl) throw new Error("SUPABASE_URL_REQUIRED");
   const base = new URL(supabaseUrl);
   if (base.protocol !== "https:") throw new Error("SUPABASE_URL_MUST_USE_HTTPS");
-  return `${base.origin}/rest/v1/projects`;
+  return base.origin;
+}
+
+function endpoint() {
+  return `${supabaseBase()}/rest/v1/projects`;
+}
+
+async function getAuthenticatedUserId(token) {
+  const response = await fetch(`${supabaseBase()}/auth/v1/user`, {
+    headers: { apikey: anonKey, authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw new Error("TEST_ACCOUNT_AUTHENTICATION_FAILED");
+  const user = await response.json();
+  if (typeof user.id !== "string") throw new Error("TEST_ACCOUNT_ID_MISSING");
+  return user.id;
 }
 
 async function restRequest(token, path, { method = "GET", body } = {}) {
@@ -42,12 +57,14 @@ test("live Supabase RLS isolates two users' project records", {
   assert.notEqual(userAToken, userBToken, "Use two distinct test-account access tokens");
 
   const marker = `rls-isolation-${randomUUID()}`;
+  const userAId = await getAuthenticatedUserId(userAToken);
   let projectId;
 
   try {
     const created = await restRequest(userAToken, "", {
       method: "POST",
       body: {
+        owner_id: userAId,
         title: marker,
         language: "en",
         duration_seconds: 60,
