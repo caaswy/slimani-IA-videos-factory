@@ -106,6 +106,33 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       return { id: rows[0].id, projectId: rows[0].project_id, status: rows[0].status };
     },
 
+    async createProductionJob({ userId, accessToken, projectId, planId }) {
+      if (typeof userId !== "string" || !UUID.test(userId) || typeof projectId !== "string" || !UUID.test(projectId) || typeof planId !== "string" || !UUID.test(planId)) {
+        const error = new Error("INVALID_PRODUCTION_JOB_REFERENCE"); error.statusCode = 400; throw error;
+      }
+      const approvedPlanQuery = new URLSearchParams({ select: "id", id: `eq.${planId}`, project_id: `eq.${projectId}`, owner_id: `eq.${userId}`, status: "eq.approved", source_video_used: "eq.false" });
+      const plans = await request("production_plans", `?${approvedPlanQuery}`, { accessToken });
+      if (!Array.isArray(plans) || plans.length !== 1) { const error = new Error("APPROVED_PRODUCTION_PLAN_REQUIRED"); error.statusCode = 409; throw error; }
+      const rows = await request("production_jobs", "", { accessToken, method: "POST",
+        body: { owner_id: userId, project_id: projectId, plan_id: planId, status: "queued", current_step: "queued", progress: 0, source_video_used: false } });
+      if (!Array.isArray(rows) || rows.length !== 1) throw new Error("DATABASE_INVALID_RESPONSE");
+      return { id: rows[0].id, projectId: rows[0].project_id, planId: rows[0].plan_id,
+        status: rows[0].status, currentStep: rows[0].current_step, progress: rows[0].progress,
+        sourceVideoUsed: rows[0].source_video_used, createdAt: rows[0].created_at };
+    },
+
+    async listProductionJobs({ userId, accessToken, projectId }) {
+      if (typeof userId !== "string" || !UUID.test(userId) || typeof projectId !== "string" || !UUID.test(projectId)) {
+        const error = new Error("INVALID_PRODUCTION_JOB_REFERENCE"); error.statusCode = 400; throw error;
+      }
+      const query = new URLSearchParams({ select: "id,project_id,plan_id,status,current_step,progress,source_video_used,created_at,updated_at", owner_id: `eq.${userId}`, project_id: `eq.${projectId}`, order: "created_at.desc" });
+      const rows = await request("production_jobs", `?${query}`, { accessToken });
+      if (!Array.isArray(rows)) throw new Error("DATABASE_INVALID_RESPONSE");
+      return rows.map(row => ({ id: row.id, projectId: row.project_id, planId: row.plan_id,
+        status: row.status, currentStep: row.current_step, progress: row.progress,
+        sourceVideoUsed: row.source_video_used, createdAt: row.created_at, updatedAt: row.updated_at }));
+    },
+
     async deleteSourceVideo({ userId, accessToken, projectId, sourceVideoId }) {
       if (typeof userId !== "string" || !UUID.test(userId) || typeof projectId !== "string" || !UUID.test(projectId) || typeof sourceVideoId !== "string" || !UUID.test(sourceVideoId)) {
         const error = new Error("INVALID_SOURCE_VIDEO_REFERENCE"); error.statusCode = 400; throw error;
