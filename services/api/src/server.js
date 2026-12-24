@@ -78,6 +78,10 @@ async function readJson(request) {
 export const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url, "http://localhost");
+    if (request.method === "GET" && url.pathname === "/api/config") {
+      if (!supabaseAuth) return json(response, 503, { error: "SUPABASE_NOT_CONFIGURED" });
+      return json(response, 200, { supabaseUrl: process.env.SUPABASE_URL, supabaseAnonKey: process.env.SUPABASE_ANON_KEY, sourceVideoBucket: "source-videos", maxSourceVideoBytes: 52428800 });
+    }
     if (request.method === "GET" && url.pathname === "/api/health") {
       return json(response, 200, {
         status: "ok",
@@ -106,6 +110,23 @@ export const server = createServer(async (request, response) => {
       return json(response, 200, result);
     }
 
+    const sourceVideoRoute = /^\/api\/projects\/([0-9a-f-]{36})\/source-video$/i.exec(url.pathname);
+    if (request.method === "POST" && sourceVideoRoute) {
+      if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
+      if (!request.headers["content-type"]?.toLowerCase().includes("application/json")) {
+        return json(response, 415, { error: "UNSUPPORTED_MEDIA_TYPE" });
+      }
+      const body = await readJson(request);
+      const identity = await supabaseAuth.authenticate(request);
+      const fileName = typeof body.fileName === "string"
+        ? body.fileName.replace(/[\\/\u0000-\u001f\u007f]/g, "_").trim().slice(0, 180)
+        : "";
+      const sourceVideo = await supabaseProjects.registerSourceVideo({
+        userId: identity.id, accessToken: identity.accessToken, projectId: sourceVideoRoute[1],
+        storagePath: body.storagePath, fileName, mimeType: body.mimeType, sizeBytes: body.sizeBytes
+      });
+      return json(response, 201, { sourceVideo });
+    }
     if (request.method === "POST" && url.pathname === "/api/projects") {
       if (!request.headers["content-type"]?.toLowerCase().includes("application/json")) {
         return json(response, 415, { error: "UNSUPPORTED_MEDIA_TYPE" });
@@ -172,7 +193,7 @@ export const server = createServer(async (request, response) => {
           "content-type": asset[1],
           "cache-control": "no-cache",
           "x-content-type-options": "nosniff",
-          "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+          "content-security-policy": `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self' ${hasSupabaseUrl ? new URL(process.env.SUPABASE_URL).origin : ""}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`
         });
         response.end(content);
         return;
