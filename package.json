@@ -6,9 +6,10 @@
   "type": "module",
   "scripts": {
     "start": "node services/api/src/server.js",
+    "worker": "node services/worker/src/index.js",
     "test": "node --test",
     "test:watch": "node --test --watch",
-    "check": "node --check services/api/src/server.js && node --check public/app.js && node --test"
+    "check": "node --check services/api/src/server.js && node --check public/app.js && node --check services/worker/src/index.js && node --test"
   },
   "engines": {
     "node": ">=20"
