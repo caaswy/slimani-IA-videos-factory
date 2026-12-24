@@ -234,11 +234,50 @@ function renderProjects(projects) {
         approvePlanButton.textContent = "Plan approved";
         approvePlanButton.hidden = false;
         planStatus.textContent = "Your plan is saved and approved. Image generation, voice recording and MP4 rendering are the next development stages.";
+        queueProductionButton.dataset.planId = planId;
+        queueProductionButton.disabled = false;
+        queueProductionButton.hidden = false;
+        jobStatus.textContent = "Your approved plan is ready to be queued.";
       } catch (error) {
         planStatus.textContent = `Could not save approval: ${error.message}`;
         approvePlanButton.disabled = false;
       }
     });
+    const queueProductionButton = element("button", "primary upload-button", "Start production");
+    queueProductionButton.type = "button";
+    queueProductionButton.hidden = true;
+    queueProductionButton.disabled = true;
+    const jobStatus = element("p", "status", "");
+    queueProductionButton.addEventListener("click", async () => {
+      const planId = queueProductionButton.dataset.planId;
+      if (!planId || !window.confirm("Queue this approved plan for production?")) return;
+      queueProductionButton.disabled = true;
+      jobStatus.textContent = "Adding production job to the queue…";
+      try {
+        const result = await api(`/api/projects/${project.id}/production-jobs`, {
+          method: "POST", body: JSON.stringify({ planId })
+        });
+        jobStatus.textContent = result.notice || `Production job queued: ${result.job.id}`;
+        queueProductionButton.textContent = "Production queued";
+      } catch (error) {
+        jobStatus.textContent = `Could not queue production: ${error.message}`;
+        queueProductionButton.disabled = false;
+      }
+    });
+    const loadJobs = async () => {
+      try {
+        const data = await api(`/api/projects/${project.id}/production-jobs`);
+        const job = data.jobs?.[0];
+        if (job) {
+          jobStatus.textContent = `Latest production job: ${job.status} · ${job.progress}% · ${job.currentStep}`;
+          if (job.status === "queued") queueProductionButton.textContent = "Production queued";
+        }
+      } catch (error) {
+        if (error.message !== "INVALID_OR_EXPIRED_TOKEN" && error.message !== "AUTHENTICATION_REQUIRED") {
+          jobStatus.textContent = `Could not load production status: ${error.message}`;
+        }
+      }
+    };
     planButton.addEventListener("click", async () => {
       planButton.disabled = true;
       planStatus.textContent = "Preparing your draft plan…";
@@ -267,9 +306,9 @@ function renderProjects(projects) {
         planButton.disabled = false;
       }
     });
-    card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, planButton, planStatus, planOutput, approvePlanButton);
+    card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, jobStatus);
     projectList.append(card);
-    api(`/api/projects/${project.id}/source-videos`).then(data => {
+    loadJobs();\n    api(`/api/projects/${project.id}/source-videos`).then(data => {
       const sourceVideo = data.sourceVideos?.[0];
       if (sourceVideo?.id) {
         deleteButton.dataset.sourceVideoId = sourceVideo.id;
