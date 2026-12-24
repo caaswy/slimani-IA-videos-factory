@@ -211,6 +211,18 @@ function renderProjects(projects) {
     });
     card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton);
     projectList.append(card);
+    api(`/api/projects/${project.id}/source-videos`).then(data => {
+      const sourceVideo = data.sourceVideos?.[0];
+      if (sourceVideo?.id) {
+        deleteButton.dataset.sourceVideoId = sourceVideo.id;
+        deleteButton.hidden = false;
+        uploadStatus.textContent = `Uploaded source video: ${sourceVideo.fileName}`;
+      }
+    }).catch(error => {
+      if (error.message !== "INVALID_OR_EXPIRED_TOKEN" && error.message !== "AUTHENTICATION_REQUIRED") {
+        uploadStatus.textContent = `Could not check source video: ${error.message}`;
+      }
+    });
   }
 }
 
