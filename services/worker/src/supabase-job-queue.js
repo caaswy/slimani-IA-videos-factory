@@ -63,6 +63,30 @@ export function createSupabaseJobQueue({ supabaseUrl, serviceRoleKey, fetchImpl 
         sourceVideoUsed: false
       };
     },
+    async finishJob({ jobId, workerId, status, errorCode, outputStoragePath }) {
+      if (typeof jobId !== "string" || !/^[0-9a-f-]{36}$/i.test(jobId)) {
+        throw new Error("INVALID_PRODUCTION_JOB_ID");
+      }
+      if (typeof workerId !== "string" || !WORKER_ID_PATTERN.test(workerId)) {
+        throw new Error("INVALID_WORKER_ID");
+      }
+      if (!["completed", "failed"].includes(status)) {
+        throw new Error("INVALID_TERMINAL_STATUS");
+      }
+      const rows = await rpc("finish_production_job", {
+        p_job_id: jobId,
+        p_worker_id: workerId,
+        p_status: status,
+        p_error_code: errorCode ?? null,
+        p_output_storage_path: outputStoragePath ?? null
+      });
+      if (!Array.isArray(rows) || rows.length !== 1 ||
+          rows[0].id !== jobId || rows[0].source_video_used !== false ||
+          rows[0].status !== status) {
+        throw new Error("WORKER_JOB_FINALIZATION_NOT_OWNED");
+      }
+      return { id: rows[0].id, status: rows[0].status };
+    },
     async updateProgress({ jobId, workerId, currentStep, progress }) {
       if (typeof jobId !== "string" || !/^[0-9a-f-]{36}$/i.test(jobId)) {
         throw new Error("INVALID_PRODUCTION_JOB_ID");
