@@ -78,3 +78,18 @@ footer { padding: 20px 4px; color: #718198; text-align: center; font-size: 11px;
 .source-video-input { min-height: 44px; padding: 8px; font-size: 12px; }
 .upload-button { width: 100%; margin-top: 10px; }
 .upload-status { overflow-wrap: anywhere; }
+
+
+.plan-preview {
+  margin-top: 0.75rem;
+  padding: 0.85rem;
+  border: 1px solid #34445b;
+  border-radius: 0.75rem;
+  background: rgba(12, 22, 38, 0.55);
+  overflow-wrap: anywhere;
+}
+.plan-preview h4 { margin: 0.85rem 0 0.4rem; }
+.plan-preview h4:first-child { margin-top: 0; }
+.plan-narration { white-space: pre-wrap; line-height: 1.6; }
+.plan-scene { padding: 0.7rem 0; border-top: 1px solid #34445b; }
+.plan-scene p { margin: 0.35rem 0 0; line-height: 1.45; }
