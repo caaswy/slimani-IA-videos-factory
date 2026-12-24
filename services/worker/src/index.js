@@ -5,6 +5,7 @@ import { createSupabaseProductionStore } from "./supabase-production-store.js";
 import { createProductionProcessor } from "./production-processor.js";
 import { runWorkerLoop } from "./worker-loop.js";
 import { createFfmpegRenderer } from "./ffmpeg-renderer.js";
+import { createFreeProductionProviders } from "./free-production-providers.js";
 
 function requiredEnv(name) {
   const value = process.env[name];
@@ -27,11 +28,13 @@ export async function startWorker() {
   const supabaseUrl = requiredEnv("SUPABASE_URL");
   const serviceRoleKey = requiredEnv("SUPABASE_SERVICE_ROLE_KEY");
   const workerId = requiredEnv("WORKER_ID");
-  const providerModule = requiredEnv("WORKER_PROVIDER_MODULE");
-  const providerPath = isAbsolute(providerModule)
-    ? providerModule
-    : resolve(process.cwd(), providerModule);
-  const providers = await import(pathToFileURL(providerPath).href);
+  const providerModule = process.env.WORKER_PROVIDER_MODULE?.trim();
+  const providerPath = providerModule
+    ? (isAbsolute(providerModule) ? providerModule : resolve(process.cwd(), providerModule))
+    : null;
+  const providers = providerPath
+    ? await import(pathToFileURL(providerPath).href)
+    : createFreeProductionProviders();
 
   const productionStore = createSupabaseProductionStore({ supabaseUrl, serviceRoleKey });
   const processJob = createProductionProcessor({
