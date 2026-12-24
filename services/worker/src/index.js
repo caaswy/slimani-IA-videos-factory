@@ -4,6 +4,7 @@ import { createSupabaseJobQueue } from "./supabase-job-queue.js";
 import { createSupabaseProductionStore } from "./supabase-production-store.js";
 import { createProductionProcessor } from "./production-processor.js";
 import { runWorkerLoop } from "./worker-loop.js";
+import { createFfmpegRenderer } from "./ffmpeg-renderer.js";
 
 function requiredEnv(name) {
   const value = process.env[name];
@@ -38,7 +39,7 @@ export async function startWorker() {
     uploadOutput: productionStore.uploadOutput,
     generateSceneVisual: providers.generateSceneVisual,
     generateNarrationAudio: providers.generateNarrationAudio,
-    renderMp4: providers.renderMp4
+    renderMp4: providers.renderMp4 || createFfmpegRenderer()
   });
   const queue = createSupabaseJobQueue({ supabaseUrl, serviceRoleKey });
   const controller = new AbortController();
