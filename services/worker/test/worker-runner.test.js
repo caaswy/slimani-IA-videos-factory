@@ -9,6 +9,7 @@ test("worker refuses to claim a job when no processor is configured", async () =
   const queue = {
     claimNext: async () => { claimed = true; return job; },
     heartbeat: async () => {},
+    updateProgress: async () => {},
     finishJob: async () => {}
   };
   await assert.rejects(runWorkerOnce({ queue, workerId: "worker-a" }), /WORKER_PROCESSOR_REQUIRED/);
@@ -17,7 +18,12 @@ test("worker refuses to claim a job when no processor is configured", async () =
 
 test("worker leaves an empty queue untouched", async () => {
   const result = await runWorkerOnce({
-    queue: { claimNext: async () => null, heartbeat: async () => {}, finishJob: async () => {} },
+    queue: {
+      claimNext: async () => null,
+      heartbeat: async () => {},
+      updateProgress: async () => {},
+      finishJob: async () => {}
+    },
     workerId: "worker-a",
     processJob: async () => ({ outputStoragePath: "outputs/video.mp4" })
   });
@@ -58,6 +64,7 @@ test("worker records a generic failure without exposing processor errors", async
     queue: {
       claimNext: async () => job,
       heartbeat: async () => {},
+      updateProgress: async () => {},
       finishJob: async update => { finished = update; }
     },
     workerId: "worker-a",
