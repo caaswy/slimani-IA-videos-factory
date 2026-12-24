@@ -15,7 +15,7 @@ begin
     raise exception 'INVALID_WORKER_ID' using errcode = '22023';
   end if;
 
-  if p_current_step not in ('preparing', 'generating_visuals', 'generating_audio', 'rendering') then
+  if p_current_step not in ('preparing', 'visuals', 'audio', 'render') then
     raise exception 'INVALID_PRODUCTION_STEP' using errcode = '22023';
   end if;
 
