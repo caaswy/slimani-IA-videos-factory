@@ -136,16 +136,12 @@ async function uploadSourceVideo(project, file, status) {
   }
 
   status.textContent = "Upload complete. Saving video details…";
-  await api(`/api/projects/${project.id}/source-video`, {
+  const result = await api(`/api/projects/${project.id}/source-video`, {
     method: "POST",
-    body: JSON.stringify({
-      storagePath,
-      fileName: file.name,
-      mimeType: file.type,
-      sizeBytes: file.size
-    })
+    body: JSON.stringify({ storagePath, fileName: file.name, mimeType: file.type, sizeBytes: file.size })
   });
   status.textContent = "Video uploaded and linked to this project. It is stored as analysis input only.";
+  return result.sourceVideo;
 }
 
 function renderProjects(projects) {
@@ -172,6 +168,27 @@ function renderProjects(projects) {
     uploadButton.type = "button";
     uploadButton.disabled = true;
     const uploadStatus = element("p", "status upload-status", "Select a video to enable upload.");
+    const deleteButton = element("button", "secondary upload-button", "Delete source video");
+    deleteButton.type = "button";
+    deleteButton.hidden = true;
+    deleteButton.addEventListener("click", async () => {
+      const sourceVideoId = deleteButton.dataset.sourceVideoId;
+      if (!sourceVideoId || !window.confirm("Delete the original source video from cloud storage? This cannot be undone.")) return;
+      deleteButton.disabled = true;
+      uploadStatus.classList.remove("error");
+      uploadStatus.textContent = "Deleting original video from cloud storage…";
+      try {
+        await api(`/api/projects/${project.id}/source-video/${sourceVideoId}`, { method: "DELETE" });
+        deleteButton.hidden = true;
+        deleteButton.dataset.sourceVideoId = "";
+        uploadStatus.textContent = "Original source video deleted from cloud storage. Your project remains.";
+        fileInput.value = "";
+        uploadButton.disabled = true;
+      } catch (error) {
+        uploadStatus.textContent = `Could not delete source video: ${error.message}`;
+        uploadStatus.classList.add("error");
+      } finally { deleteButton.disabled = false; }
+    });
     fileInput.addEventListener("change", () => {
       uploadButton.disabled = !fileInput.files?.[0];
       uploadStatus.textContent = fileInput.files?.[0]?.name || "Select a video to enable upload.";
@@ -182,7 +199,8 @@ function renderProjects(projects) {
       uploadButton.disabled = true;
       fileInput.disabled = true;
       try {
-        await uploadSourceVideo(project, file, uploadStatus);
+        const sourceVideo = await uploadSourceVideo(project, file, uploadStatus);
+        if (sourceVideo?.id) { deleteButton.dataset.sourceVideoId = sourceVideo.id; deleteButton.hidden = false; }
       } catch (error) {
         uploadStatus.textContent = `Upload failed: ${error.message}`;
         uploadStatus.classList.add("error");
@@ -191,7 +209,7 @@ function renderProjects(projects) {
         uploadButton.disabled = !fileInput.files?.[0];
       }
     });
-    card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus);
+    card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton);
     projectList.append(card);
   }
 }
