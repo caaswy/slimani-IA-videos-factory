@@ -37,10 +37,8 @@ async function restRequest(token, path, { method = "GET", body } = {}) {
       apikey: anonKey,
       authorization: `Bearer ${token}`,
       accept: "application/json",
-      ...(body ? {
-        "content-type": "application/json",
-        prefer: "return=representation"
-      } : {})
+      prefer: "return=representation",
+      ...(body ? { "content-type": "application/json" } : {})
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(10000)
