@@ -47,6 +47,16 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       return rows.map(mapProject);
     },
 
+    async listSourceVideos({ userId, accessToken, projectId }) {
+      if (typeof userId !== "string" || !UUID.test(userId) || typeof projectId !== "string" || !UUID.test(projectId)) {
+        const error = new Error("INVALID_PROJECT_REFERENCE"); error.statusCode = 400; throw error;
+      }
+      const query = new URLSearchParams({ select: "id,project_id,file_name,mime_type,size_bytes,purpose,created_at", project_id: `eq.${projectId}`, owner_id: `eq.${userId}`, order: "created_at.desc" });
+      const rows = await request("source_videos", `?${query}`, { accessToken });
+      if (!Array.isArray(rows)) throw new Error("DATABASE_INVALID_RESPONSE");
+      return rows.map(mapSourceVideo);
+    },
+
     async registerSourceVideo({ userId, accessToken, projectId, storagePath, fileName, mimeType, sizeBytes }) {
       if (typeof userId !== "string" || !UUID.test(userId) || typeof projectId !== "string" || !UUID.test(projectId) ||
           typeof storagePath !== "string" || !new RegExp(`^${userId}/${projectId}/[0-9a-f-]{36}\\.(mp4|webm)$`, "i").test(storagePath) ||
