@@ -115,3 +115,94 @@ test("source video metadata rejects unsafe paths and oversized files", async () 
     fileName: "large.mp4", mimeType: "video/mp4", sizeBytes: 52428801
   }), /INVALID_SOURCE_VIDEO_METADATA/);
 });
+
+
+test("source video deletion removes the owned storage object before its database row", async () => {
+  const videoId = "33333333-3333-4333-8333-333333333333";
+  const objectId = "44444444-4444-4444-8444-444444444444";
+  const storagePath = `${userId}/${projectRow.id}/${objectId}.mp4`;
+  const calls = [];
+  const store = createSupabaseProjectStore({
+    supabaseUrl: "https://example.supabase.co",
+    anonKey: "public-test-key",
+    fetchImpl: async (url, options = {}) => {
+      calls.push({ url: String(url), options });
+      if (calls.length === 1) return new Response(JSON.stringify([{ id: videoId, storage_path: storagePath }]), { status: 200 });
+      if (calls.length === 2) return new Response("{}", { status: 200 });
+      if (calls.length === 3) return new Response(JSON.stringify([{ id: videoId }]), { status: 200 });
+      throw new Error("Unexpected extra request");
+    }
+  });
+
+  const result = await store.deleteSourceVideo({
+    userId, accessToken: "verified-user-token", projectId: projectRow.id, sourceVideoId: videoId
+  });
+
+  assert.deepEqual(result, { id: videoId });
+  assert.equal(calls.length, 3);
+  assert.match(calls[0].url, /source_videos\\?/);
+  assert.equal(calls[1].url, "https://example.supabase.co/storage/v1/object/source-videos");
+  assert.equal(calls[1].options.method, "DELETE");
+  assert.deepEqual(JSON.parse(calls[1].options.body), { prefixes: [storagePath] });
+  assert.equal(calls[2].options.method, "DELETE");
+  for (const call of calls) {
+    assert.equal(call.options.headers.apikey, "public-test-key");
+    assert.equal(call.options.headers.authorization, "Bearer verified-user-token");
+  }
+});
+
+test("source video deletion refuses a record not found for the authenticated owner", async () => {
+  let calls = 0;
+  const store = createSupabaseProjectStore({
+    supabaseUrl: "https://example.supabase.co",
+    anonKey: "public-test-key",
+    fetchImpl: async () => { calls += 1; return new Response("[]", { status: 200 }); }
+  });
+  await assert.rejects(
+    store.deleteSourceVideo({
+      userId, accessToken: "verified-user-token", projectId: projectRow.id,
+      sourceVideoId: "33333333-3333-4333-8333-333333333333"
+    }),
+    error => error.message === "SOURCE_VIDEO_NOT_FOUND" && error.statusCode === 404
+  );
+  assert.equal(calls, 1);
+});
+
+test("source video deletion keeps its database record when storage deletion fails", async () => {
+  let calls = 0;
+  const videoId = "33333333-3333-4333-8333-333333333333";
+  const storagePath = `${userId}/${projectRow.id}/44444444-4444-4444-8444-444444444444.mp4`;
+  const store = createSupabaseProjectStore({
+    supabaseUrl: "https://example.supabase.co",
+    anonKey: "public-test-key",
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) return new Response(JSON.stringify([{ id: videoId, storage_path: storagePath }]), { status: 200 });
+      return new Response(JSON.stringify({ message: "unavailable" }), { status: 503 });
+    }
+  });
+  await assert.rejects(
+    store.deleteSourceVideo({
+      userId, accessToken: "verified-user-token", projectId: projectRow.id, sourceVideoId: videoId
+    }),
+    error => error.message === "SOURCE_VIDEO_STORAGE_DELETE_FAILED" && error.statusCode === 503
+  );
+  assert.equal(calls, 2);
+});
+
+test("source video deletion rejects invalid identifiers before contacting Supabase", async () => {
+  let calls = 0;
+  const store = createSupabaseProjectStore({
+    supabaseUrl: "https://example.supabase.co",
+    anonKey: "public-test-key",
+    fetchImpl: async () => { calls += 1; return new Response("[]", { status: 200 }); }
+  });
+  await assert.rejects(
+    store.deleteSourceVideo({
+      userId, accessToken: "verified-user-token", projectId: "invalid",
+      sourceVideoId: "33333333-3333-4333-8333-333333333333"
+    }),
+    error => error.message === "INVALID_SOURCE_VIDEO_REFERENCE" && error.statusCode === 400
+  );
+  assert.equal(calls, 0);
+});
