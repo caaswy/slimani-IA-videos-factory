@@ -1,0 +1,22 @@
+services:
+  - type: worker
+    name: slimani-video-worker
+    runtime: docker
+    repo: https://github.com/caaswy/slimani-IA-videos-factory
+    branch: rebuild/clean-foundation
+    region: oregon
+    plan: starter
+    dockerfilePath: ./services/worker/Dockerfile
+    dockerContext: .
+    autoDeploy: true
+    envVars:
+      - key: SUPABASE_URL
+        value: https://dcdgdbqgfmyaavubdpor.supabase.co
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: WORKER_ID
+        value: slimani-worker-1
+      - key: WORKER_POLL_INTERVAL_MS
+        value: "5000"
+      - key: EDGE_TTS_VOICE
+        value: en-US-AriaNeural
