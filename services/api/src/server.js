@@ -92,6 +92,14 @@ export const server = createServer(async (request, response) => {
       });
     }
 
+    const deleteSourceVideoRoute = /^\/api\/projects\/([0-9a-f-]{36})\/source-video\/([0-9a-f-]{36})$/i.exec(url.pathname);
+    if (request.method === "DELETE" && deleteSourceVideoRoute) {
+      if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
+      const identity = await supabaseAuth.authenticate(request);
+      await supabaseProjects.deleteSourceVideo({ userId: identity.id, accessToken: identity.accessToken, projectId: deleteSourceVideoRoute[1], sourceVideoId: deleteSourceVideoRoute[2] });
+      return json(response, 200, { deleted: true, sourceVideoId: deleteSourceVideoRoute[2] });
+    }
+
     if (request.method === "POST" &&
         (url.pathname === "/api/auth/signup" || url.pathname === "/api/auth/login")) {
       if (!supabaseAuth) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
