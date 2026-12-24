@@ -319,3 +319,76 @@ test("production plan persistence rejects invalid plan data before contacting Su
   }), /INVALID_PRODUCTION_PLAN/);
   assert.equal(calls, 0);
 });
+
+
+test("production job creation requires an approved plan and queues without source footage", async () => {
+  const planId = "55555555-5555-4555-8555-555555555555";
+  const jobId = "66666666-6666-4666-8666-666666666666";
+  const calls = [];
+  const store = createSupabaseProjectStore({
+    supabaseUrl: "https://example.supabase.co", anonKey: "public-test-key",
+    fetchImpl: async (url, options = {}) => {
+      calls.push({ url: new URL(url), options, body: options.body ? JSON.parse(options.body) : null });
+      if (calls.length === 1) return new Response(JSON.stringify([{ id: planId }]), { status: 200 });
+      return new Response(JSON.stringify([{
+        id: jobId, project_id: projectRow.id, plan_id: planId, status: "queued",
+        current_step: "queued", progress: 0, source_video_used: false, created_at: "2026-12-24T12:00:00.000Z"
+      }]), { status: 201 });
+    }
+  });
+  const job = await store.createProductionJob({ userId, accessToken: "verified-user-token", projectId: projectRow.id, planId });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].url.pathname, "/rest/v1/production_plans");
+  assert.equal(calls[0].url.searchParams.get("owner_id"), `eq.${userId}`);
+  assert.equal(calls[0].url.searchParams.get("project_id"), `eq.${projectRow.id}`);
+  assert.equal(calls[0].url.searchParams.get("status"), "eq.approved");
+  assert.equal(calls[0].url.searchParams.get("source_video_used"), "eq.false");
+  assert.equal(calls[1].url.pathname, "/rest/v1/production_jobs");
+  assert.equal(calls[1].options.method, "POST");
+  assert.deepEqual(calls[1].body, {
+    owner_id: userId, project_id: projectRow.id, plan_id: planId, status: "queued",
+    current_step: "queued", progress: 0, source_video_used: false
+  });
+  assert.equal(job.id, jobId);
+  assert.equal(job.status, "queued");
+  assert.equal(job.sourceVideoUsed, false);
+});
+
+test("production job creation refuses a missing approved plan without inserting a job", async () => {
+  let calls = 0;
+  const store = createSupabaseProjectStore({
+    supabaseUrl: "https://example.supabase.co", anonKey: "public-test-key",
+    fetchImpl: async () => { calls += 1; return new Response("[]", { status: 200 }); }
+  });
+  await assert.rejects(
+    store.createProductionJob({
+      userId, accessToken: "verified-user-token", projectId: projectRow.id,
+      planId: "55555555-5555-4555-8555-555555555555"
+    }),
+    error => error.message === "APPROVED_PRODUCTION_PLAN_REQUIRED" && error.statusCode === 409
+  );
+  assert.equal(calls, 1);
+});
+
+test("production job listing is scoped to the verified owner and project", async () => {
+  const jobId = "66666666-6666-4666-8666-666666666666";
+  let requestedUrl;
+  const store = createSupabaseProjectStore({
+    supabaseUrl: "https://example.supabase.co", anonKey: "public-test-key",
+    fetchImpl: async url => {
+      requestedUrl = new URL(url);
+      return new Response(JSON.stringify([{
+        id: jobId, project_id: projectRow.id, plan_id: "55555555-5555-4555-8555-555555555555",
+        status: "queued", current_step: "queued", progress: 0, source_video_used: false,
+        created_at: "2026-12-24T12:00:00.000Z", updated_at: "2026-12-24T12:00:00.000Z"
+      }]), { status: 200 });
+    }
+  });
+  const jobs = await store.listProductionJobs({ userId, accessToken: "verified-user-token", projectId: projectRow.id });
+  assert.equal(requestedUrl.pathname, "/rest/v1/production_jobs");
+  assert.equal(requestedUrl.searchParams.get("owner_id"), `eq.${userId}`);
+  assert.equal(requestedUrl.searchParams.get("project_id"), `eq.${projectRow.id}`);
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].id, jobId);
+  assert.equal(jobs[0].currentStep, "queued");
+});
