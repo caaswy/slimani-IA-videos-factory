@@ -93,7 +93,7 @@ test("worker updates progress only through its ownership-checked RPC", async () 
       return new Response(JSON.stringify([{
         id: job.id,
         status: "preparing",
-        current_step: "generating_visuals",
+        current_step: "visuals",
         progress: 35,
         claimed_by: "worker-a",
         source_video_used: false
@@ -103,14 +103,14 @@ test("worker updates progress only through its ownership-checked RPC", async () 
   const result = await queue.updateProgress({
     jobId: job.id,
     workerId: "worker-a",
-    currentStep: "generating_visuals",
+    currentStep: "visuals",
     progress: 35
   });
   assert.equal(call.url, "https://example.supabase.co/rest/v1/rpc/update_production_job_progress");
   assert.deepEqual(call.body, {
     p_job_id: job.id,
     p_worker_id: "worker-a",
-    p_current_step: "generating_visuals",
+    p_current_step: "visuals",
     p_progress: 35
   });
   assert.equal(result.progress, 35);
