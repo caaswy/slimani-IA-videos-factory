@@ -206,3 +206,56 @@ test("source video deletion rejects invalid identifiers before contacting Supaba
   );
   assert.equal(calls, 0);
 });
+
+
+test("source video metadata accepts MOV and 3GP with matching MIME types and paths", async () => {
+  const accepted = [
+    { extension: "mov", mimeType: "video/quicktime", fileName: "clip.mov" },
+    { extension: "3gp", mimeType: "video/3gpp", fileName: "clip.3gp" }
+  ];
+  for (const item of accepted) {
+    const sourceRow = {
+      id: "a28e6d2a-9308-48db-8d2f-1d87d21e1a2a",
+      project_id: projectRow.id,
+      file_name: item.fileName,
+      mime_type: item.mimeType,
+      size_bytes: 1024,
+      purpose: "topic-analysis-only",
+      created_at: "2026-12-24T10:00:00.000Z"
+    };
+    const store = createSupabaseProjectStore({
+      supabaseUrl: "https://example.supabase.co",
+      anonKey: "public-test-key",
+      fetchImpl: async (url, options) => {
+        const body = JSON.parse(options.body);
+        assert.equal(body.mime_type, item.mimeType);
+        assert.match(body.storage_path, new RegExp(String.raw`\\.${item.extension}$`));
+        return new Response(JSON.stringify([sourceRow]), { status: 201 });
+      }
+    });
+    const result = await store.registerSourceVideo({
+      userId, accessToken: "verified-user-token", projectId: projectRow.id,
+      storagePath: `${userId}/${projectRow.id}/a28e6d2a-9308-48db-8d2f-1d87d21e1a2a.${item.extension}`,
+      fileName: item.fileName, mimeType: item.mimeType, sizeBytes: 1024
+    });
+    assert.equal(result.mimeType, item.mimeType);
+  }
+});
+
+test("source video metadata rejects mismatched extensions and unsupported MIME types", async () => {
+  const store = createSupabaseProjectStore({
+    supabaseUrl: "https://example.supabase.co",
+    anonKey: "public-test-key",
+    fetchImpl: async () => { throw new Error("must not call upstream"); }
+  });
+  await assert.rejects(store.registerSourceVideo({
+    userId, accessToken: "token", projectId: projectRow.id,
+    storagePath: `${userId}/${projectRow.id}/a28e6d2a-9308-48db-8d2f-1d87d21e1a2a.mov`,
+    fileName: "clip.mov", mimeType: "video/mp4", sizeBytes: 100
+  }), /INVALID_SOURCE_VIDEO_METADATA/);
+  await assert.rejects(store.registerSourceVideo({
+    userId, accessToken: "token", projectId: projectRow.id,
+    storagePath: `${userId}/${projectRow.id}/a28e6d2a-9308-48db-8d2f-1d87d21e1a2a.avi`,
+    fileName: "clip.avi", mimeType: "video/x-msvideo", sizeBytes: 100
+  }), /INVALID_SOURCE_VIDEO_METADATA/);
+});
