@@ -62,7 +62,7 @@ export function createSupabaseJobQueue({ supabaseUrl, serviceRoleKey, fetchImpl 
         attempts: rows[0].attempts,
         sourceVideoUsed: false
       };
-    ,
+    },
     async updateProgress({ jobId, workerId, currentStep, progress }) {
       if (typeof jobId !== "string" || !/^[0-9a-f-]{36}$/i.test(jobId)) {
         throw new Error("INVALID_PRODUCTION_JOB_ID");
