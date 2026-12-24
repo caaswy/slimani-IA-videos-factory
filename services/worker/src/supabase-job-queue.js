@@ -63,6 +63,24 @@ export function createSupabaseJobQueue({ supabaseUrl, serviceRoleKey, fetchImpl 
         sourceVideoUsed: false
       };
     },
+    async heartbeat({ jobId, workerId }) {
+      if (typeof jobId !== "string" || !/^[0-9a-f-]{36}$/i.test(jobId)) {
+        throw new Error("INVALID_PRODUCTION_JOB_ID");
+      }
+      if (typeof workerId !== "string" || !WORKER_ID_PATTERN.test(workerId)) {
+        throw new Error("INVALID_WORKER_ID");
+      }
+      const rows = await rpc("heartbeat_production_job", {
+        p_job_id: jobId,
+        p_worker_id: workerId
+      });
+      if (!Array.isArray(rows) || rows.length !== 1 ||
+          rows[0].id !== jobId || rows[0].claimed_by !== workerId ||
+          rows[0].source_video_used !== false || rows[0].status !== "preparing") {
+        throw new Error("WORKER_JOB_LEASE_NOT_OWNED");
+      }
+      return { id: rows[0].id, claimedAt: rows[0].claimed_at };
+    },
     async finishJob({ jobId, workerId, status, errorCode, outputStoragePath }) {
       if (typeof jobId !== "string" || !/^[0-9a-f-]{36}$/i.test(jobId)) {
         throw new Error("INVALID_PRODUCTION_JOB_ID");
