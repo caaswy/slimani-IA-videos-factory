@@ -17,6 +17,8 @@ const formStatus = document.querySelector("#formStatus");
 const projectList = document.querySelector("#projectList");
 
 let accessToken = null;
+let userId = null;
+let uploadConfig = null;
 
 function element(tag, className, value) {
   const node = document.createElement(tag);
@@ -40,6 +42,11 @@ async function api(path, options = {}) {
   return data;
 }
 
+async function getUploadConfig() {
+  if (!uploadConfig) uploadConfig = await api("/api/config");
+  return uploadConfig;
+}
+
 function setBusy(busy) {
   loginButton.disabled = busy;
   signupButton.disabled = busy;
@@ -47,6 +54,7 @@ function setBusy(busy) {
 }
 
 function showSignedIn(user) {
+  userId = user.id;
   authForm.hidden = true;
   signedInPanel.hidden = false;
   workspace.hidden = false;
@@ -58,6 +66,7 @@ function showSignedIn(user) {
 
 function showSignedOut(message = "Sign in to access your private projects.") {
   accessToken = null;
+  userId = null;
   authForm.hidden = false;
   signedInPanel.hidden = true;
   workspace.hidden = true;
@@ -95,6 +104,50 @@ async function authenticate(mode) {
   }
 }
 
+async function uploadSourceVideo(project, file, status) {
+  if (!accessToken || !userId) throw new Error("Please sign in again.");
+  const config = await getUploadConfig();
+  if (!["video/mp4", "video/webm"].includes(file.type)) {
+    throw new Error("Choose an MP4 or WebM video.");
+  }
+  if (!file.size || file.size > config.maxSourceVideoBytes) {
+    throw new Error("The video must be smaller than 50 MB on the free storage plan.");
+  }
+
+  const extension = file.type === "video/mp4" ? "mp4" : "webm";
+  const objectName = `${crypto.randomUUID()}.${extension}`;
+  const storagePath = `${userId}/${project.id}/${objectName}`;
+  const objectUrl = `${config.supabaseUrl}/storage/v1/object/${config.sourceVideoBucket}/${storagePath.split("/").map(encodeURIComponent).join("/")}`;
+
+  status.textContent = "Uploading video securely to private storage…";
+  const uploaded = await fetch(objectUrl, {
+    method: "POST",
+    headers: {
+      apikey: config.supabaseAnonKey,
+      authorization: `Bearer ${accessToken}`,
+      "content-type": file.type,
+      "x-upsert": "false"
+    },
+    body: file
+  });
+  if (!uploaded.ok) {
+    const failure = await uploaded.json().catch(() => ({}));
+    throw new Error(failure.message || failure.error || `Storage upload failed (${uploaded.status}).`);
+  }
+
+  status.textContent = "Upload complete. Saving video details…";
+  await api(`/api/projects/${project.id}/source-video`, {
+    method: "POST",
+    body: JSON.stringify({
+      storagePath,
+      fileName: file.name,
+      mimeType: file.type,
+      sizeBytes: file.size
+    })
+  });
+  status.textContent = "Video uploaded and linked to this project. It is stored as analysis input only.";
+}
+
 function renderProjects(projects) {
   projectList.replaceChildren();
   if (!projects.length) {
@@ -109,8 +162,36 @@ function renderProjects(projects) {
     heading.append(element("span", "status-tag", project.status));
     const meta = element("p", "project-meta",
       `${Math.round(project.durationSeconds / 60 * 10) / 10} min · English narration · Created ${new Date(project.createdAt).toLocaleString()}`);
-    const note = element("p", "project-note", "Project record saved. Upload, analysis, AI generation and rendering are not available in this build.");
-    card.append(heading, meta, note);
+    const note = element("p", "project-note", "The original video is used only to understand its topic. It will not be used as footage in the final video.");
+    const uploadLabel = element("label", "upload-label", "Choose source video (MP4 or WebM, max 50 MB)");
+    const fileInput = element("input", "source-video-input");
+    fileInput.type = "file";
+    fileInput.accept = "video/mp4,video/webm";
+    fileInput.setAttribute("aria-label", `Choose source video for ${project.title}`);
+    const uploadButton = element("button", "secondary upload-button", "Upload source video");
+    uploadButton.type = "button";
+    uploadButton.disabled = true;
+    const uploadStatus = element("p", "status upload-status", "Select a video to enable upload.");
+    fileInput.addEventListener("change", () => {
+      uploadButton.disabled = !fileInput.files?.[0];
+      uploadStatus.textContent = fileInput.files?.[0]?.name || "Select a video to enable upload.";
+    });
+    uploadButton.addEventListener("click", async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      uploadButton.disabled = true;
+      fileInput.disabled = true;
+      try {
+        await uploadSourceVideo(project, file, uploadStatus);
+      } catch (error) {
+        uploadStatus.textContent = `Upload failed: ${error.message}`;
+        uploadStatus.classList.add("error");
+      } finally {
+        fileInput.disabled = false;
+        uploadButton.disabled = !fileInput.files?.[0];
+      }
+    });
+    card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus);
     projectList.append(card);
   }
 }
