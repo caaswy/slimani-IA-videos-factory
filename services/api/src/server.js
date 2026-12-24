@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { validateCreateProject } from "../../../packages/contracts/src/production.js";
 import { createSupabaseAuth, AuthenticationError } from "./auth/supabase-auth.js";
 import { createSupabaseProjectStore } from "./projects/supabase-project-store.js";
+import { createDraftProductionPlan } from "../../../packages/providers/src/mock-production-planner.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../");
 const dataDir = process.env.DATA_DIR || path.join(root, "data");
@@ -116,6 +117,17 @@ export const server = createServer(async (request, response) => {
         ? await supabaseAuth.signUp({ email: body.email.trim(), password: body.password })
         : await supabaseAuth.signIn({ email: body.email.trim(), password: body.password });
       return json(response, 200, result);
+    }
+
+    const productionPlanRoute = /^\\/api\\/projects\\/([0-9a-f-]{36})\\/plan$/i.exec(url.pathname);
+    if (request.method === "POST" && productionPlanRoute) {
+      if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
+      const identity = await supabaseAuth.authenticate(request);
+      const projects = await supabaseProjects.list({ userId: identity.id, accessToken: identity.accessToken });
+      const project = projects.find(item => item.id === productionPlanRoute[1]);
+      if (!project) return json(response, 404, { error: "PROJECT_NOT_FOUND" });
+      const plan = createDraftProductionPlan({ title: project.title, durationSeconds: project.durationSeconds });
+      return json(response, 200, { plan });
     }
 
     const sourceVideoListRoute = /^\/api\/projects\/([0-9a-f-]{36})\/source-videos$/i.exec(url.pathname);
