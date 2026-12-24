@@ -126,8 +126,22 @@ export const server = createServer(async (request, response) => {
       const projects = await supabaseProjects.list({ userId: identity.id, accessToken: identity.accessToken });
       const project = projects.find(item => item.id === productionPlanRoute[1]);
       if (!project) return json(response, 404, { error: "PROJECT_NOT_FOUND" });
-      const plan = createDraftProductionPlan({ title: project.title, durationSeconds: project.durationSeconds });
-      return json(response, 200, { plan });
+      const draft = createDraftProductionPlan({ title: project.title, durationSeconds: project.durationSeconds });
+      const plan = await supabaseProjects.saveProductionPlan({
+        userId: identity.id, accessToken: identity.accessToken, projectId: project.id, plan: draft
+      });
+      return json(response, 201, { plan, notice: draft.notice });
+    }
+
+    const approveProductionPlanRoute = /^\\/api\\/projects\\/([0-9a-f-]{36})\\/plan\\/([0-9a-f-]{36})\\/approve$/i.exec(url.pathname);
+    if (request.method === "POST" && approveProductionPlanRoute) {
+      if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
+      const identity = await supabaseAuth.authenticate(request);
+      const approval = await supabaseProjects.approveProductionPlan({
+        userId: identity.id, accessToken: identity.accessToken,
+        projectId: approveProductionPlanRoute[1], planId: approveProductionPlanRoute[2]
+      });
+      return json(response, 200, { approval });
     }
 
     const sourceVideoListRoute = /^\/api\/projects\/([0-9a-f-]{36})\/source-videos$/i.exec(url.pathname);
