@@ -259,3 +259,63 @@ test("source video metadata rejects mismatched extensions and unsupported MIME t
     fileName: "clip.avi", mimeType: "video/x-msvideo", sizeBytes: 100
   }), /INVALID_SOURCE_VIDEO_METADATA/);
 });
+
+
+test("production plans are saved as private English drafts without source footage", async () => {
+  let call;
+  const plan = {
+    title: "Test project", language: "en", durationSeconds: 60,
+    narration: "A draft narration.", scenes: [{ number: 1, title: "Opening", startSeconds: 0, endSeconds: 60, visualPrompt: "Original scene." }]
+  };
+  const store = createSupabaseProjectStore({
+    supabaseUrl: "https://example.supabase.co", anonKey: "public-test-key",
+    fetchImpl: async (url, options) => {
+      call = { url, options, body: JSON.parse(options.body) };
+      return new Response(JSON.stringify([{
+        id: "55555555-5555-4555-8555-555555555555", project_id: projectRow.id,
+        ...call.body, created_at: "2026-12-24T12:00:00.000Z"
+      }]), { status: 201 });
+    }
+  });
+  const saved = await store.saveProductionPlan({ userId, accessToken: "verified-user-token", projectId: projectRow.id, plan });
+  assert.equal(call.url, "https://example.supabase.co/rest/v1/production_plans");
+  assert.equal(call.options.headers.authorization, "Bearer verified-user-token");
+  assert.equal(call.body.owner_id, userId);
+  assert.equal(call.body.project_id, projectRow.id);
+  assert.equal(call.body.source_video_used, false);
+  assert.equal(call.body.status, "draft");
+  assert.equal(saved.status, "draft");
+  assert.equal(saved.sourceVideoUsed, false);
+});
+
+test("production plan approval updates only the authenticated owner's selected project plan", async () => {
+  let call;
+  const planId = "55555555-5555-4555-8555-555555555555";
+  const store = createSupabaseProjectStore({
+    supabaseUrl: "https://example.supabase.co", anonKey: "public-test-key",
+    fetchImpl: async (url, options) => {
+      call = { url: new URL(url), options, body: JSON.parse(options.body) };
+      return new Response(JSON.stringify([{ id: planId, project_id: projectRow.id, status: "approved" }]), { status: 200 });
+    }
+  });
+  const result = await store.approveProductionPlan({ userId, accessToken: "verified-user-token", projectId: projectRow.id, planId });
+  assert.equal(call.url.pathname, "/rest/v1/production_plans");
+  assert.equal(call.url.searchParams.get("owner_id"), `eq.${userId}`);
+  assert.equal(call.url.searchParams.get("project_id"), `eq.${projectRow.id}`);
+  assert.deepEqual(call.body.status, "approved");
+  assert.equal(call.options.method, "PATCH");
+  assert.equal(result.status, "approved");
+});
+
+test("production plan persistence rejects invalid plan data before contacting Supabase", async () => {
+  let calls = 0;
+  const store = createSupabaseProjectStore({
+    supabaseUrl: "https://example.supabase.co", anonKey: "public-test-key",
+    fetchImpl: async () => { calls += 1; throw new Error("must not call upstream"); }
+  });
+  await assert.rejects(store.saveProductionPlan({
+    userId, accessToken: "token", projectId: projectRow.id,
+    plan: { title: "bad", language: "en", durationSeconds: 60, narration: "", scenes: [] }
+  }), /INVALID_PRODUCTION_PLAN/);
+  assert.equal(calls, 0);
+});
