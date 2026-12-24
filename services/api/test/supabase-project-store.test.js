@@ -229,7 +229,7 @@ test("source video metadata accepts MOV and 3GP with matching MIME types and pat
       fetchImpl: async (url, options) => {
         const body = JSON.parse(options.body);
         assert.equal(body.mime_type, item.mimeType);
-        assert.match(body.storage_path, new RegExp(String.raw`\\.${item.extension}$`));
+        assert.ok(body.storage_path.endsWith("." + item.extension));
         return new Response(JSON.stringify([sourceRow]), { status: 201 });
       }
     });
