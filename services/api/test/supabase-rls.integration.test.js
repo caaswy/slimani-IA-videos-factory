@@ -56,6 +56,8 @@ test("live Supabase RLS isolates two users' project records", {
 
   const marker = `rls-isolation-${randomUUID()}`;
   const userAId = await getAuthenticatedUserId(userAToken);
+  const userBId = await getAuthenticatedUserId(userBToken);
+  assert.notEqual(userAId, userBId, "Tokens must belong to two distinct Supabase users");
   let projectId;
 
   try {
@@ -91,6 +93,11 @@ test("live Supabase RLS isolates two users' project records", {
     });
     assert.ok(accountBDelete.ok, "RLS should hide unauthorized delete targets rather than expose them");
     assert.deepEqual(accountBDelete.data, [], "Account B must not delete Account A's project");
+
+    const accountAAfterAttacks = await restRequest(userAToken, selectPath);
+    assert.equal(accountAAfterAttacks.status, 200);
+    assert.equal(accountAAfterAttacks.data.length, 1, "Account A project must remain after Account B's attempts");
+    assert.equal(accountAAfterAttacks.data[0].title, marker, "Account B must not alter Account A's project title");
 
     const forgedInsert = await restRequest(userBToken, "", {
       method: "POST",
