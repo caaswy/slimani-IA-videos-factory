@@ -73,3 +73,8 @@ button:disabled { opacity: .55; cursor: wait; }
 .notice { margin: 18px 0 0; border-left: 3px solid #e6b85c; padding-left: 11px; font-size: 12px; }
 footer { padding: 20px 4px; color: #718198; text-align: center; font-size: 11px; }
 @media (min-width: 600px) { .shell { padding-top: 36px; } .panel { padding: 24px; } }
+
+.upload-label { margin-top: 16px; }
+.source-video-input { min-height: 44px; padding: 8px; font-size: 12px; }
+.upload-button { width: 100%; margin-top: 10px; }
+.upload-status { overflow-wrap: anywhere; }
