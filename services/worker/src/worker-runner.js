@@ -2,7 +2,8 @@ const WORKER_ID_PATTERN = /^[a-zA-Z0-9._:-]{1,120}$/;
 
 export async function runWorkerOnce({ queue, workerId, processJob }) {
   if (!queue || typeof queue.claimNext !== "function" ||
-      typeof queue.finishJob !== "function" || typeof queue.heartbeat !== "function") {
+      typeof queue.finishJob !== "function" || typeof queue.heartbeat !== "function" ||
+      typeof queue.updateProgress !== "function") {
     throw new Error("WORKER_QUEUE_CONFIGURATION_REQUIRED");
   }
   if (typeof workerId !== "string" || !WORKER_ID_PATTERN.test(workerId)) {
