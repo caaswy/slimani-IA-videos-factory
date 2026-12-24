@@ -1,6 +1,7 @@
 name: Clean rebuild CI
 
 on:
+  workflow_dispatch:
   push:
     branches: ["rebuild/**"]
   pull_request:
@@ -27,3 +28,16 @@ jobs:
           node-version: "20"
       - name: Syntax check and tests
         run: npm run check
+      - name: Live two-account Supabase RLS test
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_TEST_USER_A_TOKEN: ${{ secrets.SUPABASE_TEST_USER_A_TOKEN }}
+          SUPABASE_TEST_USER_B_TOKEN: ${{ secrets.SUPABASE_TEST_USER_B_TOKEN }}
+        run: |
+          test -n "$SUPABASE_URL" || (echo "Missing SUPABASE_URL repository secret" && exit 1)
+          test -n "$SUPABASE_ANON_KEY" || (echo "Missing SUPABASE_ANON_KEY repository secret" && exit 1)
+          test -n "$SUPABASE_TEST_USER_A_TOKEN" || (echo "Missing SUPABASE_TEST_USER_A_TOKEN repository secret" && exit 1)
+          test -n "$SUPABASE_TEST_USER_B_TOKEN" || (echo "Missing SUPABASE_TEST_USER_B_TOKEN repository secret" && exit 1)
+          node --test services/api/test/supabase-rls.integration.test.js
