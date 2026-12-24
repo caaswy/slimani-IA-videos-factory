@@ -119,7 +119,7 @@ export const server = createServer(async (request, response) => {
       return json(response, 200, result);
     }
 
-    const productionPlanRoute = /^\\/api\\/projects\\/([0-9a-f-]{36})\\/plan$/i.exec(url.pathname);
+    const productionPlanRoute = /^\/api\/projects\/([0-9a-f-]{36})\/plan$/i.exec(url.pathname);
     if (request.method === "POST" && productionPlanRoute) {
       if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
       const identity = await supabaseAuth.authenticate(request);
