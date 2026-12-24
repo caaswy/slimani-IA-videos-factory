@@ -220,6 +220,25 @@ function renderProjects(projects) {
     planButton.type = "button";
     const planStatus = element("p", "status", "Create a draft English script and original scene outline from this project's title.");
     const planOutput = element("div", "plan-preview");
+    const approvePlanButton = element("button", "primary upload-button", "Approve this production plan");
+    approvePlanButton.type = "button";
+    approvePlanButton.hidden = true;
+    approvePlanButton.disabled = true;
+    approvePlanButton.addEventListener("click", async () => {
+      const planId = approvePlanButton.dataset.planId;
+      if (!planId || !window.confirm("Approve this script and scene plan for the next production stage?")) return;
+      approvePlanButton.disabled = true;
+      planStatus.textContent = "Saving your approval…";
+      try {
+        await api(`/api/projects/${project.id}/plan/${planId}/approve`, { method: "POST" });
+        approvePlanButton.textContent = "Plan approved";
+        approvePlanButton.hidden = false;
+        planStatus.textContent = "Your plan is saved and approved. Image generation, voice recording and MP4 rendering are the next development stages.";
+      } catch (error) {
+        planStatus.textContent = `Could not save approval: ${error.message}`;
+        approvePlanButton.disabled = false;
+      }
+    });
     planButton.addEventListener("click", async () => {
       planButton.disabled = true;
       planStatus.textContent = "Preparing your draft plan…";
@@ -227,7 +246,11 @@ function renderProjects(projects) {
       try {
         const result = await api(`/api/projects/${project.id}/plan`, { method: "POST" });
         const plan = result.plan;
-        planStatus.textContent = plan.notice;
+        approvePlanButton.dataset.planId = plan.id;
+        approvePlanButton.textContent = "Approve this production plan";
+        approvePlanButton.disabled = false;
+        approvePlanButton.hidden = false;
+        planStatus.textContent = result.notice || plan.notice;
         planOutput.append(element("h4", "", "English narration draft"));
         planOutput.append(element("p", "plan-narration", plan.narration));
         planOutput.append(element("h4", "", "Original scene outline"));
@@ -244,7 +267,7 @@ function renderProjects(projects) {
         planButton.disabled = false;
       }
     });
-    card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, planButton, planStatus, planOutput);
+    card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, planButton, planStatus, planOutput, approvePlanButton);
     projectList.append(card);
     api(`/api/projects/${project.id}/source-videos`).then(data => {
       const sourceVideo = data.sourceVideos?.[0];
