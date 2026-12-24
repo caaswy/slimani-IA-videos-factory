@@ -308,7 +308,8 @@ function renderProjects(projects) {
     });
     card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, jobStatus);
     projectList.append(card);
-    loadJobs();\n    api(`/api/projects/${project.id}/source-videos`).then(data => {
+    loadJobs();
+    api(`/api/projects/${project.id}/source-videos`).then(data => {
       const sourceVideo = data.sourceVideos?.[0];
       if (sourceVideo?.id) {
         deleteButton.dataset.sourceVideoId = sourceVideo.id;
