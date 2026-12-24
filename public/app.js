@@ -216,7 +216,35 @@ function renderProjects(projects) {
         uploadButton.disabled = !fileInput.files?.[0];
       }
     });
-    card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton);
+    const planButton = element("button", "secondary upload-button", "Create draft production plan");
+    planButton.type = "button";
+    const planStatus = element("p", "status", "Create a draft English script and original scene outline from this project's title.");
+    const planOutput = element("div", "plan-preview");
+    planButton.addEventListener("click", async () => {
+      planButton.disabled = true;
+      planStatus.textContent = "Preparing your draft plan…";
+      planOutput.replaceChildren();
+      try {
+        const result = await api(`/api/projects/${project.id}/plan`, { method: "POST" });
+        const plan = result.plan;
+        planStatus.textContent = plan.notice;
+        planOutput.append(element("h4", "", "English narration draft"));
+        planOutput.append(element("p", "plan-narration", plan.narration));
+        planOutput.append(element("h4", "", "Original scene outline"));
+        for (const scene of plan.scenes) {
+          const sceneCard = element("section", "plan-scene");
+          sceneCard.append(element("strong", "", `Scene ${scene.number}: ${scene.title} (${scene.startSeconds}–${scene.endSeconds}s)`));
+          sceneCard.append(element("p", "", scene.narrationPurpose));
+          sceneCard.append(element("p", "muted", scene.visualPrompt));
+          planOutput.append(sceneCard);
+        }
+      } catch (error) {
+        planStatus.textContent = `Could not create a draft plan: ${error.message}`;
+      } finally {
+        planButton.disabled = false;
+      }
+    });
+    card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, planButton, planStatus, planOutput);
     projectList.append(card);
     api(`/api/projects/${project.id}/source-videos`).then(data => {
       const sourceVideo = data.sourceVideos?.[0];
