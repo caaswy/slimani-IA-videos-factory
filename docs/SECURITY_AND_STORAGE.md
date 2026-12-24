@@ -1,30 +1,42 @@
 # Security and storage baseline
 
-## Current exposure warning
+## Current implementation and exposure warning
 
-The project API now has a Supabase Auth validation adapter, a Supabase Postgres project adapter, and owner-based RLS migration. The local JSON fallback remains available only outside production. Production startup fails closed when Supabase configuration is missing. However, no real Supabase project has been configured or tested, and the app is not yet safe for public production use. Do not accept real personal videos until the release gates below are satisfied.
+The current branch includes:
+- Supabase Auth signup/sign-in adapter and server-side bearer-token validation.
+- Supabase Postgres project adapter that forwards the authenticated user's access token.
+- Owner-scoped Row Level Security policies for project records.
+- Production startup blocked when Supabase URL/key configuration is missing.
+- Local JSON fallback available only outside production.
 
-## Required before accepting real uploads
+These are foundational controls, not a completed security review. The configured Supabase project and migration have not yet been independently exercised through real API requests using two separate accounts. Do not accept real personal videos or onboard real users.
 
-1. Configure Supabase Auth and apply the RLS migration; test two real accounts and verify every project/job/object access is owner-scoped on the server and in the database.
-2. Use short-lived upload credentials or a controlled streaming upload endpoint with strict byte limits.
-3. Validate file signatures (not only filename or browser MIME), duration, codec, and media container using a maintained media inspection tool.
-4. Generate server-side object names; never trust user-supplied paths.
-5. Store original uploads in a private source-input bucket/prefix, separate from generated assets and outputs.
-6. Encrypt data in transit and at rest; keep credentials in the hosting platform's secret manager.
-7. Enforce per-user storage/compute quotas, request rate limits, and upload timeouts.
-8. Record checksums, ownership, size, media metadata, lifecycle timestamps, and deletion state.
-9. Make deletion propagate to source, generated assets, rendered output, temporary files, and backups according to a documented retention policy.
-10. Keep audit events free of raw video, tokens, signed URLs, and other secrets.
+A temporary staging deployment may be used only for tightly limited smoke testing (health endpoint and controlled test accounts). It must not be treated as production-ready.
+
+## Required before public production use or real uploads
+
+1. Verify Supabase Auth settings and migration against the live project.
+2. Test two real accounts and verify every project/job/object access is owner-scoped in both the API and database. Include attempts to read or modify another user's project.
+3. Add and verify distributed or hosting-edge rate limits for signup, login, project creation and other costly endpoints. In-process limits alone are insufficient for multi-instance deployment.
+4. Use short-lived upload credentials or a controlled streaming upload endpoint with strict byte limits.
+5. Validate file signatures (not only filename or browser MIME), duration, codec and media container using a maintained media inspection tool.
+6. Generate server-side object names; never trust user-supplied paths.
+7. Store original uploads in a private source-input bucket/prefix, separate from generated assets and outputs.
+8. Encrypt data in transit and at rest; keep credentials in the hosting platform's secret manager.
+9. Enforce per-user storage/compute quotas and upload timeouts.
+10. Record checksums, ownership, size, media metadata, lifecycle timestamps and deletion state.
+11. Make deletion propagate to source, generated assets, rendered output, temporary files and backups according to a documented retention policy.
+12. Keep audit events free of raw video, tokens, signed URLs and other secrets.
+13. Add monitoring, alerting, backup/recovery checks and a documented incident response procedure.
 
 ## Source-video isolation invariant
 
-The source upload is analysis-only. The analysis worker may read it, but the rendering worker must not be given its object key, filesystem path, or bytes. It may receive only a validated manifest of newly generated/approved assets and narration/audio tracks. Enforce this with separate worker credentials and automated tests—not merely a comment or UI restriction.
+The source upload is analysis-only. The analysis worker may read it, but the rendering worker must not be given its object key, filesystem path or bytes. It may receive only a validated manifest of newly generated/approved assets and narration/audio tracks. Enforce this with separate worker credentials and automated tests—not merely a comment or UI restriction.
 
 ## Persistence and job execution
 
-The JSON file store is a local bootstrap only. Before multi-user or multi-instance deployment, replace it with a transactional database. Use a durable queue with idempotency keys, bounded retries, dead-letter handling, lease/heartbeat recovery, and explicit cancellation semantics. A worker must be safe to restart without duplicating paid provider calls or corrupting job state.
+The JSON file store is a local bootstrap only. Before multi-user or multi-instance production deployment, use a transactional database and a durable queue with idempotency keys, bounded retries, dead-letter handling, lease/heartbeat recovery and explicit cancellation semantics. A worker must be safe to restart without duplicating paid provider calls or corrupting job state.
 
 ## Release gate
 
-A public deployment is blocked until authentication, authorization, upload validation, private object storage, source/render isolation, quotas, deletion, and end-to-end tests are implemented and reviewed.
+Public production use is blocked until authorization isolation, rate limiting, secure upload validation, private object storage, source/render isolation, quotas, deletion, operational monitoring and end-to-end tests are implemented and reviewed.
