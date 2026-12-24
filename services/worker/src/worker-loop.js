@@ -1,0 +1,47 @@
+import { runWorkerOnce } from "./worker-runner.js";
+
+function waitForNextPoll(delayMs, signal) {
+  if (signal?.aborted) return Promise.resolve();
+  return new Promise(resolve => {
+    const timer = setTimeout(done, delayMs);
+    function done() {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    }
+    signal?.addEventListener("abort", done, { once: true });
+  });
+}
+
+export async function runWorkerLoop({
+  queue,
+  workerId,
+  processJob,
+  pollIntervalMs = 5000,
+  signal,
+  onError = () => {}
+}) {
+  if (!Number.isInteger(pollIntervalMs) || pollIntervalMs < 250 || pollIntervalMs > 300000) {
+    throw new Error("INVALID_WORKER_POLL_INTERVAL");
+  }
+  if (typeof onError !== "function") throw new Error("INVALID_WORKER_ERROR_HANDLER");
+
+  let processedJobs = 0;
+  while (!signal?.aborted) {
+    try {
+      const result = await runWorkerOnce({ queue, workerId, processJob });
+      if (result.claimed) {
+        processedJobs += 1;
+        continue;
+      }
+    } catch (error) {
+      try {
+        onError(error);
+      } catch {
+        // Logging callbacks must not terminate the worker loop.
+      }
+    }
+    await waitForNextPoll(pollIntervalMs, signal);
+  }
+  return { stopped: true, processedJobs };
+}
