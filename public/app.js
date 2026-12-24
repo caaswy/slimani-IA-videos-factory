@@ -107,14 +107,21 @@ async function authenticate(mode) {
 async function uploadSourceVideo(project, file, status) {
   if (!accessToken || !userId) throw new Error("Please sign in again.");
   const config = await getUploadConfig();
-  if (!["video/mp4", "video/webm"].includes(file.type)) {
-    throw new Error("Choose an MP4 or WebM video.");
+  const extension = file.name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || "";
+  const supportedTypes = {
+    mp4: "video/mp4",
+    webm: "video/webm",
+    mov: "video/quicktime",
+    "3gp": "video/3gpp"
+  };
+  const mimeType = supportedTypes[extension];
+  if (!mimeType) {
+    throw new Error("Supported formats: MP4, WebM, MOV and 3GP.");
   }
   if (!file.size || file.size > config.maxSourceVideoBytes) {
     throw new Error("The video must be smaller than 50 MB on the free storage plan.");
   }
 
-  const extension = file.type === "video/mp4" ? "mp4" : "webm";
   const objectName = `${crypto.randomUUID()}.${extension}`;
   const storagePath = `${userId}/${project.id}/${objectName}`;
   const objectUrl = `${config.supabaseUrl}/storage/v1/object/${config.sourceVideoBucket}/${storagePath.split("/").map(encodeURIComponent).join("/")}`;
@@ -125,7 +132,7 @@ async function uploadSourceVideo(project, file, status) {
     headers: {
       apikey: config.supabaseAnonKey,
       authorization: `Bearer ${accessToken}`,
-      "content-type": file.type,
+      "content-type": mimeType,
       "x-upsert": "false"
     },
     body: file
@@ -138,7 +145,7 @@ async function uploadSourceVideo(project, file, status) {
   status.textContent = "Upload complete. Saving video details…";
   const result = await api(`/api/projects/${project.id}/source-video`, {
     method: "POST",
-    body: JSON.stringify({ storagePath, fileName: file.name, mimeType: file.type, sizeBytes: file.size })
+    body: JSON.stringify({ storagePath, fileName: file.name, mimeType, sizeBytes: file.size })
   });
   status.textContent = "Video uploaded and linked to this project. It is stored as analysis input only.";
   return result.sourceVideo;
@@ -159,7 +166,7 @@ function renderProjects(projects) {
     const meta = element("p", "project-meta",
       `${Math.round(project.durationSeconds / 60 * 10) / 10} min · English narration · Created ${new Date(project.createdAt).toLocaleString()}`);
     const note = element("p", "project-note", "The original video is used only to understand its topic. It will not be used as footage in the final video.");
-    const uploadLabel = element("label", "upload-label", "Choose source video (MP4 or WebM, max 50 MB)");
+    const uploadLabel = element("label", "upload-label", "Choose source video (MP4, WebM, MOV or 3GP · max 50 MB)");
     const fileInput = element("input", "source-video-input");
     fileInput.type = "file";
     fileInput.accept = "*/*";
