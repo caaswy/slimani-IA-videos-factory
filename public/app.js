@@ -162,7 +162,7 @@ function renderProjects(projects) {
     const uploadLabel = element("label", "upload-label", "Choose source video (MP4 or WebM, max 50 MB)");
     const fileInput = element("input", "source-video-input");
     fileInput.type = "file";
-    fileInput.accept = "video/mp4,video/webm";
+    fileInput.accept = "video/*";
     fileInput.setAttribute("aria-label", `Choose source video for ${project.title}`);
     const uploadButton = element("button", "secondary upload-button", "Upload source video");
     uploadButton.type = "button";
