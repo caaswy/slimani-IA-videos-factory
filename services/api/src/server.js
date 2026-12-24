@@ -144,6 +144,21 @@ export const server = createServer(async (request, response) => {
       return json(response, 200, { approval });
     }
 
+    const productionJobsRoute = /^\\/api\\/projects\\/([0-9a-f-]{36})\\/production-jobs$/i.exec(url.pathname);
+    if (request.method === "GET" && productionJobsRoute) {
+      if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
+      const identity = await supabaseAuth.authenticate(request);
+      const jobs = await supabaseProjects.listProductionJobs({ userId: identity.id, accessToken: identity.accessToken, projectId: productionJobsRoute[1] });
+      return json(response, 200, { jobs });
+    }
+    if (request.method === "POST" && productionJobsRoute) {
+      if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
+      const identity = await supabaseAuth.authenticate(request);
+      const body = await readJson(request);
+      const job = await supabaseProjects.createProductionJob({ userId: identity.id, accessToken: identity.accessToken, projectId: productionJobsRoute[1], planId: body.planId });
+      return json(response, 201, { job, notice: "Production job queued. A worker must be deployed before AI generation and MP4 rendering can begin." });
+    }
+
     const sourceVideoListRoute = /^\/api\/projects\/([0-9a-f-]{36})\/source-videos$/i.exec(url.pathname);
     if (request.method === "GET" && sourceVideoListRoute) {
       if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
