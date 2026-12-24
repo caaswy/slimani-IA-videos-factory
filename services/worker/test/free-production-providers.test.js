@@ -55,7 +55,7 @@ test("free narration provider returns MP3 bytes using the configured neural voic
     const script = join(directory, "fake-tts.mjs");
     await writeFile(script,
       'import { writeFile } from "node:fs/promises";\n' +
-      'await writeFile(process.argv[2], Buffer.from("ID3\u0004\u0000\u0000\u0000\u0000\u0000\u00ff\u00fb\u0090\u0064"));\n'
+      'await writeFile(process.argv[2], Buffer.from([0x49,0x44,0x33,0x04,0x00,0x00,0x00,0x00,0x00,0x00,0xff,0xfb,0x90,0x64]));\n'
     );
     const providers = createFreeProductionProviders({
       pythonExecutable: process.execPath,
