@@ -1,0 +1,67 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { runWorkerOnce } from "../src/worker-runner.js";
+
+const job = { id: "11111111-1111-4111-8111-111111111111", sourceVideoUsed: false };
+
+test("worker refuses to claim a job when no processor is configured", async () => {
+  let claimed = false;
+  const queue = {
+    claimNext: async () => { claimed = true; return job; },
+    finishJob: async () => {}
+  };
+  await assert.rejects(runWorkerOnce({ queue, workerId: "worker-a" }), /WORKER_PROCESSOR_REQUIRED/);
+  assert.equal(claimed, false);
+});
+
+test("worker leaves an empty queue untouched", async () => {
+  const result = await runWorkerOnce({
+    queue: { claimNext: async () => null, finishJob: async () => {} },
+    workerId: "worker-a",
+    processJob: async () => ({ outputStoragePath: "outputs/video.mp4" })
+  });
+  assert.deepEqual(result, { claimed: false });
+});
+
+test("worker reports progress and finalizes a successful processor result", async () => {
+  const calls = [];
+  const queue = {
+    claimNext: async () => job,
+    updateProgress: async update => calls.push(["progress", update]),
+    finishJob: async update => calls.push(["finish", update])
+  };
+  const result = await runWorkerOnce({
+    queue,
+    workerId: "worker-a",
+    processJob: async (claimedJob, context) => {
+      assert.equal(claimedJob.sourceVideoUsed, false);
+      await context.reportProgress({ currentStep: "visuals", progress: 35 });
+      return { outputStoragePath: "outputs/video.mp4" };
+    }
+  });
+  assert.equal(result.completed, true);
+  assert.deepEqual(calls[0], ["progress", {
+    jobId: job.id, workerId: "worker-a", currentStep: "visuals", progress: 35
+  }]);
+  assert.deepEqual(calls[1], ["finish", {
+    jobId: job.id, workerId: "worker-a", status: "completed",
+    outputStoragePath: "outputs/video.mp4"
+  }]);
+});
+
+test("worker records a generic failure without exposing processor errors", async () => {
+  let finished;
+  const result = await runWorkerOnce({
+    queue: {
+      claimNext: async () => job,
+      finishJob: async update => { finished = update; }
+    },
+    workerId: "worker-a",
+    processJob: async () => { throw new Error("secret provider response"); }
+  });
+  assert.equal(result.completed, false);
+  assert.deepEqual(finished, {
+    jobId: job.id, workerId: "worker-a", status: "failed",
+    errorCode: "WORKER_PROCESSING_FAILED"
+  });
+});
