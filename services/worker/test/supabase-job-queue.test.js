@@ -82,3 +82,51 @@ test("worker queue hides upstream errors and requires HTTPS", async () => {
   await assert.rejects(queue.claimNext("worker-a"),
     error => error.statusCode === 503 && !error.message.includes("private"));
 });
+
+test("worker updates progress only through its ownership-checked RPC", async () => {
+  let call;
+  const queue = createSupabaseJobQueue({
+    supabaseUrl: "https://example.supabase.co",
+    serviceRoleKey: "server-only-test-secret",
+    fetchImpl: async (url, options) => {
+      call = { url, body: JSON.parse(options.body), options };
+      return new Response(JSON.stringify([{
+        id: job.id,
+        status: "preparing",
+        current_step: "generating_visuals",
+        progress: 35,
+        claimed_by: "worker-a",
+        source_video_used: false
+      }]), { status: 200 });
+    }
+  });
+  const result = await queue.updateProgress({
+    jobId: job.id,
+    workerId: "worker-a",
+    currentStep: "generating_visuals",
+    progress: 35
+  });
+  assert.equal(call.url, "https://example.supabase.co/rest/v1/rpc/update_production_job_progress");
+  assert.deepEqual(call.body, {
+    p_job_id: job.id,
+    p_worker_id: "worker-a",
+    p_current_step: "generating_visuals",
+    p_progress: 35
+  });
+  assert.equal(result.progress, 35);
+  assert.equal(result.sourceVideoUsed, false);
+});
+
+test("worker rejects progress updates for jobs it does not own", async () => {
+  const queue = createSupabaseJobQueue({
+    supabaseUrl: "https://example.supabase.co",
+    serviceRoleKey: "secret",
+    fetchImpl: async () => new Response("[]", { status: 200 })
+  });
+  await assert.rejects(queue.updateProgress({
+    jobId: job.id,
+    workerId: "worker-a",
+    currentStep: "rendering",
+    progress: 80
+  }), /WORKER_JOB_UPDATE_NOT_OWNED/);
+});
