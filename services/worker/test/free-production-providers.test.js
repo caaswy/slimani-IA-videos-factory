@@ -1,0 +1,85 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createFreeProductionProviders } from "../src/free-production-providers.js";
+
+test("free image provider returns validated image bytes and requests landscape scenes", async () => {
+  let requestedUrl;
+  const providers = createFreeProductionProviders({
+    imageIntervalMs: 0,
+    fetchImpl: async url => {
+      requestedUrl = new URL(url);
+      return new Response(new Uint8Array(32), {
+        status: 200,
+        headers: { "content-type": "image/jpeg" }
+      });
+    }
+  });
+  const image = await providers.generateSceneVisual({
+    prompt: "A newly imagined deep ocean landscape",
+    aspectRatio: "16:9"
+  });
+  assert.equal(image.mimeType, "image/jpeg");
+  assert.equal(image.bytes.byteLength, 32);
+  assert.equal(requestedUrl.searchParams.get("width"), "768");
+  assert.equal(requestedUrl.searchParams.get("height"), "432");
+  assert.match(requestedUrl.pathname, /A%20newly%20imagined/);
+});
+
+test("free image provider rejects unexpected media and rate-limit responses", async () => {
+  const invalid = createFreeProductionProviders({
+    imageIntervalMs: 0,
+    fetchImpl: async () => new Response("not an image", {
+      status: 200, headers: { "content-type": "text/plain" }
+    })
+  });
+  await assert.rejects(
+    invalid.generateSceneVisual({ prompt: "A scene", aspectRatio: "16:9" }),
+    { message: "FREE_IMAGE_PROVIDER_INVALID_FORMAT" }
+  );
+  const limited = createFreeProductionProviders({
+    imageIntervalMs: 0,
+    fetchImpl: async () => new Response("", { status: 429 })
+  });
+  await assert.rejects(
+    limited.generateSceneVisual({ prompt: "A scene", aspectRatio: "16:9" }),
+    { message: "FREE_IMAGE_PROVIDER_RATE_LIMITED" }
+  );
+});
+
+test("free narration provider returns MP3 bytes using the configured neural voice", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "slimani-tts-test-"));
+  try {
+    const script = join(directory, "fake-tts.mjs");
+    await writeFile(script,
+      'import { writeFile } from "node:fs/promises";\n' +
+      'await writeFile(process.argv[2], Buffer.from("ID3\u0004\u0000\u0000\u0000\u0000\u0000\u00ff\u00fb\u0090\u0064"));\n'
+    );
+    const providers = createFreeProductionProviders({
+      pythonExecutable: process.execPath,
+      ttsScript: script,
+      imageIntervalMs: 0
+    });
+    const audio = await providers.generateNarrationAudio({
+      text: "Welcome to a new story.",
+      language: "en",
+      voiceStyle: "engaging"
+    });
+    assert.equal(audio.mimeType, "audio/mpeg");
+    assert.equal(Buffer.from(audio.bytes).toString("ascii", 0, 3), "ID3");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("free providers reject non-English or oversized narration", async () => {
+  const providers = createFreeProductionProviders({ imageIntervalMs: 0 });
+  await assert.rejects(
+    providers.generateNarrationAudio({
+      text: "Bonjour", language: "fr", voiceStyle: "engaging"
+    }),
+    { message: "INVALID_ENGLISH_NARRATION_REQUEST" }
+  );
+});
