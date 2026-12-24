@@ -1,6 +1,8 @@
 import { pathToFileURL } from "node:url";
 import { resolve, isAbsolute } from "node:path";
 import { createSupabaseJobQueue } from "./supabase-job-queue.js";
+import { createSupabaseProductionStore } from "./supabase-production-store.js";
+import { createProductionProcessor } from "./production-processor.js";
 import { runWorkerLoop } from "./worker-loop.js";
 
 function requiredEnv(name) {
@@ -24,17 +26,20 @@ export async function startWorker() {
   const supabaseUrl = requiredEnv("SUPABASE_URL");
   const serviceRoleKey = requiredEnv("SUPABASE_SERVICE_ROLE_KEY");
   const workerId = requiredEnv("WORKER_ID");
-  const processorModule = requiredEnv("WORKER_PROCESSOR_MODULE");
-  const processorPath = isAbsolute(processorModule)
-    ? processorModule
-    : resolve(process.cwd(), processorModule);
-  const imported = await import(pathToFileURL(processorPath).href);
-  const processJob = imported.processJob;
+  const providerModule = requiredEnv("WORKER_PROVIDER_MODULE");
+  const providerPath = isAbsolute(providerModule)
+    ? providerModule
+    : resolve(process.cwd(), providerModule);
+  const providers = await import(pathToFileURL(providerPath).href);
 
-  if (typeof processJob !== "function") {
-    throw new Error("WORKER_PROCESSOR_MODULE_MUST_EXPORT_PROCESS_JOB");
-  }
-
+  const productionStore = createSupabaseProductionStore({ supabaseUrl, serviceRoleKey });
+  const processJob = createProductionProcessor({
+    loadApprovedPlan: productionStore.loadApprovedPlan,
+    uploadOutput: productionStore.uploadOutput,
+    generateSceneVisual: providers.generateSceneVisual,
+    generateNarrationAudio: providers.generateNarrationAudio,
+    renderMp4: providers.renderMp4
+  });
   const queue = createSupabaseJobQueue({ supabaseUrl, serviceRoleKey });
   const controller = new AbortController();
   let stopping = false;
