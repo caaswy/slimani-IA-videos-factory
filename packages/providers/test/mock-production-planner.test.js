@@ -54,6 +54,6 @@ test("topic-aware scripts use distinct documentary structures without inventing 
 test("general topics receive a subject-specific hook and a clear conclusion", () => {
   const plan = createDraftProductionPlan({ title: "The future of cities", durationSeconds: 45 });
   assert.match(plan.narration, /real story behind The future of cities/i);
-  assert.match(plan.narration, /key takeaway from The future of cities/i);
+  assert.match(plan.narration, /thoughtful questions about The future of cities/i);
   assert.equal(plan.scenes.length, 3);
 });
