@@ -3,6 +3,10 @@ import json, os, subprocess, tempfile, shutil, sys
 from datetime import datetime, timezone
 from pathlib import Path
 import requests
+
+# faster-whisper currently calls av.open(metadata_errors=...), an API removed in PyAV 19.
+# Keep the worker compatible by pinning PyAV to the last supported major line before import.
+subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "av<19"], check=True)
 from faster_whisper import WhisperModel
 from PIL import Image
 from transformers import BlipProcessor, BlipForConditionalGeneration
