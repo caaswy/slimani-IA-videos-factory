@@ -65,14 +65,20 @@ export async function runWorkerOnce({ queue, workerId, processJob }) {
       outputStoragePath: result.outputStoragePath
     });
     return { claimed: true, completed: true, jobId: job.id };
-  } catch {
+  } catch (error) {
+    // Only persist a strict machine-readable code; never log provider response bodies,
+    // credentials, URLs, or arbitrary exception text.
+    const candidate = typeof error?.message === "string" ? error.message : "";
+    const errorCode = /^[A-Z][A-Z0-9_]{2,99}$/.test(candidate)
+      ? candidate
+      : "WORKER_PROCESSING_FAILED";
     await queue.finishJob({
       jobId: job.id,
       workerId,
       status: "failed",
-      errorCode: "WORKER_PROCESSING_FAILED"
+      errorCode
     });
-    return { claimed: true, completed: false, jobId: job.id };
+    return { claimed: true, completed: false, jobId: job.id, errorCode };
   } finally {
     clearInterval(heartbeatTimer);
   }
