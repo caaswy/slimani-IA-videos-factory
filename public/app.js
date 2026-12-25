@@ -221,7 +221,7 @@ function renderProjects(projects) {
       const analysis = result.analysis;
       if (!analysis) return;
       analysisStatus.textContent = `Source analysis: ${analysis.status}${analysis.errorCode ? " · " + analysis.errorCode : ""}`;
-      if (analysis.status === "queued" || analysis.status === "processing") { analysisRunLink.hidden = false; analysisRefreshButton.hidden = false; analysisButton.hidden = true; }
+      if (analysis.status === "queued" || analysis.status === "processing") { analysisRunLink.hidden = false; analysisRefreshButton.hidden = false; analysisButton.hidden = true; }\n      if (analysis.status === "failed") { analysisButton.hidden = false; analysisRefreshButton.hidden = true; analysisRunLink.hidden = true; }
       if (analysis.status === "completed") {
         analysisRunLink.hidden = true;
         analysisOutput.replaceChildren(element("h4", "", "Detected speech transcript"));
