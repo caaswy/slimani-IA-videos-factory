@@ -58,7 +58,7 @@ test("worker reports progress and finalizes a successful processor result", asyn
   }]);
 });
 
-test("worker records a generic failure without exposing processor errors", async () => {
+test("worker records a generic failure without exposing arbitrary processor text", async () => {
   let finished;
   const result = await runWorkerOnce({
     queue: {
@@ -75,6 +75,24 @@ test("worker records a generic failure without exposing processor errors", async
     jobId: job.id, workerId: "worker-a", status: "failed",
     errorCode: "WORKER_PROCESSING_FAILED"
   });
+  assert.equal(result.errorCode, "WORKER_PROCESSING_FAILED");
+});
+
+test("worker preserves safe machine-readable provider error codes for diagnosis", async () => {
+  let finished;
+  const result = await runWorkerOnce({
+    queue: {
+      claimNext: async () => job,
+      heartbeat: async () => {},
+      updateProgress: async () => {},
+      finishJob: async update => { finished = update; }
+    },
+    workerId: "worker-a",
+    processJob: async () => { throw new Error("FREE_IMAGE_PROVIDER_RATE_LIMITED"); }
+  });
+  assert.equal(result.completed, false);
+  assert.equal(result.errorCode, "FREE_IMAGE_PROVIDER_RATE_LIMITED");
+  assert.equal(finished.errorCode, "FREE_IMAGE_PROVIDER_RATE_LIMITED");
 });
 
 test("worker marks a claimed source-video job failed instead of leaving it leased", async () => {
