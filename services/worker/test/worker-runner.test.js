@@ -76,3 +76,29 @@ test("worker records a generic failure without exposing processor errors", async
     errorCode: "WORKER_PROCESSING_FAILED"
   });
 });
+
+test("worker marks a claimed source-video job failed instead of leaving it leased", async () => {
+  let finished;
+  let processed = false;
+  const unsafeJob = { ...job, sourceVideoUsed: true };
+  const result = await runWorkerOnce({
+    queue: {
+      claimNext: async () => unsafeJob,
+      heartbeat: async () => {},
+      updateProgress: async () => {},
+      finishJob: async update => { finished = update; }
+    },
+    workerId: "worker-a",
+    processJob: async () => { processed = true; return { outputStoragePath: "outputs/video.mp4" }; }
+  });
+
+  assert.equal(result.claimed, true);
+  assert.equal(result.completed, false);
+  assert.equal(processed, false);
+  assert.deepEqual(finished, {
+    jobId: unsafeJob.id,
+    workerId: "worker-a",
+    status: "failed",
+    errorCode: "WORKER_PROCESSING_FAILED"
+  });
+});
