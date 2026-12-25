@@ -28,6 +28,8 @@ jobs:
           node-version: "20"
       - name: Syntax check and tests
         run: npm run check
+      - name: Check Python analysis worker syntax
+        run: python3 -m py_compile services/worker/src/scripts/analyse_source_video.py
       - name: Live two-account Supabase RLS test
         if: github.event_name == 'workflow_dispatch'
         env:
