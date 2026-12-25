@@ -11,7 +11,7 @@ test("draft plan uses English narration and only newly described scenes", () => 
   assert.equal(plan.scenes.length, 4);
   assert.match(plan.narration, /hidden history of the ocean/i);
   assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("entirely original")));
-  assert.match(plan.notice, /not AI analysis/i);
+  assert.match(plan.notice, /not factual AI research/i);
 });
 
 test("scene prompts use varied cinematic shot design and consistent visual direction", () => {
