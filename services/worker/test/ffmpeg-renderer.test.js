@@ -1,16 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, chmod, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, readFile, chmod, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFfmpegRenderer } from "../src/ffmpeg-renderer.js";
 
-test("FFmpeg renderer assembles validated scene and narration inputs into MP4 bytes", async () => {
+test("FFmpeg renderer assembles validated media with cinematic motion and mastered audio", async () => {
   const directory = await mkdtemp(join(tmpdir(), "slimani-fake-ffmpeg-"));
   try {
     const executable = join(directory, "fake-ffmpeg");
+    const argsPath = join(directory, "ffmpeg-args.txt");
     await writeFile(executable, "#!/usr/bin/env node\n" +
       "import('node:fs').then(({writeFileSync}) => {" +
+      `writeFileSync(${JSON.stringify(argsPath)}, process.argv.slice(2).join(" "));` +
       "const out = process.argv.at(-1);" +
       "const bytes = Buffer.alloc(16);" +
       "bytes.write('ftyp', 4, 'ascii');" +
@@ -26,12 +28,17 @@ test("FFmpeg renderer assembles validated scene and narration inputs into MP4 by
     });
     assert.equal(bytes.byteLength, 16);
     assert.equal(Buffer.from(bytes).toString("ascii", 4, 8), "ftyp");
+    const args = await readFile(argsPath, "utf8");
+    assert.match(args, /zoompan=/);
+    assert.match(args, /loudnorm=/);
+    assert.match(args, /afade=t=in/);
+    assert.match(args, /afade=t=out/);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-test("FFmpeg renderer rejects invalid media and scene counts before spawning", async () => {
+test("FFmpeg renderer rejects invalid media, scene counts and discontinuous timelines", async () => {
   const renderMp4 = createFfmpegRenderer({ executable: "/not/a/real/ffmpeg" });
   await assert.rejects(() => renderMp4({
     visuals: [], audio: { bytes: new Uint8Array(16) }, scenes: [],
@@ -43,4 +50,16 @@ test("FFmpeg renderer rejects invalid media and scene counts before spawning", a
     scenes: [{ startSeconds: 0, endSeconds: 20 }],
     durationSeconds: 20
   }), { message: "INVALID_SCENE_VISUAL_MEDIA" });
+  await assert.rejects(() => renderMp4({
+    visuals: [
+      { bytes: new Uint8Array(16), mimeType: "image/png" },
+      { bytes: new Uint8Array(16), mimeType: "image/png" }
+    ],
+    audio: { bytes: new Uint8Array(16), mimeType: "audio/wav" },
+    scenes: [
+      { startSeconds: 0, endSeconds: 10 },
+      { startSeconds: 11, endSeconds: 20 }
+    ],
+    durationSeconds: 20
+  }), { message: "INVALID_SCENE_TIMELINE" });
 });
