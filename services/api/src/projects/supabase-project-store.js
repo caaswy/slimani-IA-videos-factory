@@ -58,6 +58,47 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       return rows.map(mapSourceVideo);
     },
 
+    async createSourceVideoAnalysis({ userId, accessToken, projectId, sourceVideoId }) {
+      if (typeof userId !== "string" || !UUID.test(userId) ||
+          typeof projectId !== "string" || !UUID.test(projectId) ||
+          typeof sourceVideoId !== "string" || !UUID.test(sourceVideoId)) {
+        const error = new Error("INVALID_SOURCE_VIDEO_ANALYSIS_REFERENCE"); error.statusCode = 400; throw error;
+      }
+      const sourceQuery = new URLSearchParams({
+        select: "id", id: `eq.${sourceVideoId}`, project_id: `eq.${projectId}`, owner_id: `eq.${userId}`
+      });
+      const sources = await request("source_videos", `?${sourceQuery}`, { accessToken });
+      if (!Array.isArray(sources) || sources.length !== 1) {
+        const error = new Error("SOURCE_VIDEO_NOT_FOUND"); error.statusCode = 404; throw error;
+      }
+      const rows = await request("video_analyses", "", {
+        accessToken, method: "POST",
+        body: { owner_id: userId, project_id: projectId, source_video_id: sourceVideoId, status: "queued" }
+      });
+      if (!Array.isArray(rows) || rows.length !== 1) throw new Error("DATABASE_INVALID_RESPONSE");
+      return this.mapVideoAnalysis(rows[0]);
+    },
+
+    async getSourceVideoAnalysis({ userId, accessToken, projectId }) {
+      if (typeof userId !== "string" || !UUID.test(userId) ||
+          typeof projectId !== "string" || !UUID.test(projectId)) {
+        const error = new Error("INVALID_SOURCE_VIDEO_ANALYSIS_REFERENCE"); error.statusCode = 400; throw error;
+      }
+      const query = new URLSearchParams({
+        select: "id,project_id,source_video_id,status,transcript,detected_language,visual_summary,frames,error_code,created_at,started_at,completed_at",
+        owner_id: `eq.${userId}`, project_id: `eq.${projectId}`, order: "created_at.desc", limit: "1"
+      });
+      const rows = await request("video_analyses", `?${query}`, { accessToken });
+      if (!Array.isArray(rows)) throw new Error("DATABASE_INVALID_RESPONSE");
+      return rows.length ? {
+        id: rows[0].id, projectId: rows[0].project_id, sourceVideoId: rows[0].source_video_id,
+        status: rows[0].status, transcript: rows[0].transcript,
+        detectedLanguage: rows[0].detected_language, visualSummary: rows[0].visual_summary,
+        frames: rows[0].frames, errorCode: rows[0].error_code,
+        createdAt: rows[0].created_at, startedAt: rows[0].started_at, completedAt: rows[0].completed_at
+      } : null;
+    },
+
     async registerSourceVideo({ userId, accessToken, projectId, storagePath, fileName, mimeType, sizeBytes }) {
       if (typeof userId !== "string" || !UUID.test(userId) || typeof projectId !== "string" || !UUID.test(projectId) ||
           typeof storagePath !== "string" || !new RegExp(`^${userId}/${projectId}/[0-9a-f-]{36}\\.(mp4|webm|mov|3gp)$`, "i").test(storagePath) ||
