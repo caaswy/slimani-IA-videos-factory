@@ -48,7 +48,7 @@ test("topic-aware scripts use distinct documentary structures without inventing 
   assert.notEqual(history.narration, science.narration);
   assert.equal(history.provider, "deterministic-topic-script");
   assert.match(history.notice, /not factual AI research/i);
-  assert.equal(history.narration.split(/\\n\\n/).length, 5);
+  assert.equal(history.narration.split(/\n\n/).length, 5);
 });
 
 test("general topics receive a subject-specific hook and a clear conclusion", () => {
