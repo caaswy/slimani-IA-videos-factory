@@ -117,6 +117,7 @@ test("worker marks a claimed source-video job failed instead of leaving it lease
     jobId: unsafeJob.id,
     workerId: "worker-a",
     status: "failed",
-    errorCode: "WORKER_PROCESSING_FAILED"
+    errorCode: "WORKER_SOURCE_VIDEO_MUST_NOT_BE_USED"
   });
+  assert.equal(result.errorCode, "WORKER_SOURCE_VIDEO_MUST_NOT_BE_USED");
 });
