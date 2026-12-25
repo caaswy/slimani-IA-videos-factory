@@ -263,12 +263,8 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       }
       return { id: projectId, deletedSourceFiles: sourceRows.length, deletedOutputFiles: outputPaths.length };
       } catch (error) {
-        // A failed storage cleanup must leave the project retryable, not stuck in deleting state.
-        try {
-          await request("rpc/release_project_deletion", "", {
-            accessToken, method: "POST", body: { p_project_id: projectId }
-          });
-        } catch { /* fail closed: the reservation remains and can be retried safely */ }
+        // Keep the reservation after any partial failure. Storage deletion may already
+        // have removed some objects; retrying deletion is safe, reopening production is not.
         throw error;
       }
     },
