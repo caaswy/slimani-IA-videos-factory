@@ -19,7 +19,7 @@ test("scene prompts use varied cinematic shot design and consistent visual direc
   assert.match(plan.scenes[0].visualPrompt, /wide establishing shot/);
   assert.match(plan.scenes[1].visualPrompt, /environmental wide shot/);
   assert.match(plan.scenes[2].visualPrompt, /visual metaphor/);
-  assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("consistent visual identity")));
+  assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("coherent visual identity")));
   assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("No captions")));
   assert.notEqual(plan.scenes[0].visualPrompt, plan.scenes[1].visualPrompt);
 });
