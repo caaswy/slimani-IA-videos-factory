@@ -1,0 +1,198 @@
+name: Free CI checks
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
+      - 'feature/**'
+
+permissions:
+  contents: read
+
+# Keep only the newest CI run for each push or pull-request ref.
+concurrency:
+  group: slimani-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server-tests:
+    name: Server and engine tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Install dependencies
+        run: npm install
+      - name: Check JavaScript syntax
+        run: |
+          node --check server.js
+          node --check public/app.js
+          node --check src/engines/registry.js
+          node --check src/engines/config.js
+          node --check src/engines/video-analyzer.js
+          node --check src/engines/ollama-vision-client.js
+          node --check src/engines/script-builder.js
+          node --check src/engines/production-pipeline.js
+          node --check platforms/windows/main.js
+          node --check platforms/windows/preload.js
+          node --check test/script-builder.test.js
+          node --check test/production-pipeline.test.js
+          node --check test/production-pipeline.integration.test.js
+          node --check test/comfyui-client.integration.test.js
+          node --check test/kokoro-client.integration.test.js
+          node --check test/ffmpeg-renderer.integration.test.js
+      - name: Run unit tests
+        run: npm test
+
+  android-debug:
+    name: Build Android debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build Android app
+        run: gradle --no-daemon -p platforms/android assembleDebug
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: slimani-android-debug-apk
+          path: platforms/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  android-instrumented-smoke-test:
+    name: Android emulator UI smoke test
+        # Android emulator diagnostics are uploaded even when instrumentation fails.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: android-debug
+    # GitHub-hosted Linux runners may not expose KVM. Android Emulator 37+
+    # requires this explicit opt-in for software CPU emulation (TCG).
+    env:
+      ANDROID_I_WANT_MY_TCG: yes
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Run app on Android emulator and test production plan button
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: aosp_atd
+          arch: x86_64
+          profile: pixel_2
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -wipe-data
+          disable-animations: true
+          script: |
+            set -eu; echo "Waiting for Android Package Manager..."; adb wait-for-device; ready=false; for attempt in $(seq 1 120); do adb shell pm list packages > /tmp/slimani-android-packages.txt 2>/dev/null || true; if grep -q '^package:' /tmp/slimani-android-packages.txt; then ready=true; break; fi; sleep 2; done; if [ "$ready" != "true" ]; then echo "Android Package Manager did not become ready."; adb shell getprop sys.boot_completed || true; adb shell getprop init.svc.system_server || true; adb logcat -d -t 1500 || true; exit 1; fi; echo "Android Package Manager is ready."; head -n 20 /tmp/slimani-android-packages.txt; adb logcat -c; test_exit=0; gradle --no-daemon -p platforms/android connectedDebugAndroidTest || test_exit=$?; mkdir -p /tmp/slimani-android-diagnostics; adb logcat -d > /tmp/slimani-android-emulator-logcat.txt 2>&1 || true; adb logcat -b crash -d > /tmp/slimani-android-diagnostics/crash-buffer.txt 2>&1 || true; adb shell dumpsys activity lastanr > /tmp/slimani-android-diagnostics/last-anr.txt 2>&1 || true; adb shell dumpsys meminfo com.slimani.aivideosfactory > /tmp/slimani-android-diagnostics/app-memory.txt 2>&1 || true; adb shell dumpsys cpuinfo > /tmp/slimani-android-diagnostics/cpu-info.txt 2>&1 || true; adb shell ls -l /data/anr > /tmp/slimani-android-diagnostics/anr-directory.txt 2>&1 || true; adb pull /data/anr /tmp/slimani-android-diagnostics/anr-traces > /tmp/slimani-android-diagnostics/anr-pull.txt 2>&1 || true; exit "$test_exit"
+      - name: Upload Android emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slimani-android-emulator-diagnostics
+          path: /tmp/slimani-android-diagnostics/
+          if-no-files-found: warn
+      - name: Upload Android emulator logcat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slimani-android-emulator-logcat
+          path: /tmp/slimani-android-emulator-logcat.txt
+          if-no-files-found: warn
+      - name: Upload Android UI test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slimani-android-ui-test-reports
+          path: platforms/android/app/build/reports/androidTests/connected/
+          if-no-files-found: warn
+
+  windows-installer:
+    name: Build Windows NSIS installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        run: npm install
+      - name: Build Windows installer
+        run: npm run desktop:dist:win -- --publish never
+      - name: Install and launch packaged Windows app, then probe its local API
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem "release/windows/*.exe" | Select-Object -First 1
+          if (-not $installer) { throw "NSIS installer was not produced." }
+          Start-Process -FilePath $installer.FullName -ArgumentList "/S" -Wait
+          $exe = Join-Path $env:LOCALAPPDATA "Programs/Slimani AI Videos Factory/Slimani AI Videos Factory.exe"
+          if (-not (Test-Path $exe)) {
+            $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Filter "*.exe" -Recurse |
+              Where-Object { $_.FullName -match "Slimani.*Videos.*Factory" } |
+              Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (-not $exe -or -not (Test-Path $exe)) { throw "Installed Slimani application executable was not found." }
+          $app = Start-Process -FilePath $exe -PassThru
+          try {
+            $deadline = (Get-Date).AddSeconds(45)
+            $healthy = $false
+            while ((Get-Date) -lt $deadline -and -not $healthy) {
+              Start-Sleep -Seconds 2
+              $children = Get-CimInstance Win32_Process |
+                Where-Object { $_.CommandLine -match "server\.js" -and $_.ProcessId -ne $app.Id }
+              foreach ($child in $children) {
+                $connections = Get-NetTCPConnection -State Listen -OwningProcess $child.ProcessId -ErrorAction SilentlyContinue
+                foreach ($connection in $connections) {
+                  try {
+                    $response = Invoke-RestMethod -Uri ("http://127.0.0.1:" + $connection.LocalPort + "/api/health") -TimeoutSec 2
+                    if ($response.ok -eq $true) { $healthy = $true; break }
+                  } catch {}
+                }
+                if ($healthy) { break }
+              }
+            }
+            if (-not $healthy) { throw "Packaged Windows app did not expose a healthy local API within 45 seconds." }
+            Write-Host "Packaged Windows application started and /api/health returned ok=true."
+          } finally {
+            if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
+            Get-CimInstance Win32_Process |
+              Where-Object { $_.CommandLine -match "server\.js" } |
+              ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          }
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: slimani-windows-installer
+          path: release/windows/*.exe
+          if-no-files-found: error

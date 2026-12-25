@@ -1,0 +1,28 @@
+appId: com.slimani.aivideosfactory
+productName: Slimani AI Videos Factory
+directories:
+  output: release/windows
+files:
+  - server.js
+  - public/**
+  - src/**
+  - package.json
+  - platforms/windows/main.js
+  - platforms/windows/preload.js
+asar: true
+asarUnpack:
+  - server.js
+  - public/**
+  - src/**
+  - node_modules/**
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
