@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { validateCreateProject } from "../../../packages/contracts/src/production.js";
 import { createSupabaseAuth, AuthenticationError } from "./auth/supabase-auth.js";
 import { createSupabaseProjectStore } from "./projects/supabase-project-store.js";
-import { createDraftProductionPlan } from "../../../packages/providers/src/mock-production-planner.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../");
 const dataDir = process.env.DATA_DIR || path.join(root, "data");
