@@ -248,6 +248,16 @@ function renderProjects(projects) {
     queueProductionButton.hidden = true;
     queueProductionButton.disabled = true;
     const jobStatus = element("p", "status", "");
+    const outputPanel = element("section", "production-output");
+    outputPanel.hidden = true;
+    const outputVideo = element("video", "production-output-video");
+    outputVideo.controls = true;
+    outputVideo.playsInline = true;
+    outputVideo.preload = "metadata";
+    const downloadOutput = element("a", "secondary upload-button", "Download finished MP4");
+    downloadOutput.textContent = "Download finished MP4";
+    downloadOutput.setAttribute("download", `${project.title.replace(/[^a-z0-9-_]+/gi, "-").slice(0, 60) || "slimani-video"}.mp4`);
+    outputPanel.append(outputVideo, downloadOutput);
     queueProductionButton.addEventListener("click", async () => {
       const planId = queueProductionButton.dataset.planId;
       if (!planId || !window.confirm("Queue this approved plan for production?")) return;
@@ -271,6 +281,16 @@ function renderProjects(projects) {
         if (job) {
           jobStatus.textContent = `Latest production job: ${job.status} · ${job.progress}% · ${job.currentStep}`;
           if (job.status === "queued") queueProductionButton.textContent = "Production queued";
+          if (job.status === "completed" && job.outputUrl) {
+            outputVideo.src = job.outputUrl;
+            downloadOutput.href = job.outputUrl;
+            outputPanel.hidden = false;
+            jobStatus.textContent += " · MP4 ready to watch or download";
+          } else {
+            outputVideo.removeAttribute("src");
+            outputVideo.load();
+            outputPanel.hidden = true;
+          }
         }
       } catch (error) {
         if (error.message !== "INVALID_OR_EXPIRED_TOKEN" && error.message !== "AUTHENTICATION_REQUIRED") {
@@ -306,7 +326,7 @@ function renderProjects(projects) {
         planButton.disabled = false;
       }
     });
-    card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, jobStatus);
+    card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, jobStatus, outputPanel);
     projectList.append(card);
     loadJobs();
     api(`/api/projects/${project.id}/source-videos`).then(data => {
