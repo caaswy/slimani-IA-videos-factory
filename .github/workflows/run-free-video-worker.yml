@@ -1,0 +1,49 @@
+name: Run free video worker
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: slimani-video-worker
+  cancel-in-progress: false
+
+jobs:
+  worker:
+    name: Process one approved video job
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Check out worker code
+        uses: actions/checkout@v4
+        with:
+          ref: rebuild/clean-foundation
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install FFmpeg and Edge TTS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg python3-venv
+          python3 -m venv /opt/edge-tts-venv
+          /opt/edge-tts-venv/bin/pip install --no-cache-dir edge-tts
+
+      - name: Run worker once
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          WORKER_ID: github-actions-worker
+          WORKER_POLL_INTERVAL_MS: "5000"
+          WORKER_MAX_JOBS: "1"
+          WORKER_MAX_IDLE_POLLS: "12"
+          EDGE_TTS_PYTHON: /opt/edge-tts-venv/bin/python
+          EDGE_TTS_VOICE: en-US-ChristopherNeural
+        run: |
+          test -n "$SUPABASE_URL" || (echo "Missing SUPABASE_URL repository secret" && exit 1)
+          test -n "$SUPABASE_SERVICE_ROLE_KEY" || (echo "Missing SUPABASE_SERVICE_ROLE_KEY repository secret" && exit 1)
+          npm run worker
