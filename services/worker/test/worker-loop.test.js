@@ -41,3 +41,24 @@ test("worker loop reports polling errors and exits cleanly", async () => {
   assert.equal(reported, "database unavailable");
   assert.equal(result.stopped, true);
 });
+
+test("worker loop exits after the configured number of jobs", async () => {
+  let claims = 0;
+  const result = await runWorkerLoop({
+    queue: { ...queue, claimNext: async () => { claims += 1; return { id: String(claims) }; } },
+    workerId: "worker-loop-test",
+    processJob: async () => ({ outputStoragePath: "output.mp4" }),
+    pollIntervalMs: 250,
+    maxJobs: 1
+  });
+  assert.equal(result.stopped, true);
+  assert.equal(result.processedJobs, 1);
+  assert.equal(claims, 1);
+});
+
+test("worker loop rejects invalid maximum job counts", async () => {
+  await assert.rejects(
+    runWorkerLoop({ queue, workerId: "worker-loop-test", processJob: async () => ({}), maxJobs: 0 }),
+    { message: "INVALID_WORKER_MAX_JOBS" }
+  );
+});
