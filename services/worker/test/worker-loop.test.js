@@ -45,7 +45,7 @@ test("worker loop reports polling errors and exits cleanly", async () => {
 test("worker loop exits after the configured number of jobs", async () => {
   let claims = 0;
   const result = await runWorkerLoop({
-    queue: { ...queue, claimNext: async () => { claims += 1; return { id: String(claims) }; } },
+    queue: { ...queue, claimNext: async () => { claims += 1; return { id: String(claims), sourceVideoUsed: false }; } },
     workerId: "worker-loop-test",
     processJob: async () => ({ outputStoragePath: "output.mp4" }),
     pollIntervalMs: 250,
