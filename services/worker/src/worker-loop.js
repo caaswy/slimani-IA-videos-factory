@@ -19,6 +19,7 @@ export async function runWorkerLoop({
   processJob,
   pollIntervalMs = 5000,
   maxJobs = Infinity,
+  maxIdlePolls = Infinity,
   signal,
   onError = () => {}
 }) {
@@ -28,14 +29,19 @@ export async function runWorkerLoop({
   if (!(maxJobs === Infinity || (Number.isInteger(maxJobs) && maxJobs > 0))) {
     throw new Error("INVALID_WORKER_MAX_JOBS");
   }
+  if (!(maxIdlePolls === Infinity || (Number.isInteger(maxIdlePolls) && maxIdlePolls > 0))) {
+    throw new Error("INVALID_WORKER_MAX_IDLE_POLLS");
+  }
   if (typeof onError !== "function") throw new Error("INVALID_WORKER_ERROR_HANDLER");
 
   let processedJobs = 0;
-  while (!signal?.aborted && processedJobs < maxJobs) {
+  let idlePolls = 0;
+  while (!signal?.aborted && processedJobs < maxJobs && idlePolls < maxIdlePolls) {
     try {
       const result = await runWorkerOnce({ queue, workerId, processJob });
       if (result.claimed) {
         processedJobs += 1;
+        idlePolls = 0;
         continue;
       }
     } catch (error) {
@@ -45,7 +51,8 @@ export async function runWorkerLoop({
         // Logging callbacks must not terminate the worker loop.
       }
     }
-    await waitForNextPoll(pollIntervalMs, signal);
+    idlePolls += 1;
+    if (idlePolls < maxIdlePolls) await waitForNextPoll(pollIntervalMs, signal);
   }
   return { stopped: true, processedJobs };
 }
