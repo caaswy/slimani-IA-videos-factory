@@ -35,16 +35,20 @@ export async function runWorkerLoop({
   if (typeof onError !== "function") throw new Error("INVALID_WORKER_ERROR_HANDLER");
 
   let processedJobs = 0;
+  let failedJobs = 0;
+  let loopErrors = 0;
   let idlePolls = 0;
   while (!signal?.aborted && processedJobs < maxJobs && idlePolls < maxIdlePolls) {
     try {
       const result = await runWorkerOnce({ queue, workerId, processJob });
       if (result.claimed) {
         processedJobs += 1;
+        if (result.completed !== true) failedJobs += 1;
         idlePolls = 0;
         continue;
       }
     } catch (error) {
+      loopErrors += 1;
       try {
         onError(error);
       } catch {
@@ -54,5 +58,5 @@ export async function runWorkerLoop({
     idlePolls += 1;
     if (idlePolls < maxIdlePolls) await waitForNextPoll(pollIntervalMs, signal);
   }
-  return { stopped: true, processedJobs };
+  return { stopped: true, processedJobs, failedJobs, loopErrors, idlePolls };
 }
