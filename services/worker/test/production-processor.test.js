@@ -79,6 +79,41 @@ test("processor rejects an unapproved plan before calling generation providers",
   assert.equal(deps.calls.some(call => call[0] === "visual"), false);
 });
 
+test("processor rejects timeline gaps before calling image or audio providers", async () => {
+  const brokenPlan = {
+    ...plan,
+    scenes: [
+      plan.scenes[0],
+      { ...plan.scenes[1], startSeconds: 16 }
+    ]
+  };
+  const deps = dependencies({ loadApprovedPlan: async () => brokenPlan });
+  const processJob = createProductionProcessor(deps);
+  await assert.rejects(
+    processJob(job, { reportProgress: async () => {}, heartbeat: async () => {} }),
+    /INVALID_PRODUCTION_SCENE_TIMELINE/
+  );
+  assert.equal(deps.calls.some(call => call[0] === "visual"), false);
+  assert.equal(deps.calls.some(call => call[0] === "audio"), false);
+});
+
+test("processor rejects timelines that do not cover the full video duration", async () => {
+  const shortPlan = {
+    ...plan,
+    scenes: [
+      plan.scenes[0],
+      { ...plan.scenes[1], endSeconds: 29 }
+    ]
+  };
+  const deps = dependencies({ loadApprovedPlan: async () => shortPlan });
+  const processJob = createProductionProcessor(deps);
+  await assert.rejects(
+    processJob(job, { reportProgress: async () => {}, heartbeat: async () => {} }),
+    /INVALID_PRODUCTION_SCENE_TIMELINE/
+  );
+  assert.equal(deps.calls.some(call => call[0] === "visual"), false);
+});
+
 test("processor fails if a provider returns no MP4 output", async () => {
   const deps = dependencies({ renderMp4: async () => null });
   const processJob = createProductionProcessor(deps);
