@@ -45,6 +45,7 @@ jobs:
             -m "$RUNNER_TEMP/audar-model/Audar-ASR-V1-Turbo-Q4_K_M.gguf" \
             --mmproj "$RUNNER_TEMP/audar-model/mmproj-Audar-ASR-V1-Turbo.gguf" \
             --audio "$RUNNER_TEMP/synthetic-arabic.wav" \
+            -p '<__media__>' --jinja \
             -sys "فرّغ الكلام العربي التالي." \
             --temp 0 -t 4 --no-mmproj-offload 2>&1 | tee "$RUNNER_TEMP/audar-output.log"
           test -s "$RUNNER_TEMP/audar-output.log"
@@ -52,7 +53,7 @@ jobs:
             echo "No recognizable transcription response found in the model output." >&2
             exit 1
           fi
-          echo "Synthetic 16 kHz mono Arabic audio was submitted using the official Audar GGUF CLI prompt (without an extra user text prompt). This is not a dialect-accuracy benchmark." >> "$GITHUB_STEP_SUMMARY"
+          echo "Synthetic 16 kHz mono Arabic audio was submitted in single-turn mode with the media placeholder. This is not a dialect-accuracy benchmark." >> "$GITHUB_STEP_SUMMARY"
       - name: Upload synthetic test log
         if: always()
         uses: actions/upload-artifact@v4
