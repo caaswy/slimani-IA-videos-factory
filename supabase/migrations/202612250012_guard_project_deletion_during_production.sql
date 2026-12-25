@@ -26,7 +26,7 @@ $$;
 
 drop trigger if exists production_jobs_guard_project on public.production_jobs;
 create trigger production_jobs_guard_project
-  before insert or update of project_id on public.production_jobs
+  before insert or update on public.production_jobs
   for each row execute function public.guard_production_job_project();
 
 create or replace function public.reserve_project_deletion(p_project_id uuid)
