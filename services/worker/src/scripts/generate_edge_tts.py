@@ -12,9 +12,9 @@ async def main():
     communicate = edge_tts.Communicate(
         text,
         voice,
-        rate="+0%",
+        rate="-5%",
         volume="+0%",
-        pitch="+0Hz",
+        pitch="-2Hz",
     )
     await communicate.save(output_path)
 
