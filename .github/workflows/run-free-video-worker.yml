@@ -10,6 +10,7 @@ on:
         options:
           - production
           - analysis
+          - translation
         default: production
 
 permissions:
