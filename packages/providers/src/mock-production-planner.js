@@ -1,7 +1,7 @@
 const MAX_DURATION_SECONDS = 900;
 
 function cleanTitle(value) {
-  return String(value || "").replace(/[<>\\u0000-\\u001f]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 120);
+  return String(value || "").replace(/[<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
 }
 
 const SCENE_DIRECTIONS = [
