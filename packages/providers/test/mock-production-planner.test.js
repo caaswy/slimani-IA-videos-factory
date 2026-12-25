@@ -14,6 +14,16 @@ test("draft plan uses English narration and only newly described scenes", () => 
   assert.match(plan.notice, /not AI analysis/i);
 });
 
+test("scene prompts use varied cinematic shot design and consistent visual direction", () => {
+  const plan = createDraftProductionPlan({ title: "The hidden history of the ocean", durationSeconds: 60 });
+  assert.match(plan.scenes[0].visualPrompt, /wide establishing shot/);
+  assert.match(plan.scenes[1].visualPrompt, /environmental wide shot/);
+  assert.match(plan.scenes[2].visualPrompt, /visual metaphor/);
+  assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("consistent visual identity")));
+  assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("No captions")));
+  assert.notEqual(plan.scenes[0].visualPrompt, plan.scenes[1].visualPrompt);
+});
+
 test("draft plan rejects empty titles and invalid durations", () => {
   assert.throws(() => createDraftProductionPlan({ title: " " }), /PROJECT_TITLE_REQUIRED/);
   assert.throws(() => createDraftProductionPlan({ title: "Topic", durationSeconds: 0 }), /INVALID_DURATION/);
