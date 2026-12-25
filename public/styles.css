@@ -114,3 +114,14 @@ footer { padding: 20px 4px; color: #718198; text-align: center; font-size: 11px;
   text-align: center;
   text-decoration: none;
 }
+
+
+.danger-button {
+  min-height: 34px;
+  padding: 7px 11px;
+  background: #572b36;
+  color: #ffdce2;
+  border: 1px solid #9b4b5c;
+  font-size: 11px;
+}
+.danger-button:disabled { opacity: .6; }
