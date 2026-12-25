@@ -61,15 +61,23 @@ export function createFfmpegRenderer({
         durationSeconds > 900 || width !== 1920 || height !== 1080 || frameRate !== 30) {
       throw new Error("INVALID_MP4_RENDER_REQUEST");
     }
+    let expectedStart = 0;
+    for (const scene of scenes) {
+      if (!Number.isFinite(scene?.startSeconds) || !Number.isFinite(scene?.endSeconds) ||
+          scene.startSeconds !== expectedStart || scene.endSeconds <= scene.startSeconds ||
+          scene.endSeconds > durationSeconds) {
+        throw new Error("INVALID_SCENE_TIMELINE");
+      }
+      expectedStart = scene.endSeconds;
+    }
+    if (expectedStart !== durationSeconds) throw new Error("INVALID_SCENE_TIMELINE");
+
     const imageFiles = visuals.map((item, index) => ({
       bytes: mediaBytes(item, "scene_visual"),
       extension: item.mimeType === "image/jpeg" ? "jpg" :
         item.mimeType === "image/webp" ? "webp" : "png",
       duration: scenes[index].endSeconds - scenes[index].startSeconds
     }));
-    if (imageFiles.some(item => !Number.isFinite(item.duration) || item.duration <= 0)) {
-      throw new Error("INVALID_SCENE_DURATION");
-    }
     const audioBytes = mediaBytes(audio, "narration_audio");
     const audioExtension = audio.mimeType === "audio/mpeg" ? "mp3" :
       audio.mimeType === "audio/wav" ? "wav" :
@@ -87,17 +95,25 @@ export function createFfmpegRenderer({
       await writeFile(audioPath, audioBytes, { flag: "wx" });
       args.push("-i", audioPath);
 
-      const filters = imageFiles.map((_, index) =>
-        `[${index}:v]scale=1920:1080:force_original_aspect_ratio=decrease,` +
-        "pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p" +
-        `[v${index}]`
-      );
+      const filters = imageFiles.map((_, index) => {
+        const zoom = index % 2 === 0
+          ? "min(1.0+on*0.00008,1.06)"
+          : "max(1.0,1.06-on*0.00008)";
+        return `[${index}:v]scale=1920:1080:force_original_aspect_ratio=increase,` +
+          "crop=1920:1080,fps=30," +
+          `zoompan=z='${zoom}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1920x1080:fps=30,` +
+          `setsar=1,format=yuv420p[v${index}]`;
+      });
       const inputs = imageFiles.map((_, index) => `[v${index}]`).join("");
       filters.push(`${inputs}concat=n=${imageFiles.length}:v=1:a=0[outv]`);
+      const fadeOutStart = Math.max(0, durationSeconds - 0.8);
+      filters.push(`[${imageFiles.length}:a]loudnorm=I=-16:TP=-1.5:LRA=11,` +
+        "afade=t=in:st=0:d=0.25," +
+        `afade=t=out:st=${fadeOutStart}:d=0.8[aout]`);
       const outputPath = join(directory, "final.mp4");
       args.push(
         "-filter_complex", filters.join(";"),
-        "-map", "[outv]", "-map", `${imageFiles.length}:a:0`,
+        "-map", "[outv]", "-map", "[aout]",
         "-t", String(durationSeconds),
         "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
