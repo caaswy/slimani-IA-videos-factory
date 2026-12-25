@@ -224,6 +224,8 @@ function renderProjects(projects) {
       if (analysis.status === "queued" || analysis.status === "processing") { analysisRunLink.hidden = false; analysisRefreshButton.hidden = false; analysisButton.hidden = true; }\n      if (analysis.status === "failed") { analysisButton.hidden = false; analysisRefreshButton.hidden = true; analysisRunLink.hidden = true; }
       if (analysis.status === "completed") {
         analysisRunLink.hidden = true;
+        analysisRefreshButton.hidden = true;
+        analysisButton.hidden = true;
         analysisOutput.replaceChildren(element("h4", "", "Detected speech transcript"));
         analysisOutput.append(element("p", "plan-narration", analysis.transcript || ""));
         analysisOutput.append(element("h4", "", "What appears in the video"));
