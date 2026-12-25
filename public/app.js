@@ -223,7 +223,11 @@ function renderProjects(projects) {
       analysisStatus.textContent = `Source analysis: ${analysis.status}${analysis.errorCode ? " · " + analysis.errorCode : ""}`;
       if (analysis.status === "queued" || analysis.status === "processing") { analysisRunLink.hidden = false; analysisRefreshButton.hidden = false; analysisButton.hidden = true; }
       if (analysis.status === "failed") { analysisButton.hidden = false; analysisRefreshButton.hidden = true; analysisRunLink.hidden = true; }
-      if (analysis.status === "queued" || analysis.status === "processing") { updateStage("analysis", "Analysis " + analysis.status, false, "In progress"); }\n      if (analysis.status === "failed") { updateStage("analysis", "Analysis failed — retry available", true, "Retry analysis", () => analysisButton.click()); }\n      if (analysis.status === "completed") {\n        updateStage("analysis", "Analysis completed successfully", false, "Completed");\n        updateStage("translation", "Ready for translation stage — not implemented yet", false, "Coming soon");
+      if (analysis.status === "queued" || analysis.status === "processing") { updateStage("analysis", "Analysis " + analysis.status, false, "In progress"); }
+      if (analysis.status === "failed") { updateStage("analysis", "Analysis failed — retry available", true, "Retry analysis", () => analysisButton.click()); }
+      if (analysis.status === "completed") {
+        updateStage("analysis", "Analysis completed successfully", false, "Completed");
+        updateStage("translation", "Ready for translation stage — not implemented yet", false, "Coming soon");
         analysisRunLink.hidden = true;
         analysisRefreshButton.hidden = true;
         analysisButton.hidden = true;
@@ -310,7 +314,9 @@ function renderProjects(projects) {
         approvePlanButton.textContent = "Plan approved";
         approvePlanButton.hidden = false;
         planStatus.textContent = "Your plan is saved and approved. Image generation, voice recording and MP4 rendering are the next development stages.";
-        updateStage("approval", "Script approved", false, "Approved");\n        updateStage("production", "Approved script is ready", true, "Start production", () => queueProductionButton.click());\n        queueProductionButton.dataset.planId = planId;
+        updateStage("approval", "Script approved", false, "Approved");
+        updateStage("production", "Approved script is ready", true, "Start production", () => queueProductionButton.click());
+        queueProductionButton.dataset.planId = planId;
         queueProductionButton.disabled = false;
         queueProductionButton.hidden = false;
         jobStatus.textContent = "Your approved plan is ready to be queued.";
@@ -384,7 +390,8 @@ function renderProjects(projects) {
           method: "POST", body: JSON.stringify({ planId })
         });
         jobStatus.textContent = result.notice || `Production job queued: ${result.job.id}`;
-        queueProductionButton.textContent = "Production queued";\n        updateStage("production", "Production job queued", false, "Queued");
+        queueProductionButton.textContent = "Production queued";
+        updateStage("production", "Production job queued", false, "Queued");
       } catch (error) {
         jobStatus.textContent = `Could not queue production: ${error.message}`;
         queueProductionButton.disabled = false;
@@ -397,7 +404,9 @@ function renderProjects(projects) {
         if (job) {
           jobStatus.textContent = `Latest production job: ${job.status} · ${job.progress}% · ${job.currentStep}`;
           if (job.status === "queued") queueProductionButton.textContent = "Production queued";
-          if (job.status === "completed" && job.outputUrl) {\n            updateStage("production", "Video rendered successfully", false, "Completed");\n            updateStage("watch", "MP4 is ready", true, "Watch video", () => outputPanel.scrollIntoView({ behavior: "smooth", block: "center" }));
+          if (job.status === "completed" && job.outputUrl) {
+            updateStage("production", "Video rendered successfully", false, "Completed");
+            updateStage("watch", "MP4 is ready", true, "Watch video", () => outputPanel.scrollIntoView({ behavior: "smooth", block: "center" }));
             outputVideo.src = job.outputUrl;
             downloadOutput.href = job.outputUrl;
             outputPanel.hidden = false;
@@ -421,7 +430,9 @@ function renderProjects(projects) {
       try {
         const result = await api(`/api/projects/${project.id}/plan`, { method: "POST" });
         const plan = result.plan;
-        updateStage("script", "Draft script is ready for review", false, "Draft ready");\n        updateStage("approval", "Review the draft and approve it", true, "Approve script", () => approvePlanButton.click());\n        approvePlanButton.dataset.planId = plan.id;
+        updateStage("script", "Draft script is ready for review", false, "Draft ready");
+        updateStage("approval", "Review the draft and approve it", true, "Approve script", () => approvePlanButton.click());
+        approvePlanButton.dataset.planId = plan.id;
         approvePlanButton.textContent = "Approve this production plan";
         approvePlanButton.disabled = false;
         approvePlanButton.hidden = false;
