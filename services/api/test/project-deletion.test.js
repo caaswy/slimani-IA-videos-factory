@@ -15,6 +15,8 @@ test("project deletion removes all project storage objects before cascading data
     fetchImpl: async (url, options = {}) => {
       const parsed = new URL(url);
       calls.push({ url: String(url), method: options.method || "GET", body: options.body ? JSON.parse(options.body) : null, headers: options.headers });
+      if (parsed.pathname === "/rest/v1/rpc/reserve_project_deletion") return new Response("true", { status: 200 });
+      if (parsed.pathname === "/rest/v1/rpc/release_project_deletion") return new Response("true", { status: 200 });
       if (parsed.pathname === "/rest/v1/projects" && (options.method || "GET") === "GET") {
         return new Response(JSON.stringify([{ id: projectId }]), { status: 200 });
       }
@@ -22,7 +24,7 @@ test("project deletion removes all project storage objects before cascading data
         return new Response(JSON.stringify([{ storage_path: `${userId}/${projectId}/${videoObject}` }]), { status: 200 });
       }
       if (parsed.pathname === "/rest/v1/production_jobs") {
-        return new Response(JSON.stringify([{ id: jobId, output_storage_path: `outputs/${projectId}/${jobId}.mp4` }]), { status: 200 });
+        return new Response(JSON.stringify([{ id: jobId, status: "completed", output_storage_path: `outputs/${projectId}/${jobId}.mp4` }]), { status: 200 });
       }
       if (parsed.pathname === "/storage/v1/object/list/source-videos") {
         return new Response(JSON.stringify([{ name: videoObject, id: "storage-object-1" }]), { status: 200 });
@@ -43,7 +45,8 @@ test("project deletion removes all project storage objects before cascading data
   const result = await store.deleteProject({ userId, accessToken: "verified-user-token", projectId });
 
   assert.deepEqual(result, { id: projectId, deletedSourceFiles: 1, deletedOutputFiles: 1 });
-  assert.equal(calls.length, 8);
+  assert.equal(calls.length, 9);
+  assert.equal(calls[0].url.endsWith("/rest/v1/rpc/reserve_project_deletion"), true);
   const sourceRemoval = calls.find(call => call.url.endsWith("/storage/v1/object/source-videos"));
   const outputRemoval = calls.find(call => call.url.endsWith("/storage/v1/object/production-outputs"));
   const projectRemoval = calls.find(call => call.url.includes("/rest/v1/projects?") && call.method === "DELETE");
@@ -64,6 +67,8 @@ test("project deletion keeps database records when cloud storage listing fails",
     anonKey: "public-test-key",
     fetchImpl: async (url, options = {}) => {
       const parsed = new URL(url);
+      if (parsed.pathname === "/rest/v1/rpc/reserve_project_deletion") return new Response("true", { status: 200 });
+      if (parsed.pathname === "/rest/v1/rpc/release_project_deletion") return new Response("true", { status: 200 });
       if (parsed.pathname === "/rest/v1/projects" && (options.method || "GET") === "GET") {
         return new Response(JSON.stringify([{ id: projectId }]), { status: 200 });
       }
@@ -80,6 +85,29 @@ test("project deletion keeps database records when cloud storage listing fails",
     error => error.message === "PROJECT_STORAGE_LIST_FAILED" && error.statusCode === 503
   );
   assert.equal(projectDeleteCalled, false);
+});
+
+
+test("project deletion is rejected atomically while a production job is active", async () => {
+  const calls = [];
+  const store = createSupabaseProjectStore({
+    supabaseUrl: "https://example.supabase.co",
+    anonKey: "public-test-key",
+    fetchImpl: async (url, options = {}) => {
+      calls.push(String(url));
+      if (new URL(url).pathname === "/rest/v1/rpc/reserve_project_deletion") {
+        return new Response("false", { status: 200 });
+      }
+      throw new Error("No storage or project operation is allowed for an active job");
+    }
+  });
+
+  await assert.rejects(
+    store.deleteProject({ userId, accessToken: "verified-user-token", projectId }),
+    error => error.message === "PROJECT_HAS_ACTIVE_PRODUCTION" && error.statusCode === 409
+  );
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].endsWith("/rest/v1/rpc/reserve_project_deletion"));
 });
 
 test("project deletion rejects invalid IDs before contacting Supabase", async () => {
