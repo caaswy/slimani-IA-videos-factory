@@ -125,12 +125,35 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       if (typeof userId !== "string" || !UUID.test(userId) || typeof projectId !== "string" || !UUID.test(projectId)) {
         const error = new Error("INVALID_PRODUCTION_JOB_REFERENCE"); error.statusCode = 400; throw error;
       }
-      const query = new URLSearchParams({ select: "id,project_id,plan_id,status,current_step,progress,source_video_used,created_at,updated_at", owner_id: `eq.${userId}`, project_id: `eq.${projectId}`, order: "created_at.desc" });
+      const query = new URLSearchParams({ select: "id,project_id,plan_id,status,current_step,progress,source_video_used,output_storage_path,created_at,updated_at", owner_id: `eq.${userId}`, project_id: `eq.${projectId}`, order: "created_at.desc" });
       const rows = await request("production_jobs", `?${query}`, { accessToken });
       if (!Array.isArray(rows)) throw new Error("DATABASE_INVALID_RESPONSE");
-      return rows.map(row => ({ id: row.id, projectId: row.project_id, planId: row.plan_id,
-        status: row.status, currentStep: row.current_step, progress: row.progress,
-        sourceVideoUsed: row.source_video_used, createdAt: row.created_at, updatedAt: row.updated_at }));
+      return Promise.all(rows.map(async row => {
+        let outputUrl = null;
+        const expectedPath = `outputs/${projectId}/${row.id}.mp4`;
+        if (row.status === "completed" && row.source_video_used === false &&
+            row.output_storage_path === expectedPath) {
+          let response;
+          try {
+            response = await fetchImpl(`${endpoint}/storage/v1/object/sign/production-outputs/${expectedPath}`, {
+              method: "POST",
+              headers: { apikey: anonKey, authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+              body: JSON.stringify({ expiresIn: 3600 }),
+              signal: AbortSignal.timeout(10000)
+            });
+          } catch { const error = new Error("PRODUCTION_OUTPUT_LINK_UNAVAILABLE"); error.statusCode = 503; throw error; }
+          if (!response.ok) { const error = new Error("PRODUCTION_OUTPUT_LINK_UNAVAILABLE"); error.statusCode = response.status >= 500 ? 503 : 403; throw error; }
+          const signed = await response.json();
+          if (typeof signed.signedURL !== "string" || !signed.signedURL.startsWith("/storage/v1/object/sign/")) {
+            throw new Error("INVALID_PRODUCTION_OUTPUT_LINK");
+          }
+          outputUrl = `${endpoint}${signed.signedURL}`;
+        }
+        return { id: row.id, projectId: row.project_id, planId: row.plan_id,
+          status: row.status, currentStep: row.current_step, progress: row.progress,
+          sourceVideoUsed: row.source_video_used, outputUrl,
+          createdAt: row.created_at, updatedAt: row.updated_at };
+      }));
     },
 
     async deleteSourceVideo({ userId, accessToken, projectId, sourceVideoId }) {
