@@ -1,7 +1,7 @@
 const MAX_DURATION_SECONDS = 900;
 
 function cleanTitle(value) {
-  return String(value || "").replace(/[<>]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 120);
+  return String(value || "").replace(/[<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
 }
 
 function classifyTopic(topic) {
@@ -64,7 +64,7 @@ function createNarration(topic) {
     biography: `Ultimately, the story of ${topic} is about more than one person. It is about the choices, challenges, and ideas that leave a mark beyond a lifetime.`,
     general: `So the key takeaway from ${topic} is to look beyond the obvious, follow the connections, and keep asking thoughtful questions. That is where real understanding begins.`
   };
-  return [openings[kind], ...middle[kind], closing[kind]].join("\\n\\n");
+  return [openings[kind], ...middle[kind], closing[kind]].join("\n\n");
 }
 
 const SCENE_DIRECTIONS = [
