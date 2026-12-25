@@ -15,28 +15,21 @@ function requiredEnv(name) {
   return value.trim();
 }
 
-function pollInterval() {
-  const raw = process.env.WORKER_POLL_INTERVAL_MS || "5000";
+function boundedEnv(name, fallback) {
+  const raw = process.env[name] || String(fallback);
   const value = Number(raw);
-  if (!Number.isInteger(value) || value < 250 || value > 300000) {
-    throw new Error("INVALID_WORKER_POLL_INTERVAL_MS");
-  }
+  if (!Number.isInteger(value) || value < 0) throw new Error(`INVALID_${name}`);
   return value;
-}
-
-function maxJobs() {
-  const raw = process.env.WORKER_MAX_JOBS || "0";
-  const value = Number(raw);
-  if (!Number.isInteger(value) || value < 0) {
-    throw new Error("INVALID_WORKER_MAX_JOBS");
-  }
-  return value === 0 ? Infinity : value;
 }
 
 export async function startWorker() {
   const supabaseUrl = requiredEnv("SUPABASE_URL");
   const serviceRoleKey = requiredEnv("SUPABASE_SERVICE_ROLE_KEY");
   const workerId = requiredEnv("WORKER_ID");
+  const pollInterval = boundedEnv("WORKER_POLL_INTERVAL_MS", 5000);
+  if (pollInterval < 250 || pollInterval > 300000) throw new Error("INVALID_WORKER_POLL_INTERVAL_MS");
+  const configuredMaxJobs = boundedEnv("WORKER_MAX_JOBS", 0);
+  const configuredMaxIdlePolls = boundedEnv("WORKER_MAX_IDLE_POLLS", 0);
   const providerModule = process.env.WORKER_PROVIDER_MODULE?.trim();
   const providerPath = providerModule
     ? (isAbsolute(providerModule) ? providerModule : resolve(process.cwd(), providerModule))
@@ -69,8 +62,9 @@ export async function startWorker() {
       queue,
       workerId,
       processJob,
-      pollIntervalMs: pollInterval(),
-      maxJobs: maxJobs(),
+      pollIntervalMs: pollInterval,
+      maxJobs: configuredMaxJobs || Infinity,
+      maxIdlePolls: configuredMaxIdlePolls || Infinity,
       signal: controller.signal,
       onError: error => {
         const code = typeof error?.message === "string" &&
