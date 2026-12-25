@@ -22,7 +22,7 @@ jobs:
       - name: Install runtime dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake git libcurl4-openssl-dev libssl-dev pkg-config espeak-ng
+          sudo apt-get install -y --no-install-recommends build-essential cmake git libcurl4-openssl-dev libssl-dev pkg-config espeak-ng ffmpeg
       - name: Build llama.cpp multimodal CPU runtime
         run: |
           git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "$RUNNER_TEMP/llama.cpp"
@@ -36,21 +36,23 @@ jobs:
           test -s "$RUNNER_TEMP/audar-model/Audar-ASR-V1-Turbo-Q4_K_M.gguf"
           test -s "$RUNNER_TEMP/audar-model/mmproj-Audar-ASR-V1-Turbo.gguf"
       - name: Generate synthetic Arabic speech and transcribe
+        shell: bash
         run: |
-          espeak-ng -v ar -s 135 -w "$RUNNER_TEMP/synthetic-arabic.wav" "مرحبا، هذا اختبار تجريبي للتعرف على الكلام باللغة العربية."
+          set -o pipefail
+          espeak-ng -v ar -s 135 -w "$RUNNER_TEMP/synthetic-arabic-raw.wav" "مرحبا، هذا اختبار تجريبي للتعرف على الكلام باللغة العربية."
+          ffmpeg -y -i "$RUNNER_TEMP/synthetic-arabic-raw.wav" -ar 16000 -ac 1 -c:a pcm_s16le "$RUNNER_TEMP/synthetic-arabic.wav"
           "$RUNNER_TEMP/llama.cpp/build/bin/llama-mtmd-cli" \
             -m "$RUNNER_TEMP/audar-model/Audar-ASR-V1-Turbo-Q4_K_M.gguf" \
             --mmproj "$RUNNER_TEMP/audar-model/mmproj-Audar-ASR-V1-Turbo.gguf" \
             --audio "$RUNNER_TEMP/synthetic-arabic.wav" \
             -sys "فرّغ الكلام العربي التالي." \
-            -p "استمع إلى الملف الصوتي وأعد كتابة الكلام العربي كما نُطق." \
             --temp 0 -t 4 --no-mmproj-offload 2>&1 | tee "$RUNNER_TEMP/audar-output.log"
           test -s "$RUNNER_TEMP/audar-output.log"
           if ! grep -Eq 'مرحبا|مرحباً|هذا اختبار|اللغة العربية' "$RUNNER_TEMP/audar-output.log"; then
             echo "No recognizable transcription response found in the model output." >&2
             exit 1
           fi
-          echo "Synthetic Arabic audio was submitted in single-turn mode. Inspect the output; this is not a dialect-accuracy benchmark." >> "$GITHUB_STEP_SUMMARY"
+          echo "Synthetic 16 kHz mono Arabic audio was submitted using the official Audar GGUF CLI prompt (without an extra user text prompt). This is not a dialect-accuracy benchmark." >> "$GITHUB_STEP_SUMMARY"
       - name: Upload synthetic test log
         if: always()
         uses: actions/upload-artifact@v4
