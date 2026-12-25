@@ -18,16 +18,20 @@ export async function runWorkerLoop({
   workerId,
   processJob,
   pollIntervalMs = 5000,
+  maxJobs = Infinity,
   signal,
   onError = () => {}
 }) {
   if (!Number.isInteger(pollIntervalMs) || pollIntervalMs < 250 || pollIntervalMs > 300000) {
     throw new Error("INVALID_WORKER_POLL_INTERVAL");
   }
+  if (!(maxJobs === Infinity || (Number.isInteger(maxJobs) && maxJobs > 0))) {
+    throw new Error("INVALID_WORKER_MAX_JOBS");
+  }
   if (typeof onError !== "function") throw new Error("INVALID_WORKER_ERROR_HANDLER");
 
   let processedJobs = 0;
-  while (!signal?.aborted) {
+  while (!signal?.aborted && processedJobs < maxJobs) {
     try {
       const result = await runWorkerOnce({ queue, workerId, processJob });
       if (result.claimed) {
