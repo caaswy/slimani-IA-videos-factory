@@ -156,8 +156,6 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       }));
     },
 
-    ,
-
     async deleteProject({ userId, accessToken, projectId }) {
       if (typeof userId !== "string" || !UUID.test(userId) || typeof projectId !== "string" || !UUID.test(projectId)) {
         const error = new Error("INVALID_PROJECT_REFERENCE"); error.statusCode = 400; throw error;
@@ -216,7 +214,7 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
         const error = new Error("PROJECT_RECORD_DELETE_FAILED"); error.statusCode = 503; throw error;
       }
       return { id: projectId, deletedSourceFiles: sourceRows.length, deletedOutputFiles: outputPaths.length };
-    }
+    },
 
     async deleteSourceVideo({ userId, accessToken, projectId, sourceVideoId }) {
       if (typeof userId !== "string" || !UUID.test(userId) || typeof projectId !== "string" || !UUID.test(projectId) || typeof sourceVideoId !== "string" || !UUID.test(sourceVideoId)) {
