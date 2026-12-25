@@ -76,7 +76,7 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
         body: { owner_id: userId, project_id: projectId, source_video_id: sourceVideoId, status: "queued" }
       });
       if (!Array.isArray(rows) || rows.length !== 1) throw new Error("DATABASE_INVALID_RESPONSE");
-      return this.mapVideoAnalysis(rows[0]);
+      return { id: rows[0].id, projectId: rows[0].project_id, sourceVideoId: rows[0].source_video_id, status: rows[0].status, createdAt: rows[0].created_at };
     },
 
     async getSourceVideoAnalysis({ userId, accessToken, projectId }) {
