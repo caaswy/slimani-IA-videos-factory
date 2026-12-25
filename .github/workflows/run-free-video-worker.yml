@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   worker:
-    name: Process approved video jobs
+    name: Process one approved video job
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -33,12 +33,13 @@ jobs:
           python3 -m venv /opt/edge-tts-venv
           /opt/edge-tts-venv/bin/pip install --no-cache-dir edge-tts
 
-      - name: Run worker
+      - name: Run worker once
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           WORKER_ID: github-actions-worker
           WORKER_POLL_INTERVAL_MS: "5000"
+          WORKER_MAX_JOBS: "1"
           EDGE_TTS_PYTHON: /opt/edge-tts-venv/bin/python
           EDGE_TTS_VOICE: en-US-AriaNeural
         run: |
