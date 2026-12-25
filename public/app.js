@@ -197,6 +197,50 @@ function renderProjects(projects) {
     const deleteButton = element("button", "secondary upload-button", "Delete source video");
     deleteButton.type = "button";
     deleteButton.hidden = true;
+    const analysisButton = element("button", "secondary upload-button", "Analyse original video");
+    analysisButton.type = "button";
+    analysisButton.hidden = true;
+    const analysisStatus = element("p", "status", "Upload a source video before starting analysis.");
+    const analysisRunLink = element("a", "secondary upload-button", "Run free analysis worker in GitHub Actions");
+    analysisRunLink.href = "https://github.com/caaswy/slimani-IA-videos-factory/actions/workflows/run-source-video-analysis.yml";
+    analysisRunLink.target = "_blank";
+    analysisRunLink.rel = "noopener noreferrer";
+    analysisRunLink.hidden = true;
+    const analysisOutput = element("div", "plan-preview");
+    const refreshAnalysis = async () => {
+      const result = await api(`/api/projects/${project.id}/source-video/analysis`);
+      const analysis = result.analysis;
+      if (!analysis) return;
+      analysisStatus.textContent = `Source analysis: ${analysis.status}${analysis.errorCode ? " · " + analysis.errorCode : ""}`;
+      if (analysis.status === "queued" || analysis.status === "processing") analysisRunLink.hidden = false;
+      if (analysis.status === "completed") {
+        analysisRunLink.hidden = true;
+        analysisOutput.replaceChildren(element("h4", "", "Detected speech transcript"));
+        analysisOutput.append(element("p", "plan-narration", analysis.transcript || ""));
+        analysisOutput.append(element("h4", "", "What appears in the video"));
+        analysisOutput.append(element("p", "", analysis.visualSummary || ""));
+        for (const frame of analysis.frames || []) {
+          analysisOutput.append(element("p", "muted", `At ${frame.timestampSeconds}s: ${frame.caption}`));
+        }
+        planStatus.textContent = "Speech and visual analysis are ready. Grounded script and scene-plan generation is the next development stage.";
+      }
+    };
+    analysisButton.addEventListener("click", async () => {
+      const sourceVideoId = analysisButton.dataset.sourceVideoId;
+      if (!sourceVideoId) return;
+      analysisButton.disabled = true;
+      analysisStatus.textContent = "Queueing speech and visual analysis…";
+      try {
+        const result = await api(`/api/projects/${project.id}/source-video/analysis`, {
+          method: "POST", body: JSON.stringify({ sourceVideoId })
+        });
+        analysisStatus.textContent = `Analysis request ${result.analysis.id} queued. Open the worker workflow below.`;
+        analysisRunLink.hidden = false;
+      } catch (error) {
+        analysisStatus.textContent = `Could not queue analysis: ${error.message}`;
+      } finally { analysisButton.disabled = false; }
+    });
+
     deleteButton.addEventListener("click", async () => {
       const sourceVideoId = deleteButton.dataset.sourceVideoId;
       if (!sourceVideoId || !window.confirm("Delete the original source video from cloud storage? This cannot be undone.")) return;
@@ -226,7 +270,7 @@ function renderProjects(projects) {
       fileInput.disabled = true;
       try {
         const sourceVideo = await uploadSourceVideo(project, file, uploadStatus);
-        if (sourceVideo?.id) { deleteButton.dataset.sourceVideoId = sourceVideo.id; deleteButton.hidden = false; }
+        if (sourceVideo?.id) { deleteButton.dataset.sourceVideoId = sourceVideo.id; deleteButton.hidden = false; analysisButton.dataset.sourceVideoId = sourceVideo.id; analysisButton.hidden = false; }
       } catch (error) {
         uploadStatus.textContent = `Upload failed: ${error.message}`;
         uploadStatus.classList.add("error");
@@ -345,7 +389,7 @@ function renderProjects(projects) {
         planButton.disabled = false;
       }
     });
-    card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, jobStatus, outputPanel);
+    card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, analysisButton, analysisStatus, analysisRunLink, analysisOutput, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, jobStatus, outputPanel);
     projectList.append(card);
     loadJobs();
     api(`/api/projects/${project.id}/source-videos`).then(data => {
@@ -353,7 +397,10 @@ function renderProjects(projects) {
       if (sourceVideo?.id) {
         deleteButton.dataset.sourceVideoId = sourceVideo.id;
         deleteButton.hidden = false;
+        analysisButton.dataset.sourceVideoId = sourceVideo.id;
+        analysisButton.hidden = false;
         uploadStatus.textContent = `Uploaded source video: ${sourceVideo.fileName}`;
+        refreshAnalysis().catch(error => { analysisStatus.textContent = `Could not load analysis status: ${error.message}`; });
       }
     }).catch(error => {
       if (error.message !== "INVALID_OR_EXPIRED_TOKEN" && error.message !== "AUTHENTICATION_REQUIRED") {
