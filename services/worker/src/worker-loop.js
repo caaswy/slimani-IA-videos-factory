@@ -43,7 +43,18 @@ export async function runWorkerLoop({
       const result = await runWorkerOnce({ queue, workerId, processJob });
       if (result.claimed) {
         processedJobs += 1;
-        if (result.completed !== true) failedJobs += 1;
+        if (result.completed !== true) {
+          failedJobs += 1;
+          const code = typeof result.errorCode === "string" &&
+            /^[A-Z][A-Z0-9_]{2,99}$/.test(result.errorCode)
+            ? result.errorCode
+            : "WORKER_PROCESSING_FAILED";
+          try {
+            onError(new Error(code));
+          } catch {
+            // Logging callbacks must not terminate the worker loop.
+          }
+        }
         idlePolls = 0;
         continue;
       }
