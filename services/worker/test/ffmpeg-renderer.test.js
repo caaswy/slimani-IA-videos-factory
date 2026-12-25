@@ -21,15 +21,24 @@ test("FFmpeg renderer assembles validated media with cinematic motion and master
     await chmod(executable, 0o755);
     const renderMp4 = createFfmpegRenderer({ executable, timeoutMs: 5000 });
     const bytes = await renderMp4({
-      visuals: [{ bytes: new Uint8Array(16), mimeType: "image/png" }],
+      visuals: [
+        { bytes: new Uint8Array(16), mimeType: "image/png" },
+        { bytes: new Uint8Array(16), mimeType: "image/png" }
+      ],
       audio: { bytes: new Uint8Array(16), mimeType: "audio/wav" },
-      scenes: [{ startSeconds: 0, endSeconds: 15 }],
+      scenes: [
+        { startSeconds: 0, endSeconds: 7.5 },
+        { startSeconds: 7.5, endSeconds: 15 }
+      ],
       durationSeconds: 15
     });
     assert.equal(bytes.byteLength, 16);
     assert.equal(Buffer.from(bytes).toString("ascii", 4, 8), "ftyp");
     const args = await readFile(argsPath, "utf8");
     assert.match(args, /zoompan=/);
+    assert.match(args, /xfade=transition=fade:duration=0.600:offset=6.900/);
+    assert.match(args, /null\[outv\]/);
+    assert.doesNotMatch(args, /concat=n=/);
     assert.match(args, /loudnorm=/);
     assert.match(args, /afade=t=in/);
     assert.match(args, /afade=t=out/);
