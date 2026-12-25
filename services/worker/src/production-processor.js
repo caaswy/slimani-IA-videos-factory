@@ -22,15 +22,22 @@ function validatePlan(plan, job) {
       plan.scenes.length < 1 || plan.scenes.length > 10) {
     throw new Error("APPROVED_SOURCE_FREE_PLAN_REQUIRED");
   }
+
+  let expectedStart = 0;
   for (const scene of plan.scenes) {
     if (!scene || typeof scene.visualPrompt !== "string" ||
         !scene.visualPrompt.trim() ||
         !Number.isFinite(scene.startSeconds) ||
         !Number.isFinite(scene.endSeconds) ||
-        scene.startSeconds < 0 || scene.endSeconds <= scene.startSeconds ||
+        scene.startSeconds !== expectedStart ||
+        scene.endSeconds <= scene.startSeconds ||
         scene.endSeconds > plan.durationSeconds) {
-      throw new Error("INVALID_PRODUCTION_SCENE");
+      throw new Error("INVALID_PRODUCTION_SCENE_TIMELINE");
     }
+    expectedStart = scene.endSeconds;
+  }
+  if (expectedStart !== plan.durationSeconds) {
+    throw new Error("INVALID_PRODUCTION_SCENE_TIMELINE");
   }
 }
 
@@ -96,7 +103,7 @@ export function createProductionProcessor(dependencies) {
       rendered
     });
     if (typeof outputStoragePath !== "string" ||
-        !/^outputs\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.mp4$/i.test(outputStoragePath)) {
+        !/^outputs\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}\\.mp4$/i.test(outputStoragePath)) {
       throw new Error("INVALID_OUTPUT_STORAGE_PATH");
     }
     await reportProgress({ currentStep: "render", progress: 98 });
