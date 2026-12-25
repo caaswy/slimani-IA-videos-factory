@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Translate one completed Arabic source transcript to English with the free Argos model."""
 import os
+import time
 from datetime import datetime, timezone
 import requests
 import argostranslate.package
@@ -15,6 +16,7 @@ HEADERS = {
     "Prefer": "return=representation",
 }
 TIMEOUT = 90
+TRANSIENT_HTTP_STATUSES = {429, 500, 502, 503, 504}
 
 
 def api(method, path, **kwargs):
@@ -42,6 +44,24 @@ def install_arabic_english_model():
     return translator
 
 
+def translate_chunk_with_retry(translator, chunk):
+    """Retry transient Stanza resource-server errors during Argos' lazy initialization."""
+    for attempt in range(5):
+        try:
+            return translator.translate(chunk).strip()
+        except requests.exceptions.HTTPError as error:
+            status = error.response.status_code if error.response is not None else None
+            if status not in TRANSIENT_HTTP_STATUSES or attempt == 4:
+                raise
+            delay = min(5 * (2 ** attempt), 30)
+            print(
+                f"ARGOS_RESOURCE_DOWNLOAD_RETRY status={status} "
+                f"attempt={attempt + 1}/5 wait_seconds={delay}",
+                flush=True,
+            )
+            time.sleep(delay)
+
+
 def translate_in_chunks(translator, text):
     # Keep chunks modest for the local neural model; preserve paragraph boundaries.
     paragraphs = [p.strip() for p in text.splitlines() if p.strip()]
@@ -64,7 +84,7 @@ def translate_in_chunks(translator, text):
             current = candidate
     if current:
         chunks.append(current)
-    translated = [translator.translate(chunk).strip() for chunk in chunks]
+    translated = [translate_chunk_with_retry(translator, chunk) for chunk in chunks]
     result = "\n\n".join(part for part in translated if part)
     if len(result) < 20:
         raise RuntimeError("TRANSLATION_OUTPUT_TOO_SHORT")
