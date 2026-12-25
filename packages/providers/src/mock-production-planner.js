@@ -56,7 +56,7 @@ export function createDraftProductionPlan({ title, durationSeconds = 60 }) {
     "The key idea is to look beyond the obvious. Consider the connections, the changes, and the details that are easy to miss.",
     "When these pieces come together, a clearer story begins to emerge. It is a useful reminder that the most important insight often comes from seeing the whole picture.",
     `So the takeaway is simple: ${topic} deserves a closer look. Keep asking questions, examine the details, and follow the evidence.`
-  ].join("\\n\\n");
+  ].join("\n\n");
 
   return Object.freeze({
     status: "draft_preview",
