@@ -156,6 +156,68 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       }));
     },
 
+    ,
+
+    async deleteProject({ userId, accessToken, projectId }) {
+      if (typeof userId !== "string" || !UUID.test(userId) || typeof projectId !== "string" || !UUID.test(projectId)) {
+        const error = new Error("INVALID_PROJECT_REFERENCE"); error.statusCode = 400; throw error;
+      }
+      const projectQuery = new URLSearchParams({ select: "id", id: `eq.${projectId}`, owner_id: `eq.${userId}` });
+      const projectRows = await request("projects", `?${projectQuery}`, { accessToken });
+      if (!Array.isArray(projectRows) || projectRows.length !== 1) {
+        const error = new Error("PROJECT_NOT_FOUND"); error.statusCode = 404; throw error;
+      }
+
+      const sourceQuery = new URLSearchParams({ select: "storage_path", project_id: `eq.${projectId}`, owner_id: `eq.${userId}` });
+      const sourceRows = await request("source_videos", `?${sourceQuery}`, { accessToken });
+      const jobsQuery = new URLSearchParams({ select: "id,output_storage_path", project_id: `eq.${projectId}`, owner_id: `eq.${userId}` });
+      const jobRows = await request("production_jobs", `?${jobsQuery}`, { accessToken });
+      if (!Array.isArray(sourceRows) || !Array.isArray(jobRows)) throw new Error("DATABASE_INVALID_RESPONSE");
+
+      const sourcePrefix = `${userId}/${projectId}`;
+      const sourcePaths = sourceRows.map(row => row.storage_path);
+      for (const objectPath of sourcePaths) {
+        if (typeof objectPath !== "string" || !objectPath.startsWith(sourcePrefix + "/")) {
+          throw new Error("INVALID_SOURCE_VIDEO_STORAGE_PATH");
+        }
+      }
+      const outputPaths = jobRows.filter(row => row.output_storage_path).map(row => row.output_storage_path);
+      for (const objectPath of outputPaths) {
+        if (typeof objectPath !== "string" || !/^outputs\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.mp4$/i.test(objectPath) ||
+            !objectPath.startsWith(`outputs/${projectId}/`)) {
+          throw new Error("INVALID_PRODUCTION_OUTPUT_STORAGE_PATH");
+        }
+      }
+
+      async function removeStorageObjects(bucket, prefixes) {
+        if (!prefixes.length) return;
+        let response;
+        try {
+          response = await fetchImpl(`${endpoint}/storage/v1/object/${bucket}`, {
+            method: "DELETE",
+            headers: { apikey: anonKey, authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+            body: JSON.stringify({ prefixes }),
+            signal: AbortSignal.timeout(15000)
+          });
+        } catch {
+          const error = new Error("PROJECT_STORAGE_CLEANUP_UNAVAILABLE"); error.statusCode = 503; throw error;
+        }
+        if (!response.ok) {
+          const error = new Error("PROJECT_STORAGE_CLEANUP_FAILED"); error.statusCode = response.status >= 500 ? 503 : response.status; throw error;
+        }
+      }
+
+      // Remove cloud files first. If storage cleanup fails, keep the project and its database records for a safe retry.
+      if (sourceRows.length) await removeStorageObjects("source-videos", [sourcePrefix]);
+      if (outputPaths.length) await removeStorageObjects("production-outputs", outputPaths);
+
+      const deleted = await request("projects", `?id=eq.${projectId}&owner_id=eq.${userId}`, { accessToken, method: "DELETE" });
+      if (!Array.isArray(deleted) || deleted.length !== 1) {
+        const error = new Error("PROJECT_RECORD_DELETE_FAILED"); error.statusCode = 503; throw error;
+      }
+      return { id: projectId, deletedSourceFiles: sourceRows.length, deletedOutputFiles: outputPaths.length };
+    }
+
     async deleteSourceVideo({ userId, accessToken, projectId, sourceVideoId }) {
       if (typeof userId !== "string" || !UUID.test(userId) || typeof projectId !== "string" || !UUID.test(projectId) || typeof sourceVideoId !== "string" || !UUID.test(sourceVideoId)) {
         const error = new Error("INVALID_SOURCE_VIDEO_REFERENCE"); error.statusCode = 400; throw error;
