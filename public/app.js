@@ -206,13 +206,22 @@ function renderProjects(projects) {
     analysisRunLink.target = "_blank";
     analysisRunLink.rel = "noopener noreferrer";
     analysisRunLink.hidden = true;
+    const analysisRefreshButton = element("button", "secondary upload-button", "Refresh analysis status");
+    analysisRefreshButton.type = "button";
+    analysisRefreshButton.hidden = true;
+    analysisRefreshButton.addEventListener("click", async () => {
+      analysisRefreshButton.disabled = true;
+      try { await refreshAnalysis(); }
+      catch (error) { analysisStatus.textContent = "Could not refresh analysis: " + error.message; }
+      finally { analysisRefreshButton.disabled = false; }
+    });
     const analysisOutput = element("div", "plan-preview");
     const refreshAnalysis = async () => {
       const result = await api(`/api/projects/${project.id}/source-video/analysis`);
       const analysis = result.analysis;
       if (!analysis) return;
       analysisStatus.textContent = `Source analysis: ${analysis.status}${analysis.errorCode ? " · " + analysis.errorCode : ""}`;
-      if (analysis.status === "queued" || analysis.status === "processing") analysisRunLink.hidden = false;
+      if (analysis.status === "queued" || analysis.status === "processing") { analysisRunLink.hidden = false; analysisRefreshButton.hidden = false; analysisButton.hidden = true; }
       if (analysis.status === "completed") {
         analysisRunLink.hidden = true;
         analysisOutput.replaceChildren(element("h4", "", "Detected speech transcript"));
@@ -279,9 +288,10 @@ function renderProjects(projects) {
         uploadButton.disabled = !fileInput.files?.[0];
       }
     });
-    const planButton = element("button", "secondary upload-button", "Create draft production plan");
+    const planButton = element("button", "secondary upload-button", "Draft plan generation not ready");
     planButton.type = "button";
-    const planStatus = element("p", "status", "Create a draft English script and original scene outline from this project's title.");
+    planButton.disabled = true;
+    const planStatus = element("p", "status", "Generic title-only plans are disabled. The next stage will create a grounded script from completed speech and visual analysis.");
     const planOutput = element("div", "plan-preview");
     const approvePlanButton = element("button", "primary upload-button", "Approve this production plan");
     approvePlanButton.type = "button";
@@ -389,7 +399,7 @@ function renderProjects(projects) {
         planButton.disabled = false;
       }
     });
-    card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, analysisButton, analysisStatus, analysisRunLink, analysisOutput, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, jobStatus, outputPanel);
+    card.append(heading, meta, note, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, analysisButton, analysisStatus, analysisRunLink, analysisRefreshButton, analysisOutput, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, jobStatus, outputPanel);
     projectList.append(card);
     loadJobs();
     api(`/api/projects/${project.id}/source-videos`).then(data => {
