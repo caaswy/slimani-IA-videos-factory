@@ -126,6 +126,25 @@ export const server = createServer(async (request, response) => {
       return json(response, 200, result);
     }
 
+    const sourceVideoAnalysisRoute = /^\\/api\\/projects\\/([0-9a-f-]{36})\\/source-video\\/analysis$/i.exec(url.pathname);
+    if (sourceVideoAnalysisRoute && (request.method === "POST" || request.method === "GET")) {
+      if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
+      const identity = await supabaseAuth.authenticate(request);
+      const projectId = sourceVideoAnalysisRoute[1];
+      if (request.method === "POST") {
+        const body = await readJson(request);
+        const analysis = await supabaseProjects.createSourceVideoAnalysis({
+          userId: identity.id, accessToken: identity.accessToken,
+          projectId, sourceVideoId: body.sourceVideoId
+        });
+        return json(response, 202, { analysis, notice: "Analysis queued. Run the free source-video analysis workflow in GitHub Actions to process it." });
+      }
+      const analysis = await supabaseProjects.getSourceVideoAnalysis({
+        userId: identity.id, accessToken: identity.accessToken, projectId
+      });
+      return json(response, 200, { analysis });
+    }
+
     const productionPlanRoute = /^\/api\/projects\/([0-9a-f-]{36})\/plan$/i.exec(url.pathname);
     if (request.method === "POST" && productionPlanRoute) {
       if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
@@ -141,9 +160,21 @@ export const server = createServer(async (request, response) => {
       if (!sourceVideos.length) {
         return json(response, 409, { error: "SOURCE_VIDEO_REQUIRED_FOR_ANALYSIS" });
       }
+      const analysis = await supabaseProjects.getSourceVideoAnalysis({
+        userId: identity.id, accessToken: identity.accessToken, projectId: project.id
+      });
+      if (!analysis || analysis.status !== "completed" ||
+          !analysis.transcript || !analysis.visualSummary || !Array.isArray(analysis.frames) || analysis.frames.length < 2) {
+        return json(response, 409, {
+          error: "SOURCE_VIDEO_ANALYSIS_NOT_READY",
+          analysisStatus: analysis?.status || "not_started",
+          notice: "Production is paused until both speech transcription and visual frame analysis are complete."
+        });
+      }
       return json(response, 503, {
-        error: "SOURCE_VIDEO_ANALYSIS_NOT_READY",
-        notice: "Production is paused: the original video must be transcribed and analysed before a plan can be created."
+        error: "GROUNDED_PLAN_GENERATION_NOT_READY",
+        analysisId: analysis.id,
+        notice: "Source analysis is complete. Grounded script and scene-plan generation is the next stage; no generic plan will be created."
       });
     }
 
