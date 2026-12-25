@@ -17,10 +17,6 @@ export async function runWorkerOnce({ queue, workerId, processJob }) {
   const job = await queue.claimNext(workerId);
   if (!job) return { claimed: false };
 
-  if (job.sourceVideoUsed !== false) {
-    throw new Error("WORKER_SOURCE_VIDEO_MUST_NOT_BE_USED");
-  }
-
   let heartbeatFailed = false;
   let heartbeatInFlight = false;
   const sendHeartbeat = async () => {
@@ -41,6 +37,11 @@ export async function runWorkerOnce({ queue, workerId, processJob }) {
   heartbeatTimer.unref?.();
 
   try {
+    // The job is already claimed: route every post-claim rejection through
+    // the failure finalizer so an invalid job cannot remain leased.
+    if (job.sourceVideoUsed !== false) {
+      throw new Error("WORKER_SOURCE_VIDEO_MUST_NOT_BE_USED");
+    }
     await sendHeartbeat();
     if (heartbeatFailed) throw new Error("WORKER_JOB_LEASE_LOST");
     const result = await processJob(job, {
