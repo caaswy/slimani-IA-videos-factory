@@ -9,7 +9,7 @@ function classifyTopic(topic) {
   if (/history|ancient|civilization|empire|war|historical|past|origins/.test(value)) return "history";
   if (/space|planet|universe|ocean|animal|wildlife|nature|earth|climate|volcano|ocean/.test(value)) return "nature";
   if (/science|physics|biology|brain|human body|quantum|energy|scientific|chemistry/.test(value)) return "science";
-  if (/technology|artificial intelligence|\bai\b|robot|computer|internet|future|innovation/.test(value)) return "technology";
+  if (/technology|artificial intelligence|\bai\b|robot|computer|internet|innovation/.test(value)) return "technology";
   if (/life of|biography|\bwho was\b|\bwho is\b|inventor|scientist|leader/.test(value)) return "biography";
   return "general";
 }
