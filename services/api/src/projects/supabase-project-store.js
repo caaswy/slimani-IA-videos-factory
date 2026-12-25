@@ -160,6 +160,18 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       if (typeof userId !== "string" || !UUID.test(userId) || typeof projectId !== "string" || !UUID.test(projectId)) {
         const error = new Error("INVALID_PROJECT_REFERENCE"); error.statusCode = 400; throw error;
       }
+      // Reserve deletion atomically in PostgreSQL. The RPC locks the project row,
+      // rejects active jobs, and prevents new jobs/worker claims from racing deletion.
+      const reservation = await request("rpc/reserve_project_deletion", "", {
+        accessToken, method: "POST", body: { p_project_id: projectId }
+      });
+      if (reservation !== true) {
+        const error = new Error(reservation === false ? "PROJECT_HAS_ACTIVE_PRODUCTION" : "PROJECT_DELETION_RESERVATION_FAILED");
+        error.statusCode = reservation === false ? 409 : 503;
+        throw error;
+      }
+
+      try {
       const projectQuery = new URLSearchParams({ select: "id", id: `eq.${projectId}`, owner_id: `eq.${userId}` });
       const projectRows = await request("projects", `?${projectQuery}`, { accessToken });
       if (!Array.isArray(projectRows) || projectRows.length !== 1) {
@@ -250,6 +262,15 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
         const error = new Error("PROJECT_RECORD_DELETE_FAILED"); error.statusCode = 503; throw error;
       }
       return { id: projectId, deletedSourceFiles: sourceRows.length, deletedOutputFiles: outputPaths.length };
+      } catch (error) {
+        // A failed storage cleanup must leave the project retryable, not stuck in deleting state.
+        try {
+          await request("rpc/release_project_deletion", "", {
+            accessToken, method: "POST", body: { p_project_id: projectId }
+          });
+        } catch { /* fail closed: the reservation remains and can be retried safely */ }
+        throw error;
+      }
     },
 
     async deleteSourceVideo({ userId, accessToken, projectId, sourceVideoId }) {
