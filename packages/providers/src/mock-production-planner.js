@@ -1,7 +1,70 @@
 const MAX_DURATION_SECONDS = 900;
 
 function cleanTitle(value) {
-  return String(value || "").replace(/[<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+  return String(value || "").replace(/[<>]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 120);
+}
+
+function classifyTopic(topic) {
+  const value = topic.toLowerCase();
+  if (/history|ancient|civilization|empire|war|historical|past|origins/.test(value)) return "history";
+  if (/space|planet|universe|ocean|animal|wildlife|nature|earth|climate|volcano|ocean/.test(value)) return "nature";
+  if (/science|physics|biology|brain|human body|quantum|energy|scientific|chemistry/.test(value)) return "science";
+  if (/technology|artificial intelligence|\bai\b|robot|computer|internet|future|innovation/.test(value)) return "technology";
+  if (/life of|biography|\bwho was\b|\bwho is\b|inventor|scientist|leader/.test(value)) return "biography";
+  return "general";
+}
+
+function createNarration(topic) {
+  const kind = classifyTopic(topic);
+  const openings = {
+    history: `Imagine standing at the edge of a moment that changed the course of history. What made ${topic} so significant, and what can its story still teach us today?`,
+    nature: `Look closer at ${topic}, and an extraordinary story begins to unfold. What is happening beneath the surface, and why does it matter to the world around us?`,
+    science: `One question can change the way we see the world: what is really happening in ${topic}? The answer begins with a few ideas worth exploring.`,
+    technology: `Something is changing the way we live, work, and think. To understand ${topic}, we need to look beyond the headlines and see how the pieces fit together.`,
+    biography: `Every remarkable life is shaped by choices, challenges, and turning points. The story of ${topic} invites us to look beyond the name and understand the journey.`,
+    general: `What is the real story behind ${topic}? There is more to this subject than the first impression suggests, and the most interesting part is how its details connect.`
+  };
+  const middle = {
+    history: [
+      `To understand ${topic}, begin with the world in which the story took shape. The people, pressures, and circumstances around an event can be just as important as the event itself.`,
+      "Then look at the turning points. Decisions rarely happen in isolation; each one can create consequences that reach far beyond the moment.",
+      "The wider picture helps separate lasting significance from the details that are easy to forget. It also reminds us that history is shaped by people living with uncertainty."
+    ],
+    nature: [
+      `The story of ${topic} is connected to a much larger system. Small changes can influence other parts of that system, sometimes in ways that are difficult to see at first.`,
+      "Follow the connections: the environment, the living things within it, and the conditions that allow change to happen. Each part helps explain the whole.",
+      "The deeper lesson is about balance and interdependence. What happens in one place can matter far beyond what we can see."
+    ],
+    science: [
+      `A useful way to explore ${topic} is to start with the basic principle, then ask what evidence supports it. Clear explanations begin with simple questions.`,
+      "Next, connect the mechanism to its effects. When we understand how one part influences another, a complicated idea becomes easier to follow.",
+      "Science moves forward by testing explanations, questioning assumptions, and improving what we know. That process is as important as any single discovery."
+    ],
+    technology: [
+      `The important question about ${topic} is not only what it can do, but what problem it is designed to solve. Purpose gives technology its meaning.`,
+      "Consider how the underlying idea becomes something people can actually use. Design, access, reliability, and real-world consequences all shape the result.",
+      "Every new capability brings choices. Understanding both the opportunities and the limitations gives us a more useful view of what may come next."
+    ],
+    biography: [
+      `To understand ${topic}, look at the circumstances that shaped the journey. Background, opportunity, setbacks, and personal decisions can all influence what comes next.`,
+      "The defining moments are not always the most public ones. Often, progress comes through persistence, difficult choices, and lessons learned along the way.",
+      "Looking at the wider legacy means asking what changed, who was affected, and which parts of the story continue to matter."
+    ],
+    general: [
+      `A good starting point for understanding ${topic} is to identify its central idea and the context around it. Without that context, individual details can be misleading.`,
+      "Now consider the main elements one by one. Notice how they relate, where the important questions remain, and which details deserve a closer look.",
+      "When the connections become clear, the subject is easier to understand. The aim is not simply to collect facts, but to see the bigger picture."
+    ]
+  };
+  const closing = {
+    history: `The story of ${topic} is more than a record of what happened. It is an invitation to understand how choices shape the world we inherit.`,
+    nature: `The story of ${topic} reminds us that the natural world is connected, dynamic, and worth understanding. The more closely we look, the more there is to discover.`,
+    science: `The most valuable result of exploring ${topic} is a better question, supported by evidence. Curiosity is where understanding begins.`,
+    technology: `The future of ${topic} will be shaped not just by what becomes possible, but by the decisions people make about how to use it.`,
+    biography: `Ultimately, the story of ${topic} is about more than one person. It is about the choices, challenges, and ideas that leave a mark beyond a lifetime.`,
+    general: `So the key takeaway from ${topic} is to look beyond the obvious, follow the connections, and keep asking thoughtful questions. That is where real understanding begins.`
+  };
+  return [openings[kind], ...middle[kind], closing[kind]].join("\\n\\n");
 }
 
 const SCENE_DIRECTIONS = [
@@ -51,24 +114,16 @@ export function createDraftProductionPlan({ title, durationSeconds = 60 }) {
     };
   });
 
-  const narration = [
-    `What makes ${topic} worth understanding? The answer is more interesting than it first appears.`,
-    "To understand it, start with the bigger picture. Every detail has a context, and that context helps explain why this subject matters.",
-    "The key idea is to look beyond the obvious. Consider the connections, the changes, and the details that are easy to miss.",
-    "When these pieces come together, a clearer story begins to emerge. It is a useful reminder that the most important insight often comes from seeing the whole picture.",
-    `So the takeaway is simple: ${topic} deserves a closer look. Keep asking questions, examine the details, and follow the evidence.`
-  ].join("\n\n");
-
   return Object.freeze({
     status: "draft_preview",
-    provider: "deterministic-mock",
+    provider: "deterministic-topic-script",
     title: topic,
     language: "en",
     durationSeconds,
     sourceVideoUsed: false,
     requiresUserApproval: true,
-    notice: "Draft preview only. This plan is based on the project title, not AI analysis of the uploaded source video. No images, audio, or MP4 have been generated.",
-    narration,
+    notice: "Draft preview only. The script is tailored to the project title using topic-aware templates; it is not factual AI research or analysis of the uploaded source video. Verify factual claims before approval. No images, audio, or MP4 have been generated.",
+    narration: createNarration(topic),
     scenes
   });
 }
