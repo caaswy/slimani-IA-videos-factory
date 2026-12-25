@@ -464,6 +464,8 @@ function renderProjects(projects) {
         analysisButton.dataset.sourceVideoId = sourceVideo.id;
         analysisButton.hidden = false;
         uploadStatus.textContent = `Uploaded source video: ${sourceVideo.fileName}`;
+        updateStage("upload", "Source video uploaded", false, "Uploaded");
+        updateStage("analysis", "Ready to analyse", true, "Analyse video", () => analysisButton.click());
         refreshAnalysis().catch(error => { analysisStatus.textContent = `Could not load analysis status: ${error.message}`; });
       }
     }).catch(error => {
