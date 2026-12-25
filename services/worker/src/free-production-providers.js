@@ -49,7 +49,7 @@ export function createFreeProductionProviders({
   fetchImpl = fetch,
   pythonExecutable = process.env.EDGE_TTS_PYTHON || "/opt/edge-tts-venv/bin/python",
   ttsScript = new URL("./scripts/generate_edge_tts.py", import.meta.url).pathname,
-  voice = process.env.EDGE_TTS_VOICE || "en-US-AriaNeural",
+  voice = process.env.EDGE_TTS_VOICE || "en-US-ChristopherNeural",
   imageIntervalMs = IMAGE_INTERVAL_MS,
   sleepImpl = sleep
 } = {}) {
