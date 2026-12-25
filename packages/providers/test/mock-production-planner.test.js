@@ -36,3 +36,24 @@ test("draft plan caps scene count for long projects", () => {
   assert.equal(plan.scenes[0].startSeconds, 0);
   assert.equal(plan.scenes.at(-1).endSeconds, 900);
 });
+
+
+test("topic-aware scripts use distinct documentary structures without inventing specific facts", () => {
+  const history = createDraftProductionPlan({ title: "The hidden history of Rome", durationSeconds: 60 });
+  const science = createDraftProductionPlan({ title: "How the human brain works", durationSeconds: 60 });
+  assert.match(history.narration, /moment that changed the course of history/i);
+  assert.match(history.narration, /world we inherit/i);
+  assert.match(science.narration, /what is really happening/i);
+  assert.match(science.narration, /supported by evidence/i);
+  assert.notEqual(history.narration, science.narration);
+  assert.equal(history.provider, "deterministic-topic-script");
+  assert.match(history.notice, /not factual AI research/i);
+  assert.equal(history.narration.split(/\\n\\n/).length, 5);
+});
+
+test("general topics receive a subject-specific hook and a clear conclusion", () => {
+  const plan = createDraftProductionPlan({ title: "The future of cities", durationSeconds: 45 });
+  assert.match(plan.narration, /real story behind The future of cities/i);
+  assert.match(plan.narration, /key takeaway from The future of cities/i);
+  assert.equal(plan.scenes.length, 3);
+});
