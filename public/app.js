@@ -163,6 +163,25 @@ function renderProjects(projects) {
     const heading = element("div", "project-card-heading");
     heading.append(element("h3", "", project.title));
     heading.append(element("span", "status-tag", project.status));
+    const deleteProjectButton = element("button", "danger-button", "Delete project");
+    deleteProjectButton.type = "button";
+    deleteProjectButton.setAttribute("aria-label", `Permanently delete project ${project.title} and all its files`);
+    deleteProjectButton.addEventListener("click", async () => {
+      const confirmed = window.confirm(`Permanently delete "${project.title}" and ALL associated cloud files, plans, jobs, generated MP4s and source videos? This cannot be undone.`);
+      if (!confirmed) return;
+      deleteProjectButton.disabled = true;
+      deleteProjectButton.textContent = "Deleting…";
+      try {
+        await api(`/api/projects/${project.id}`, { method: "DELETE" });
+        await loadProjects();
+      } catch (error) {
+        deleteProjectButton.disabled = false;
+        deleteProjectButton.textContent = "Delete project";
+        uploadStatus.textContent = `Project deletion failed: ${error.message}. No project record was intentionally removed before cloud cleanup completed.`;
+        uploadStatus.classList.add("error");
+      }
+    });
+    heading.append(deleteProjectButton);
     const meta = element("p", "project-meta",
       `${Math.round(project.durationSeconds / 60 * 10) / 10} min · English narration · Created ${new Date(project.createdAt).toLocaleString()}`);
     const note = element("p", "project-note", "The original video is used only to understand its topic. It will not be used as footage in the final video.");
