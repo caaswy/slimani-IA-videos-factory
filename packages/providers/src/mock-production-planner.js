@@ -60,9 +60,9 @@ function createNarration(topic) {
     history: `The story of ${topic} is more than a record of what happened. It is an invitation to understand how choices shape the world we inherit.`,
     nature: `The story of ${topic} reminds us that the natural world is connected, dynamic, and worth understanding. The more closely we look, the more there is to discover.`,
     science: `The most valuable result of exploring ${topic} is a better question, supported by evidence. Curiosity is where understanding begins.`,
-    technology: `The future of ${topic} will be shaped not just by what becomes possible, but by the decisions people make about how to use it.`,
+    technology: `What comes next for ${topic} will be shaped not just by what becomes possible, but by the decisions people make about how to use it.`,
     biography: `Ultimately, the story of ${topic} is about more than one person. It is about the choices, challenges, and ideas that leave a mark beyond a lifetime.`,
-    general: `So the key takeaway from ${topic} is to look beyond the obvious, follow the connections, and keep asking thoughtful questions. That is where real understanding begins.`
+    general: `So the key takeaway is to look beyond the obvious, follow the connections, and keep asking thoughtful questions about ${topic}. That is where real understanding begins.`
   };
   return [openings[kind], ...middle[kind], closing[kind]].join("\n\n");
 }
