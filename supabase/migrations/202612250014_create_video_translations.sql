@@ -44,12 +44,12 @@ create policy "Owners can queue translations for completed Arabic analyses"
     and error_code is null
     and exists (
       select 1 from public.video_analyses a
-      where a.id = analysis_id
-        and a.project_id = project_id
+      where a.id = video_translations.analysis_id
+        and a.project_id = video_translations.project_id
         and a.owner_id = (select auth.uid())
         and a.status = 'completed'
         and a.detected_language like 'ar%'
-        and a.transcript = original_text
+        and a.transcript = video_translations.original_text
     )
   );
 
