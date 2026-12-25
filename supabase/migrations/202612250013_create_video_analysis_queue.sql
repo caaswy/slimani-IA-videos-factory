@@ -17,7 +17,7 @@ create table if not exists public.video_analyses (
     (status <> 'completed') or
     (transcript is not null and char_length(trim(transcript)) > 0
       and visual_summary is not null and char_length(trim(visual_summary)) > 0
-      and jsonb_typeof(frames) = 'array' and jsonb_array_length(frames) > 0)
+      and case when jsonb_typeof(frames) = 'array' then jsonb_array_length(frames) > 0 else false end)
   )
 );
 
