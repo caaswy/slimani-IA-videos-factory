@@ -5,11 +5,11 @@ function cleanTitle(value) {
 }
 
 const SCENE_DIRECTIONS = [
-  { label: "Opening hook", purpose: "Introduce a compelling question about the topic.", shot: "wide establishing shot with a striking focal point", camera: "slow cinematic push-in", light: "dramatic directional light" },
-  { label: "Context", purpose: "Establish the setting and essential background.", shot: "environmental wide shot with clear depth", camera: "steady lateral camera movement", light: "soft natural light" },
-  { label: "Key idea", purpose: "Explain the first important idea with a clear visual metaphor.", shot: "medium composition focused on one visual metaphor", camera: "gentle controlled orbit", light: "shaped studio-quality light" },
-  { label: "Deep dive", purpose: "Show a second perspective or meaningful detail.", shot: "intimate close-up revealing meaningful texture and detail", camera: "subtle macro push-in", light: "precise edge lighting" },
-  { label: "Turning point", purpose: "Reveal the most surprising or important implication.", shot: "dynamic low-angle hero composition", camera: "measured cinematic reveal", light: "high-contrast dramatic lighting" },
+  { label: "Opening hook", purpose: "Introduce a compelling question about the topic.", shot: "epic wide establishing shot with a striking foreground subject, layered depth, and a clear visual question", camera: "slow cinematic push-in", light: "dramatic directional light with rich but natural contrast" },
+  { label: "Context", purpose: "Establish the setting and essential background.", shot: "immersive environmental wide shot with a human-scale subject, foreground detail, and strong depth", camera: "steady lateral camera movement", light: "soft natural light with a polished cinematic colour grade" },
+  { label: "Key idea", purpose: "Explain the first important idea with a clear visual metaphor.", shot: "visually memorable medium shot built around one instantly readable visual metaphor and a clear action", camera: "gentle controlled orbit", light: "shaped studio-quality light with dimensional shadows" },
+  { label: "Deep dive", purpose: "Show a second perspective or meaningful detail.", shot: "intimate cinematic close-up revealing tactile texture, fine detail, and a compelling focal point", camera: "subtle macro push-in", light: "precise edge lighting with soft highlights" },
+  { label: "Turning point", purpose: "Reveal the most surprising or important implication.", shot: "dynamic low-angle composition capturing a decisive moment, strong silhouette, and dramatic scale", camera: "measured cinematic reveal", light: "high-contrast dramatic lighting with controlled highlights" },
   { label: "Evidence and detail", purpose: "Use illustrative, non-documentary imagery to support the explanation.", shot: "clear illustrative cutaway with foreground and background layers", camera: "stable documentary-style framing", light: "balanced realistic lighting" },
   { label: "Wider meaning", purpose: "Connect the topic to everyday life or a broader consequence.", shot: "human-scale environmental composition", camera: "slow pull-back revealing context", light: "warm natural golden-hour light" },
   { label: "Takeaway", purpose: "Summarise the central message.", shot: "simple uncluttered composition with one memorable focal point", camera: "slow confident push-in", light: "clean soft key light" },
@@ -35,8 +35,9 @@ export function createDraftProductionPlan({ title, durationSeconds = 60 }) {
       `Shot design: ${direction.shot}.`,
       `Camera: ${direction.camera}.`,
       `Lighting: ${direction.light}.`,
-      "Style: premium factual documentary, photorealistic detail, natural materials, believable scale, refined composition, subtle atmospheric depth.",
-      "Maintain a coherent visual identity across the full film: consistent subject appearance, restrained cinematic colour grade, realistic proportions, and a clear focal subject.",
+      "Style: premium cinematic documentary, photorealistic detail, natural materials, believable scale, refined art direction, rich colour separation, subtle atmospheric depth, and an immediately engaging visual.",
+      "Make every scene feel like a carefully directed film frame: one clear subject, a meaningful action or visual discovery, foreground-midground-background depth, and deliberate composition.",
+      "Maintain a coherent visual identity across the full film: consistent subject appearance, consistent wardrobe and environment where relevant, a restrained teal-and-warm-neutral cinematic grade, realistic proportions, and a clear focal subject. Vary camera distance and composition from the previous scene; do not repeat the same framing.",
       "Landscape 16:9 composition. No captions, typography, logos, watermarks, borders, split screens, or copied source-video frames."
     ].join(" ");
 
