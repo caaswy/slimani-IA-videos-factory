@@ -24,6 +24,15 @@ function pollInterval() {
   return value;
 }
 
+function maxJobs() {
+  const raw = process.env.WORKER_MAX_JOBS || "0";
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error("INVALID_WORKER_MAX_JOBS");
+  }
+  return value === 0 ? Infinity : value;
+}
+
 export async function startWorker() {
   const supabaseUrl = requiredEnv("SUPABASE_URL");
   const serviceRoleKey = requiredEnv("SUPABASE_SERVICE_ROLE_KEY");
@@ -61,6 +70,7 @@ export async function startWorker() {
       workerId,
       processJob,
       pollIntervalMs: pollInterval(),
+      maxJobs: maxJobs(),
       signal: controller.signal,
       onError: error => {
         const code = typeof error?.message === "string" &&
