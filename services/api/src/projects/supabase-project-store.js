@@ -144,10 +144,10 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
           } catch { const error = new Error("PRODUCTION_OUTPUT_LINK_UNAVAILABLE"); error.statusCode = 503; throw error; }
           if (!response.ok) { const error = new Error("PRODUCTION_OUTPUT_LINK_UNAVAILABLE"); error.statusCode = response.status >= 500 ? 503 : 403; throw error; }
           const signed = await response.json();
-          if (typeof signed.signedURL !== "string" || !signed.signedURL.startsWith("/storage/v1/object/sign/")) {
+          if (typeof signed.signedURL !== "string" || !signed.signedURL.startsWith("/object/sign/")) {
             throw new Error("INVALID_PRODUCTION_OUTPUT_LINK");
           }
-          outputUrl = `${endpoint}${signed.signedURL}`;
+          outputUrl = `${endpoint}/storage/v1${signed.signedURL}`;
         }
         return { id: row.id, projectId: row.project_id, planId: row.plan_id,
           status: row.status, currentStep: row.current_step, progress: row.progress,
