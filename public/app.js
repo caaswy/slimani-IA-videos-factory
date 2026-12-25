@@ -241,6 +241,7 @@ function renderProjects(projects) {
         updateStage("translation", "English translation " + translation.status, false, "In progress");
       }
       if (translation.status === "failed") {
+        translationButton.disabled = false;
         translationButton.hidden = false;
         translationRunLink.hidden = true;
         translationRefreshButton.hidden = true;
