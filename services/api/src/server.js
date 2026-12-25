@@ -126,7 +126,7 @@ export const server = createServer(async (request, response) => {
       return json(response, 200, result);
     }
 
-    const sourceVideoAnalysisRoute = /^\\/api\\/projects\\/([0-9a-f-]{36})\\/source-video\\/analysis$/i.exec(url.pathname);
+    const sourceVideoAnalysisRoute = /^\/api\/projects\/([0-9a-f-]{36})\/source-video\/analysis$/i.exec(url.pathname);
     if (sourceVideoAnalysisRoute && (request.method === "POST" || request.method === "GET")) {
       if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
       const identity = await supabaseAuth.authenticate(request);
