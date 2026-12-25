@@ -202,7 +202,7 @@ function renderProjects(projects) {
     analysisButton.hidden = true;
     const analysisStatus = element("p", "status", "Upload a source video before starting analysis.");
     const analysisRunLink = element("a", "secondary upload-button", "Run free analysis worker in GitHub Actions");
-    analysisRunLink.href = "https://github.com/caaswy/slimani-IA-videos-factory/actions/workflows/run-source-video-analysis.yml";
+    analysisRunLink.href = "https://github.com/caaswy/slimani-IA-videos-factory/actions/workflows/run-free-video-worker.yml";
     analysisRunLink.target = "_blank";
     analysisRunLink.rel = "noopener noreferrer";
     analysisRunLink.hidden = true;
