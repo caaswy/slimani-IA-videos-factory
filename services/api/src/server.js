@@ -145,6 +145,23 @@ export const server = createServer(async (request, response) => {
       return json(response, 200, { analysis });
     }
 
+    const sourceVideoTranslationRoute = /^\/api\/projects\/([0-9a-f-]{36})\/source-video\/translation$/i.exec(url.pathname);
+    if (sourceVideoTranslationRoute && (request.method === "POST" || request.method === "GET")) {
+      if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
+      const identity = await supabaseAuth.authenticate(request);
+      const projectId = sourceVideoTranslationRoute[1];
+      if (request.method === "POST") {
+        const translation = await supabaseProjects.createSourceVideoTranslation({
+          userId: identity.id, accessToken: identity.accessToken, projectId
+        });
+        return json(response, 202, { translation, notice: "Arabic-to-English translation queued. Run the free translation worker in GitHub Actions to process it." });
+      }
+      const translation = await supabaseProjects.getSourceVideoTranslation({
+        userId: identity.id, accessToken: identity.accessToken, projectId
+      });
+      return json(response, 200, { translation });
+    }
+
     const productionPlanRoute = /^\/api\/projects\/([0-9a-f-]{36})\/plan$/i.exec(url.pathname);
     if (request.method === "POST" && productionPlanRoute) {
       if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });

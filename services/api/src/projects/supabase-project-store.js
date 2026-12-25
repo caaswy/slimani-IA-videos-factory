@@ -99,6 +99,55 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       } : null;
     },
 
+    async createSourceVideoTranslation({ userId, accessToken, projectId }) {
+      if (typeof userId !== "string" || !UUID.test(userId) ||
+          typeof projectId !== "string" || !UUID.test(projectId)) {
+        const error = new Error("INVALID_SOURCE_VIDEO_TRANSLATION_REFERENCE"); error.statusCode = 400; throw error;
+      }
+      const analysisQuery = new URLSearchParams({
+        select: "id,transcript,detected_language,status",
+        owner_id: `eq.${userId}`, project_id: `eq.${projectId}`,
+        order: "created_at.desc", limit: "1"
+      });
+      const analyses = await request("video_analyses", `?${analysisQuery}`, { accessToken });
+      const analysis = Array.isArray(analyses) ? analyses[0] : null;
+      if (!analysis || analysis.status !== "completed" || !analysis.transcript) {
+        const error = new Error("SOURCE_VIDEO_ANALYSIS_NOT_READY"); error.statusCode = 409; throw error;
+      }
+      if (typeof analysis.detected_language !== "string" || !analysis.detected_language.toLowerCase().startsWith("ar")) {
+        const error = new Error("ARABIC_SOURCE_TRANSCRIPT_REQUIRED"); error.statusCode = 409; throw error;
+      }
+      const rows = await request("video_translations", "", {
+        accessToken, method: "POST",
+        body: { owner_id: userId, project_id: projectId, analysis_id: analysis.id,
+          source_language: "ar", target_language: "en", status: "queued", original_text: analysis.transcript }
+      });
+      if (!Array.isArray(rows) || rows.length !== 1) throw new Error("DATABASE_INVALID_RESPONSE");
+      return { id: rows[0].id, projectId: rows[0].project_id, analysisId: rows[0].analysis_id,
+        status: rows[0].status, sourceLanguage: rows[0].source_language, targetLanguage: rows[0].target_language,
+        createdAt: rows[0].created_at };
+    },
+
+    async getSourceVideoTranslation({ userId, accessToken, projectId }) {
+      if (typeof userId !== "string" || !UUID.test(userId) ||
+          typeof projectId !== "string" || !UUID.test(projectId)) {
+        const error = new Error("INVALID_SOURCE_VIDEO_TRANSLATION_REFERENCE"); error.statusCode = 400; throw error;
+      }
+      const query = new URLSearchParams({
+        select: "id,project_id,analysis_id,status,source_language,target_language,original_text,translated_text,engine,error_code,created_at,started_at,completed_at",
+        owner_id: `eq.${userId}`, project_id: `eq.${projectId}`, order: "created_at.desc", limit: "1"
+      });
+      const rows = await request("video_translations", `?${query}`, { accessToken });
+      if (!Array.isArray(rows)) throw new Error("DATABASE_INVALID_RESPONSE");
+      return rows.length ? {
+        id: rows[0].id, projectId: rows[0].project_id, analysisId: rows[0].analysis_id,
+        status: rows[0].status, sourceLanguage: rows[0].source_language, targetLanguage: rows[0].target_language,
+        originalText: rows[0].original_text, translatedText: rows[0].translated_text,
+        engine: rows[0].engine, errorCode: rows[0].error_code,
+        createdAt: rows[0].created_at, startedAt: rows[0].started_at, completedAt: rows[0].completed_at
+      } : null;
+    },
+
     async registerSourceVideo({ userId, accessToken, projectId, storagePath, fileName, mimeType, sizeBytes }) {
       if (typeof userId !== "string" || !UUID.test(userId) || typeof projectId !== "string" || !UUID.test(projectId) ||
           typeof storagePath !== "string" || !new RegExp(`^${userId}/${projectId}/[0-9a-f-]{36}\\.(mp4|webm|mov|3gp)$`, "i").test(storagePath) ||
