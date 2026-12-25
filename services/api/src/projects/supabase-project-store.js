@@ -173,18 +173,54 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       if (!Array.isArray(sourceRows) || !Array.isArray(jobRows)) throw new Error("DATABASE_INVALID_RESPONSE");
 
       const sourcePrefix = `${userId}/${projectId}`;
-      const sourcePaths = sourceRows.map(row => row.storage_path);
+      const outputPrefix = `outputs/${projectId}`;
+
+      async function listStorageObjects(bucket, prefix) {
+        const all = [];
+        for (let offset = 0; offset < 10000; offset += 100) {
+          let response;
+          try {
+            response = await fetchImpl(`${endpoint}/storage/v1/object/list/${bucket}`, {
+              method: "POST",
+              headers: { apikey: anonKey, authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+              body: JSON.stringify({ prefix, limit: 100, offset, sortBy: { column: "name", order: "asc" } }),
+              signal: AbortSignal.timeout(15000)
+            });
+          } catch {
+            const error = new Error("PROJECT_STORAGE_LIST_UNAVAILABLE"); error.statusCode = 503; throw error;
+          }
+          if (!response.ok) {
+            const error = new Error("PROJECT_STORAGE_LIST_FAILED"); error.statusCode = response.status >= 500 ? 503 : response.status; throw error;
+          }
+          const rows = await response.json();
+          if (!Array.isArray(rows)) throw new Error("INVALID_PROJECT_STORAGE_LIST");
+          all.push(...rows.filter(row => row && typeof row.name === "string" && row.id !== null));
+          if (rows.length < 100) return all;
+        }
+        throw new Error("PROJECT_STORAGE_LIST_LIMIT_EXCEEDED");
+      }
+
+      const [sourceObjects, outputObjects] = await Promise.all([
+        listStorageObjects("source-videos", sourcePrefix),
+        listStorageObjects("production-outputs", outputPrefix)
+      ]);
+      const sourcePaths = sourceObjects.map(row => `${sourcePrefix}/${row.name}`);
       for (const objectPath of sourcePaths) {
-        if (typeof objectPath !== "string" || !objectPath.startsWith(sourcePrefix + "/")) {
+        if (!new RegExp(`^${userId}/${projectId}/[0-9a-f-]{36}\\.(mp4|webm|mov|3gp)$`, "i").test(objectPath)) {
           throw new Error("INVALID_SOURCE_VIDEO_STORAGE_PATH");
         }
       }
-      const outputPaths = jobRows.filter(row => row.output_storage_path).map(row => row.output_storage_path);
+      const outputPaths = outputObjects.map(row => `${outputPrefix}/${row.name}`);
       for (const objectPath of outputPaths) {
-        if (typeof objectPath !== "string" || !/^outputs\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.mp4$/i.test(objectPath) ||
-            !objectPath.startsWith(`outputs/${projectId}/`)) {
+        if (!new RegExp(`^outputs/${projectId}/[0-9a-f-]{36}\\.mp4$`, "i").test(objectPath)) {
           throw new Error("INVALID_PRODUCTION_OUTPUT_STORAGE_PATH");
         }
+      }
+      for (const row of sourceRows) {
+        if (typeof row.storage_path !== "string" || !row.storage_path.startsWith(sourcePrefix + "/")) throw new Error("INVALID_SOURCE_VIDEO_STORAGE_PATH");
+      }
+      for (const row of jobRows.filter(item => item.output_storage_path)) {
+        if (typeof row.output_storage_path !== "string" || !row.output_storage_path.startsWith(outputPrefix + "/")) throw new Error("INVALID_PRODUCTION_OUTPUT_STORAGE_PATH");
       }
 
       async function removeStorageObjects(bucket, prefixes) {
@@ -206,7 +242,7 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       }
 
       // Remove cloud files first. If storage cleanup fails, keep the project and its database records for a safe retry.
-      if (sourceRows.length) await removeStorageObjects("source-videos", [sourcePrefix]);
+      if (sourcePaths.length) await removeStorageObjects("source-videos", sourcePaths);
       if (outputPaths.length) await removeStorageObjects("production-outputs", outputPaths);
 
       const deleted = await request("projects", `?id=eq.${projectId}&owner_id=eq.${userId}`, { accessToken, method: "DELETE" });
