@@ -104,7 +104,7 @@ def main():
     except Exception as error:
         code = str(error) if str(error).isupper() and len(str(error)) <= 100 else "SOURCE_VIDEO_ANALYSIS_FAILED"
         api("PATCH", f"/rest/v1/video_analyses?id=eq.{job_id}&status=eq.processing",
-            json={"status":"failed","error_code":code,"completed_at":"now()"})
+            json={"status":"failed","error_code":code,"completed_at":datetime.now(timezone.utc).isoformat()})
         print(code)
         raise
 
