@@ -40,6 +40,7 @@ jobs:
           WORKER_ID: github-actions-worker
           WORKER_POLL_INTERVAL_MS: "5000"
           WORKER_MAX_JOBS: "1"
+          WORKER_MAX_IDLE_POLLS: "12"
           EDGE_TTS_PYTHON: /opt/edge-tts-venv/bin/python
           EDGE_TTS_VOICE: en-US-AriaNeural
         run: |
