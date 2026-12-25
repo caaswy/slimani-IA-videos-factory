@@ -130,8 +130,8 @@ test("database guard checks every job update, not only project reassignment", as
   const { fileURLToPath } = await import("node:url");
   const migrationPath = new URL("../../../supabase/migrations/202612250012_guard_project_deletion_during_production.sql", import.meta.url);
   const migration = await readFile(fileURLToPath(migrationPath), "utf8");
-  assert.match(migration, /before insert or update on public\\.production_jobs/i);
-  assert.doesNotMatch(migration, /before insert or update of project_id on public\\.production_jobs/i);
-  assert.match(migration, /where p\\.id = new\\.project_id\\s+for update/i);
+  assert.match(migration, /before insert or update on public\.production_jobs/i);
+  assert.doesNotMatch(migration, /before insert or update of project_id on public\.production_jobs/i);
+  assert.match(migration, /where p\.id = new\.project_id\s+for update/i);
   assert.match(migration, /if not found or project_is_deleting then/i);
 });
