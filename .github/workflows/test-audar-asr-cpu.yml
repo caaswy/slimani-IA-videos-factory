@@ -46,7 +46,7 @@ jobs:
             -p "استمع إلى الملف الصوتي وأعد كتابة الكلام العربي كما نُطق." \
             --temp 0 -t 4 --no-mmproj-offload 2>&1 | tee "$RUNNER_TEMP/audar-output.log"
           test -s "$RUNNER_TEMP/audar-output.log"
-          if ! grep -Eq 'استمع إلى الملف الصوتي|مرحبا|مرحبا،|هذا اختبار|language|Arabic' "$RUNNER_TEMP/audar-output.log"; then
+          if ! grep -Eq 'مرحبا|مرحباً|هذا اختبار|اللغة العربية' "$RUNNER_TEMP/audar-output.log"; then
             echo "No recognizable transcription response found in the model output." >&2
             exit 1
           fi
