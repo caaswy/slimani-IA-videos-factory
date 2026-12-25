@@ -104,8 +104,22 @@ export function createFfmpegRenderer({
           `zoompan=z='${zoom}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1920x1080:fps=30,` +
           `setsar=1,format=yuv420p[v${index}]`;
       });
-      const inputs = imageFiles.map((_, index) => `[v${index}]`).join("");
-      filters.push(`${inputs}concat=n=${imageFiles.length}:v=1:a=0[outv]`);
+      let videoLabel = "v0";
+      let timelineDuration = imageFiles[0].duration;
+      const transitionDuration = Math.min(
+        0.6,
+        ...imageFiles.map(item => item.duration / 2)
+      );
+      for (let index = 1; index < imageFiles.length; index += 1) {
+        const nextLabel = `xfade${index}`;
+        const offset = Math.max(0, timelineDuration - transitionDuration);
+        filters.push(
+          `[${videoLabel}][v${index}]xfade=transition=fade:duration=${transitionDuration.toFixed(3)}:offset=${offset.toFixed(3)}[${nextLabel}]`
+        );
+        videoLabel = nextLabel;
+        timelineDuration += imageFiles[index].duration - transitionDuration;
+      }
+      filters.push(`[${videoLabel}]null[outv]`);
       const fadeOutStart = Math.max(0, durationSeconds - 0.8);
       filters.push(`[${imageFiles.length}:a]loudnorm=I=-16:TP=-1.5:LRA=11,` +
         "afade=t=in:st=0:d=0.25," +
