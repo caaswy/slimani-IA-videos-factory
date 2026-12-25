@@ -216,6 +216,67 @@ function renderProjects(projects) {
       finally { analysisRefreshButton.disabled = false; }
     });
     const analysisOutput = element("div", "plan-preview");
+    const translationButton = element("button", "secondary upload-button", "Translate Arabic transcript to English");
+    translationButton.type = "button";
+    translationButton.hidden = true;
+    const translationStatus = element("p", "status", "Translation will be available after Arabic speech analysis is complete.");
+    const translationRunLink = element("a", "secondary upload-button", "Run free translation worker in GitHub Actions");
+    translationRunLink.href = "https://github.com/caaswy/slimani-IA-videos-factory/actions/workflows/run-free-video-worker.yml";
+    translationRunLink.target = "_blank";
+    translationRunLink.rel = "noopener noreferrer";
+    translationRunLink.hidden = true;
+    const translationRefreshButton = element("button", "secondary upload-button", "Refresh translation status");
+    translationRefreshButton.type = "button";
+    translationRefreshButton.hidden = true;
+    const translationOutput = element("div", "plan-preview");
+    const refreshTranslation = async () => {
+      const result = await api(`/api/projects/${project.id}/source-video/translation`);
+      const translation = result.translation;
+      if (!translation) return;
+      translationStatus.textContent = `Translation: ${translation.status}${translation.errorCode ? " · " + translation.errorCode : ""}`;
+      if (translation.status === "queued" || translation.status === "processing") {
+        translationRunLink.hidden = false;
+        translationRefreshButton.hidden = false;
+        translationButton.hidden = true;
+        updateStage("translation", "English translation " + translation.status, false, "In progress");
+      }
+      if (translation.status === "failed") {
+        translationButton.hidden = false;
+        translationRunLink.hidden = true;
+        translationRefreshButton.hidden = true;
+        updateStage("translation", "Translation failed — retry available", true, "Retry translation", () => translationButton.click());
+      }
+      if (translation.status === "completed") {
+        translationButton.hidden = true;
+        translationRunLink.hidden = true;
+        translationRefreshButton.hidden = true;
+        updateStage("translation", "Arabic transcript translated into English", false, "Completed");
+        translationOutput.replaceChildren(element("h4", "", "English translation"));
+        translationOutput.append(element("p", "plan-narration", translation.translatedText || ""));
+        translationStatus.textContent = "English translation is ready. The next stage is creating a grounded script and scenes.";
+      }
+    };
+    translationRefreshButton.addEventListener("click", async () => {
+      translationRefreshButton.disabled = true;
+      try { await refreshTranslation(); }
+      catch (error) { translationStatus.textContent = "Could not refresh translation: " + error.message; }
+      finally { translationRefreshButton.disabled = false; }
+    });
+    translationButton.addEventListener("click", async () => {
+      translationButton.disabled = true;
+      translationStatus.textContent = "Queueing Arabic-to-English translation…";
+      try {
+        const result = await api(`/api/projects/${project.id}/source-video/translation`, { method: "POST" });
+        translationStatus.textContent = `Translation request ${result.translation.id} queued. Open the free worker below.`;
+        translationButton.hidden = true;
+        translationRunLink.hidden = false;
+        translationRefreshButton.hidden = false;
+        updateStage("translation", "Translation queued", false, "In progress");
+      } catch (error) {
+        translationStatus.textContent = "Could not queue translation: " + error.message;
+        translationButton.disabled = false;
+      }
+    });
     const refreshAnalysis = async () => {
       const result = await api(`/api/projects/${project.id}/source-video/analysis`);
       const analysis = result.analysis;
@@ -227,7 +288,16 @@ function renderProjects(projects) {
       if (analysis.status === "failed") { updateStage("analysis", "Analysis failed — retry available", true, "Retry analysis", () => analysisButton.click()); }
       if (analysis.status === "completed") {
         updateStage("analysis", "Analysis completed successfully", false, "Completed");
-        updateStage("translation", "Ready for translation stage — not implemented yet", false, "Coming soon");
+        const detectedLanguage = (analysis.detectedLanguage || "").toLowerCase();
+        if (detectedLanguage.startsWith("ar")) {
+          updateStage("translation", "Arabic transcript ready to translate", true, "Translate to English", () => translationButton.click());
+          translationButton.hidden = false;
+          refreshTranslation().catch(error => { translationStatus.textContent = "Could not load translation status: " + error.message; });
+        } else {
+          updateStage("translation", "Detected language is not Arabic (" + (analysis.detectedLanguage || "unknown") + ")", false, "Not applicable");
+          translationButton.hidden = true;
+          translationStatus.textContent = "This stage currently accepts Arabic speech transcripts only.";
+        }
         analysisRunLink.hidden = true;
         analysisRefreshButton.hidden = true;
         analysisButton.hidden = true;
@@ -453,7 +523,7 @@ function renderProjects(projects) {
         planButton.disabled = false;
       }
     });
-    card.append(heading, meta, note, stagePanel, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, analysisButton, analysisStatus, analysisRunLink, analysisRefreshButton, analysisOutput, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, jobStatus, outputPanel);
+    card.append(heading, meta, note, stagePanel, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, analysisButton, analysisStatus, analysisRunLink, analysisRefreshButton, analysisOutput, translationButton, translationStatus, translationRunLink, translationRefreshButton, translationOutput, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, jobStatus, outputPanel);
     projectList.append(card);
     loadJobs();
     api(`/api/projects/${project.id}/source-videos`).then(data => {
