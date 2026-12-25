@@ -68,30 +68,8 @@ begin
 end;
 $$;
 
-create or replace function public.release_project_deletion(p_project_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  changed integer;
-begin
-  update public.projects
-     set deletion_requested = false,
-         updated_at = now()
-   where id = p_project_id
-     and owner_id = auth.uid()
-     and deletion_requested = true;
-  get diagnostics changed = row_count;
-  return changed = 1;
-end;
-$$;
-
 revoke all on function public.reserve_project_deletion(uuid) from public, anon;
-revoke all on function public.release_project_deletion(uuid) from public, anon;
 grant execute on function public.reserve_project_deletion(uuid) to authenticated;
-grant execute on function public.release_project_deletion(uuid) to authenticated;
 
 -- Worker claims lock the parent project row in the same transaction as the job.
 -- This makes reservation wait for an in-flight claim, then see its active status.
