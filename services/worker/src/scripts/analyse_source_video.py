@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json, os, subprocess, tempfile, shutil, sys
+from datetime import datetime, timezone
 from pathlib import Path
 import requests
 from faster_whisper import WhisperModel
@@ -9,7 +10,7 @@ import torch
 
 BASE = os.environ["SUPABASE_URL"].rstrip("/")
 KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-HEADERS = {"apikey": KEY, "Authorization": f"Bearer {KEY}", "Content-Type": "application/json"}
+HEADERS = {"apikey": KEY, "Authorization": f"Bearer {KEY}", "Content-Type": "application/json", "Prefer": "return=representation"}
 MAX_VIDEO_BYTES = 50 * 1024 * 1024
 TIMEOUT = 90
 
@@ -26,7 +27,7 @@ def main():
     job = jobs[0]
     job_id = job["id"]
     claimed = api("PATCH", f"/rest/v1/video_analyses?id=eq.{job_id}&status=eq.queued",
-                  json={"status":"processing","started_at":"now()"}).json()
+                  json={"status":"processing","started_at":datetime.now(timezone.utc).isoformat()}).json()
     if len(claimed) != 1:
         raise RuntimeError("ANALYSIS_JOB_CLAIM_FAILED")
     try:
@@ -96,7 +97,7 @@ def main():
                 "visual_summary":visual_summary[:12000],
                 "frames":frame_results,
                 "error_code":None,
-                "completed_at":"now()"
+                "completed_at":datetime.now(timezone.utc).isoformat()
             }
             api("PATCH", f"/rest/v1/video_analyses?id=eq.{job_id}&status=eq.processing", json=payload)
             print(f"ANALYSIS_COMPLETED id={job_id} frames={len(frame_results)} transcript_chars={len(transcript)}")
