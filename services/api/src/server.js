@@ -134,11 +134,18 @@ export const server = createServer(async (request, response) => {
       const projects = await supabaseProjects.list({ userId: identity.id, accessToken: identity.accessToken });
       const project = projects.find(item => item.id === productionPlanRoute[1]);
       if (!project) return json(response, 404, { error: "PROJECT_NOT_FOUND" });
-      const draft = createDraftProductionPlan({ title: project.title, durationSeconds: project.durationSeconds });
-      const plan = await supabaseProjects.saveProductionPlan({
-        userId: identity.id, accessToken: identity.accessToken, projectId: project.id, plan: draft
+      // Fail closed until source-video transcription and visual analysis are available.
+      // Never create a generic title-only plan: it can produce a video unrelated to the upload.
+      const sourceVideos = await supabaseProjects.listSourceVideos({
+        userId: identity.id, accessToken: identity.accessToken, projectId: project.id
       });
-      return json(response, 201, { plan, notice: draft.notice });
+      if (!sourceVideos.length) {
+        return json(response, 409, { error: "SOURCE_VIDEO_REQUIRED_FOR_ANALYSIS" });
+      }
+      return json(response, 503, {
+        error: "SOURCE_VIDEO_ANALYSIS_NOT_READY",
+        notice: "Production is paused: the original video must be transcribed and analysed before a plan can be created."
+      });
     }
 
     const approveProductionPlanRoute = /^\/api\/projects\/([0-9a-f-]{36})\/plan\/([0-9a-f-]{36})\/approve$/i.exec(url.pathname);
