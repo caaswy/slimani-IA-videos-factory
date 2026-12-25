@@ -60,6 +60,22 @@ jobs:
           test -n "$SUPABASE_SERVICE_ROLE_KEY" || (echo "Missing SUPABASE_SERVICE_ROLE_KEY repository secret" && exit 1)
           python services/worker/src/scripts/analyse_source_video.py
 
+      - name: Install free translation dependencies
+        if: inputs.task == 'translation'
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests argostranslate
+
+      - name: Run Arabic-to-English translation once
+        if: inputs.task == 'translation'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          test -n "$SUPABASE_URL" || (echo "Missing SUPABASE_URL repository secret" && exit 1)
+          test -n "$SUPABASE_SERVICE_ROLE_KEY" || (echo "Missing SUPABASE_SERVICE_ROLE_KEY repository secret" && exit 1)
+          python services/worker/src/scripts/translate_source_transcript.py
+
       - name: Run production worker once
         if: inputs.task == 'production'
         env:
