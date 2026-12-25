@@ -58,7 +58,7 @@ export async function startWorker() {
   process.once("SIGINT", stop);
 
   try {
-    return await runWorkerLoop({
+    const result = await runWorkerLoop({
       queue,
       workerId,
       processJob,
@@ -74,6 +74,11 @@ export async function startWorker() {
         console.error(code);
       }
     });
+    console.log(`WORKER_RUN_SUMMARY processedJobs=${result.processedJobs} failedJobs=${result.failedJobs} loopErrors=${result.loopErrors} idlePolls=${result.idlePolls}`);
+    if (result.failedJobs > 0) throw new Error("WORKER_JOB_PROCESSING_FAILED");
+    if (result.loopErrors > 0) throw new Error("WORKER_LOOP_HAD_ERRORS");
+    if (result.processedJobs === 0) console.log("WORKER_NO_APPROVED_JOB_FOUND");
+    return result;
   } finally {
     process.removeListener("SIGTERM", stop);
     process.removeListener("SIGINT", stop);
