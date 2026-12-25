@@ -5,6 +5,7 @@ const REQUIRED_FUNCTIONS = [
   "renderMp4",
   "uploadOutput"
 ];
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function assertFunction(dependencies, name) {
   if (typeof dependencies?.[name] !== "function") {
@@ -102,8 +103,13 @@ export function createProductionProcessor(dependencies) {
       projectId: job.projectId,
       rendered
     });
-    if (typeof outputStoragePath !== "string" ||
-        !/^outputs\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}\\.mp4$/i.test(outputStoragePath)) {
+    const pathParts = typeof outputStoragePath === "string"
+      ? outputStoragePath.split("/")
+      : [];
+    if (pathParts.length !== 3 || pathParts[0] !== "outputs" ||
+        pathParts[2] !== `${job.id}.mp4` ||
+        !UUID_PATTERN.test(pathParts[1]) || !UUID_PATTERN.test(job.id) ||
+        pathParts[1] !== job.projectId) {
       throw new Error("INVALID_OUTPUT_STORAGE_PATH");
     }
     await reportProgress({ currentStep: "render", progress: 98 });
