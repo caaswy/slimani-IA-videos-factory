@@ -142,7 +142,7 @@ def case_identity(case):
     return {"source": source, "target": target, "source_text": source_text}
 
 
-# Six successful outputs recovered from workflow run 24; tied to this exact test/prompt version.
+# Cloudflare results are isolated from Groq; no cross-provider seed outputs.
 SEED_RESULTS = {}
 
 
