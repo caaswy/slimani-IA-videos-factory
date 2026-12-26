@@ -4,10 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "Choose the free worker task"
+        description: "Choose a task. Safe check is the default and calls no external AI/service API."
         required: true
         type: choice
         options:
+          - safe-check
           - production
           - analysis
           - translation
@@ -15,7 +16,7 @@ on:
           - groq-dialect-test
           - bing-dialect-test
           - bing-smoke-test
-        default: dialect-test
+        default: safe-check
 
 permissions:
   contents: read
@@ -41,11 +42,16 @@ jobs:
           node-version: "22"
 
       - name: Install FFmpeg and Edge TTS
+        if: inputs.task != 'safe-check'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg python3-venv
           python3 -m venv /opt/edge-tts-venv
           /opt/edge-tts-venv/bin/pip install --no-cache-dir edge-tts
+
+      - name: Confirm safe check without external service calls
+        if: inputs.task == 'safe-check'
+        run: echo "Safe check selected. No Cloudflare, Groq, Bing, Supabase, or production worker calls will run."
 
       - name: Install source-analysis dependencies
         if: inputs.task == 'analysis'
