@@ -73,7 +73,10 @@ def ask(source_code, target_code, source_text):
         "'في المساء' means 'in the evening'; 'في العصر' means 'in the afternoon'. Moroccan "
         "'مع العشية' can refer to late afternoon or toward evening depending on context: translate it "
         "as 'toward evening' or another wording that retains the ambiguity, and never reduce it to "
-        "plain 'in the afternoon' without clear context. Do not infer a more precise time than the source. "
+        "plain 'in the afternoon' without clear context. In Egyptian Arabic, prefer 'آخر النهار' or "
+        "'ناحية آخر النهار' when that preserves the source ambiguity; do not turn it into 'وقت المغرب' "
+        "or imply sunset/prayer time unless the source explicitly says that. Do not infer a more precise "
+        "time than the source. "
         "Do not add facts, explanations, greetings, or commentary. "
         "Return only the transformed transcript in the requested target language. "
         "If source and target are the same, proofread and naturally polish lightly without translating "
@@ -82,7 +85,10 @@ def ask(source_code, target_code, source_text):
         "Use natural target-language spelling and spacing; avoid awkward split words and unnecessary "
         "English code-switching when a natural target-language term exists. In Moroccan Darija, prefer "
         "the natural Arabic word 'الملف' for a generic computer file when no specific reason requires "
-        "the English loanword; do not output 'الفايل' merely by copying English wording."
+        "the English loanword; do not output 'الفايل' merely by copying English wording. "
+        "For Egyptian Arabic, use natural connected spelling and spacing; avoid inserting spaces "
+        "inside prefixes or clitics (for example, write 'للاختبار' rather than 'للـاختبار' or "
+        "'لل اختبار') and avoid unnatural hybrid spellings."
     )
     task = (
         "Proofread and lightly polish in the same language/variety. Do not translate."
