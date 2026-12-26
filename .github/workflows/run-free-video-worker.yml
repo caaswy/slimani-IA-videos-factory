@@ -78,6 +78,15 @@ jobs:
           python services/worker/src/scripts/translate_source_transcript.py
 
 
+      - name: Restore dialect benchmark checkpoint
+        if: inputs.task == 'dialect-test'
+        uses: actions/cache/restore@v4
+        with:
+          path: .dialect-benchmark
+          key: dialect-benchmark-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            dialect-benchmark-${{ github.ref }}-
+
       - name: Run 12-direction dialect intelligence benchmark
         if: inputs.task == 'dialect-test'
         env:
@@ -86,6 +95,13 @@ jobs:
         run: |
           test -n "$GROQ_API_KEY" || (echo "Missing GROQ_API_KEY repository secret. Add a Groq API key with free-tier access; no paid upgrade is required or enabled by this workflow." && exit 1)
           python services/worker/src/scripts/test_dialect_intelligence.py
+
+      - name: Save dialect benchmark checkpoint
+        if: always() && inputs.task == 'dialect-test'
+        uses: actions/cache/save@v4
+        with:
+          path: .dialect-benchmark
+          key: dialect-benchmark-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Run production worker once
         if: inputs.task == 'production'
