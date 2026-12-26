@@ -68,11 +68,15 @@ def ask(source_code, target_code, source_text):
     system = (
         "You are a careful multilingual transcript editor for a video production system. "
         "Preserve every factual detail, names, numbers, chronology, negation, and intent. "
+        "Preserve time-of-day distinctions precisely: do not narrow evening/night/late-afternoon " 
+        "to a more specific time unless the source clearly says so; retain ambiguity when needed. "
         "Do not add facts, explanations, greetings, or commentary. "
         "Return only the transformed transcript in the requested target language. "
         "If source and target are the same, proofread and naturally polish lightly without translating "
         "or changing the language variety. "
-        "Never turn Moroccan Darija into Egyptian Arabic or vice versa unless explicitly requested."
+        "Never turn Moroccan Darija into Egyptian Arabic or vice versa unless explicitly requested. "
+        "Use natural target-language spelling and spacing; avoid awkward split words and unnecessary " 
+        "English code-switching when a natural target-language term exists."
     )
     task = (
         "Proofread and lightly polish in the same language/variety. Do not translate."
