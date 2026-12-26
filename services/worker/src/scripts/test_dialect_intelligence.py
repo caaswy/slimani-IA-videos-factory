@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 import urllib.error
 import urllib.request
 
@@ -15,6 +16,8 @@ API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
 MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b").strip()
 ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
 USER_AGENT = "Slimani-AI-Videos-Factory/0.1 (+https://github.com/caaswy/slimani-IA-videos-factory)"
+CHECKPOINT_VERSION = "2026-12-26-adb08cf"
+CHECKPOINT_PATH = Path(os.environ.get("DIALECT_CHECKPOINT_PATH", ".dialect-benchmark/checkpoint.json"))
 LANGUAGES = {
     "en": "natural English",
     "ar": "Modern Standard Arabic (الفصحى), not a dialect",
@@ -125,31 +128,88 @@ def ask(source_code, target_code, source_text):
                 raise RuntimeError("EMPTY_MODEL_OUTPUT")
             return output
         except urllib.error.HTTPError as error:
-            if error.code not in (429, 500, 502, 503, 504) or attempt == 3:
-                detail = error.read().decode("utf-8", "replace")[:500]
+            detail = error.read().decode("utf-8", "replace")[:500]
+            if error.code == 429:
+                raise RuntimeError(f"GROQ_HTTP_429: {detail}") from error
+            if error.code not in (500, 502, 503, 504) or attempt == 3:
                 raise RuntimeError(f"GROQ_HTTP_{error.code}: {detail}") from error
             time.sleep(2 ** attempt)
     raise RuntimeError("GROQ_RETRY_EXHAUSTED")
 
+def case_identity(case):
+    source, target, source_text, _ = case
+    return {"source": source, "target": target, "source_text": source_text}
+
+
+# Six successful outputs recovered from workflow run 24; tied to this exact test/prompt version.
+SEED_RESULTS = {
+    "1": {"source": "ary", "target": "en", "source_text": "البارح مشيت للسوق وشريت الخضرة ورجعت للدار مع العشية.", "output": "Yesterday I went to the market, bought the vegetables, and got back home toward evening."},
+    "2": {"source": "ary", "target": "en", "source_text": "إلى وصلتي قبل السبعة عيط ليا، حيث من بعد غادي نكون خارج.", "output": "If you arrive before seven, call me, because after that I’ll be out."},
+    "3": {"source": "ary", "target": "arz", "source_text": "البارح مشيت للسوق وشريت الخضرة ورجعت للدار مع العشية.", "output": "امبارح رحت السوق واشتريت الخضار ورجعت البيت مع آخر النهار."},
+    "4": {"source": "ary", "target": "arz", "source_text": "ما تبدل حتى حاجة فالتقرير حتى نتأكدو من الأرقام.", "output": "ما تغيرش حاجة في التقرير لحد ما نتأكد من الأرقام."},
+    "5": {"source": "ary", "target": "ar", "source_text": "البارح مشيت للسوق وشريت الخضرة ورجعت للدار مع العشية.", "output": "بالبارحة ذهبت إلى السوق واشتريت الخضار وعُدت إلى المنزل مع العشية."},
+    "6": {"source": "ary", "target": "ar", "source_text": "ما تبدل حتى حاجة فالتقرير حتى نتأكدو من الأرقام.", "output": "لا يتغير شيء في التقرير حتى نتأكد من الأرقام."},
+}
+
+
+def load_checkpoint():
+    CHECKPOINT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    data = {"version": CHECKPOINT_VERSION, "model": MODEL, "results": dict(SEED_RESULTS)}
+    if CHECKPOINT_PATH.exists():
+        try:
+            saved = json.loads(CHECKPOINT_PATH.read_text(encoding="utf-8"))
+            if saved.get("version") == CHECKPOINT_VERSION and saved.get("model") == MODEL:
+                data["results"].update(saved.get("results", {}))
+        except (OSError, ValueError, TypeError):
+            print("CHECKPOINT_WARNING invalid checkpoint; using verified seed results", file=sys.stderr)
+    return data
+
+
+def save_checkpoint(data):
+    CHECKPOINT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temporary = CHECKPOINT_PATH.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(CHECKPOINT_PATH)
+
+
 def main():
     if not API_KEY:
         raise SystemExit("MISSING_GROQ_API_KEY: add GROQ_API_KEY as a GitHub Actions secret to run the free-tier benchmark.")
+    checkpoint = load_checkpoint()
     failures = 0
     total = len(EXAMPLES)
-    for index, (source, target, source_text, meaning_anchor) in enumerate(EXAMPLES, 1):
-        try:
-            output = ask(source, target, source_text)
-            mode = "same-language-edit" if source == target else "translation"
-            print(f"CASE {index:02d}/{total} {source}->{target} mode={mode}")
-            print(f"SOURCE: {source_text}")
-            print(f"OUTPUT: {output}")
-            print(f"REVIEW ANCHOR: {meaning_anchor}")
-            print("---")
-        except Exception as error:
-            failures += 1
-            print(f"CASE {index:02d}/{total} FAILED {source}->{target}: {error}", file=sys.stderr)
-    print(f"DIALECT_BENCHMARK_SUMMARY cases={total} failed={failures} model={MODEL}")
-    if failures:
+    completed = 0
+    for index, case in enumerate(EXAMPLES, 1):
+        source, target, source_text, meaning_anchor = case
+        key = str(index)
+        cached = checkpoint["results"].get(key)
+        identity = case_identity(case)
+        if cached and all(cached.get(k) == v for k, v in identity.items()) and cached.get("output"):
+            output, label = cached["output"], "CACHED"
+        else:
+            try:
+                output = ask(source, target, source_text)
+                checkpoint["results"][key] = {**identity, "output": output}
+                save_checkpoint(checkpoint)
+                label = "NEW"
+            except Exception as error:
+                failures += 1
+                print(f"CASE {index:02d}/{total} FAILED {source}->{target}: {error}", file=sys.stderr)
+                if "GROQ_HTTP_429" in str(error):
+                    print("BENCHMARK_PAUSED rate limit reached; successful cases saved for the next run.", file=sys.stderr)
+                    break
+                continue
+        completed += 1
+        mode = "same-language-edit" if source == target else "translation"
+        print(f"CASE {index:02d}/{total} {source}->{target} mode={mode} result={label}")
+        print(f"SOURCE: {source_text}")
+        print(f"OUTPUT: {output}")
+        print(f"REVIEW ANCHOR: {meaning_anchor}")
+        print("---")
+    pending = total - completed
+    print(f"DIALECT_BENCHMARK_SUMMARY cases={total} completed={completed} failed={failures} pending={pending} model={MODEL}")
+    print(f"CHECKPOINT_SAVED path={CHECKPOINT_PATH}")
+    if failures or pending:
         raise SystemExit(1)
 
 if __name__ == "__main__":
