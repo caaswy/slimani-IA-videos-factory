@@ -4,8 +4,10 @@
 This is a diagnostic benchmark, not a claim of perfect dialect quality.
 It uses synthetic examples only and never uploads a user's source transcript.
 """
+import http.client
 import json
 import os
+import socket
 import sys
 import time
 from pathlib import Path
@@ -134,9 +136,11 @@ def ask(source_code, target_code, source_text):
         },
         method="POST",
     )
-    for attempt in range(4):
+    max_attempts = 4
+    timeout_seconds = 150
+    for attempt in range(max_attempts):
         try:
-            with urllib.request.urlopen(request, timeout=90) as response:
+            with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
                 result = json.loads(response.read().decode("utf-8"))
             output = result["choices"][0]["message"]["content"].strip()
             if len(output) < 5:
@@ -146,9 +150,29 @@ def ask(source_code, target_code, source_text):
             detail = error.read().decode("utf-8", "replace")[:500]
             if error.code == 429:
                 raise RuntimeError(f"CLOUDFLARE_HTTP_429: {detail}") from error
-            if error.code not in (500, 502, 503, 504) or attempt == 3:
+            if error.code not in (500, 502, 503, 504) or attempt == max_attempts - 1:
                 raise RuntimeError(f"CLOUDFLARE_HTTP_{error.code}: {detail}") from error
-            time.sleep(2 ** attempt)
+            delay = min(30, 3 * (2 ** attempt))
+            print(
+                f"RETRY {source_code}->{target_code}: Cloudflare HTTP {error.code}; "
+                f"attempt {attempt + 2}/{max_attempts} in {delay}s",
+                file=sys.stderr,
+                flush=True,
+            )
+            time.sleep(delay)
+        except (socket.timeout, TimeoutError, urllib.error.URLError, http.client.IncompleteRead, ConnectionError, OSError) as error:
+            if attempt == max_attempts - 1:
+                raise RuntimeError(
+                    f"CLOUDFLARE_NETWORK_RETRIES_EXHAUSTED: {type(error).__name__}: {error}"
+                ) from error
+            delay = min(30, 3 * (2 ** attempt))
+            print(
+                f"RETRY {source_code}->{target_code}: {type(error).__name__}: {error}; "
+                f"attempt {attempt + 2}/{max_attempts} in {delay}s",
+                file=sys.stderr,
+                flush=True,
+            )
+            time.sleep(delay)
     raise RuntimeError("CLOUDFLARE_RETRY_EXHAUSTED")
 
 def case_identity(case):
