@@ -21,7 +21,8 @@ test("grounded storyboard preserves all source references and narration", () => 
   assert.equal(plan.scenes.flatMap(scene => scene.sourceSceneIndices).length, 18);
   assert.equal(plan.scenes.map(scene => scene.narrationPurpose).join(" "), narration);
   assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("Generate one original 16:9 cinematic documentary-style still image")));
-  assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("Source scene")));\n  assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("Narration context for this scene:")));
+  assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("Source scene")));
+  assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("Narration context for this scene:")));
   assert.equal(plan.sourceVideoUsed, false);
 });
 
