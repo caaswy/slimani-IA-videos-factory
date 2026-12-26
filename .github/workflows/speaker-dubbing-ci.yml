@@ -1,0 +1,27 @@
+name: Speaker dubbing contract tests
+
+on:
+  push:
+    branches:
+      - feature/cloudflare-workers-ai-dialect-test
+  pull_request:
+    branches:
+      - feature/cloudflare-workers-ai-dialect-test
+
+permissions:
+  contents: read
+
+jobs:
+  speaker-dubbing:
+    name: Run application and speaker-dubbing tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check syntax and run all tests
+        run: npm run check
