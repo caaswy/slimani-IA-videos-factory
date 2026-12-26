@@ -109,7 +109,7 @@ jobs:
           python services/worker/src/scripts/test_dialect_intelligence_cloudflare.py
 
       - name: Save Cloudflare dialect benchmark checkpoint
-        if: always() && inputs.task == 'groq-dialect-test'
+        if: always() && inputs.task == 'dialect-test'
         uses: actions/cache/save@v4
         with:
           path: .cloudflare-dialect-benchmark
@@ -125,7 +125,7 @@ jobs:
           python services/worker/src/scripts/test_dialect_intelligence.py
 
       - name: Save dialect benchmark checkpoint
-        if: always() && inputs.task == 'dialect-test'
+        if: always() && inputs.task == 'groq-dialect-test'
         uses: actions/cache/save@v4
         with:
           path: .dialect-benchmark
