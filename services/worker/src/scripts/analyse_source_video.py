@@ -89,12 +89,25 @@ def main():
             if hf_token and dialogue_segments:
                 try:
                     from pyannote.audio import Pipeline
-                    diarizer = Pipeline.from_pretrained(
-                        "pyannote/speaker-diarization-3.1",
-                        token=hf_token
-                    )
+                    try:
+                        diarizer = Pipeline.from_pretrained(
+                            "pyannote/speaker-diarization-3.1",
+                            token=hf_token
+                        )
+                    except TypeError:
+                        # Compatibility with older pyannote.audio releases.
+                        diarizer = Pipeline.from_pretrained(
+                            "pyannote/speaker-diarization-3.1",
+                            use_auth_token=hf_token
+                        )
                     diarization = diarizer(str(audio_path))
-                    diarization_tracks = diarization.speaker_diarization
+                    # pyannote.audio 3.x returns an Annotation directly;
+                    # newer releases may wrap it in a diarization result.
+                    diarization_tracks = getattr(
+                        diarization, "speaker_diarization", diarization
+                    )
+                    if not hasattr(diarization_tracks, "itertracks"):
+                        raise RuntimeError("PYANNOTE_INVALID_DIARIZATION_RESULT")
                     diarization_turns = [
                         (float(turn.start), float(turn.end), str(label))
                         for turn, _, label in diarization_tracks.itertracks(yield_label=True)
