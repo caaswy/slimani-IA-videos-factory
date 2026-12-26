@@ -50,14 +50,38 @@ def main():
             video_path = root / "source-video"
             audio_path = root / "source-audio.wav"
             video_path.write_bytes(video.content)
-            probe = subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(video_path)],capture_output=True,text=True,timeout=30)
+            probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name",
+                 "-of", "json", str(video_path)],
+                capture_output=True, text=True, timeout=30
+            )
             if probe.returncode != 0:
+                detail = (probe.stderr or probe.stdout or "no ffprobe diagnostic").strip()[-2000:]
+                print("ANALYSIS_FFPROBE_DIAGNOSTIC " + detail)
                 raise RuntimeError("ANALYSIS_VIDEO_PROBE_FAILED")
-            duration = float(probe.stdout.strip())
+            try:
+                probe_data = json.loads(probe.stdout or "{}")
+                duration = float(probe_data.get("format", {}).get("duration") or 0)
+                stream_types = [item.get("codec_type") for item in probe_data.get("streams", [])]
+            except (ValueError, TypeError, json.JSONDecodeError):
+                print("ANALYSIS_FFPROBE_DIAGNOSTIC invalid ffprobe JSON")
+                raise RuntimeError("ANALYSIS_VIDEO_PROBE_INVALID_OUTPUT")
+            print(
+                "ANALYSIS_MEDIA_INFO "
+                + json.dumps({"duration_seconds": duration, "stream_types": stream_types}, sort_keys=True)
+            )
             if duration <= 0 or duration > 900:
                 raise RuntimeError("ANALYSIS_VIDEO_DURATION_OUT_OF_RANGE")
-            audio = subprocess.run(["ffmpeg","-nostdin","-y","-i",str(video_path),"-vn","-ac","1","-ar","16000","-t","900",str(audio_path)],capture_output=True,text=True,timeout=180)
+            if "audio" not in stream_types:
+                raise RuntimeError("ANALYSIS_SOURCE_HAS_NO_AUDIO_STREAM")
+            audio = subprocess.run(
+                ["ffmpeg", "-nostdin", "-y", "-i", str(video_path), "-map", "0:a:0",
+                 "-vn", "-ac", "1", "-ar", "16000", "-t", "900", str(audio_path)],
+                capture_output=True, text=True, timeout=180
+            )
             if audio.returncode != 0 or not audio_path.exists() or audio_path.stat().st_size < 1000:
+                detail = (audio.stderr or audio.stdout or "no ffmpeg diagnostic").strip()[-4000:]
+                print("ANALYSIS_FFMPEG_DIAGNOSTIC " + detail)
                 raise RuntimeError("ANALYSIS_AUDIO_EXTRACTION_FAILED")
 
             whisper = WhisperModel("tiny", device="cpu", compute_type="int8")
