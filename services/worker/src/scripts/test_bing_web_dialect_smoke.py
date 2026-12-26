@@ -15,8 +15,8 @@ SAMPLE = "هاد غير اختبار قصير باش نتأكدو واش الت�
 def safe_http_error(exc, host, pair):
     raw = exc.read().decode("utf-8", "replace")
     body = re.sub(r"<[^>]*>", " ", raw)
-    body = re.sub(r"(?i)(token|key|ig|iid|cookie|authorization)(\\s*[=:]\\s*)[^&\\s,;]+", r"\\1\\2[REDACTED]", body)
-    body = re.sub(r"\\s+", " ", body).strip()[:240]
+    body = re.sub(r"(?i)(token|key|ig|iid|cookie|authorization)(\s*[=:]\s*)[^&\s,;]+", r"\1\2[REDACTED]", body)
+    body = re.sub(r"\s+", " ", body).strip()[:240]
     names = ("Content-Type", "Server", "Date", "Retry-After", "X-Request-Id", "Request-Id", "X-MSEdge-Ref")
     headers = ";".join(f"{n}={exc.headers.get(n)}" for n in names if exc.headers and exc.headers.get(n)) or "none"
     return (f"BING_SMOKE_HTTP_ERROR status={exc.code}; reason={exc.reason}; host={host}; "
@@ -42,7 +42,7 @@ def main():
     try:
         ig = capture(r'IG:"([^"]+)"', "IG")
         iid = capture(r'data-iid="([^"]+)"', "IID")
-        helper = capture(r'params_AbusePreventionHelper\\s*=\\s*(\\[[^\\]]+\\])', "token")
+        helper = capture(r'params_AbusePreventionHelper\s*=\s*(\\[[^\\]]+\\])', "token")
         values = json.loads(helper)
         if len(values) < 2 or not values[1]:
             raise ValueError("token fields absent")
