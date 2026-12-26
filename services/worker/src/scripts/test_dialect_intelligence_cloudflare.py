@@ -17,7 +17,7 @@ MODEL = os.environ.get("CLOUDFLARE_MODEL", "@cf/google/gemma-4-26b-a4b-it").stri
 ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
 ENDPOINT = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/v1/chat/completions"
 USER_AGENT = "Slimani-AI-Videos-Factory/0.1 (+https://github.com/caaswy/slimani-IA-videos-factory)"
-CHECKPOINT_VERSION = "2026-12-26-cloudflare-gemma4-v1"
+CHECKPOINT_VERSION = "2026-12-26-cloudflare-gemma4-v2-moroccan-agreement"
 CHECKPOINT_PATH = Path(os.environ.get("DIALECT_CHECKPOINT_PATH", ".cloudflare-dialect-benchmark/checkpoint.json"))
 LANGUAGES = {
     "en": "natural English",
@@ -90,6 +90,10 @@ def ask(source_code, target_code, source_text):
         "English code-switching when a natural target-language term exists. In Moroccan Darija, prefer "
         "the natural Arabic word 'الملف' for a generic computer file when no specific reason requires "
         "the English loanword; do not output 'الفايل' merely by copying English wording. "
+        "For Moroccan Darija, strictly check subject-verb and gender/number agreement. With a feminine singular subject such as "
+        "'التجربة', use a natural feminine-singular construction such as 'التجربة كتبين' or "
+        "'التجربة كتبرهن'; do not use mismatched forms such as 'كاتبين' in that sentence. "
+        "Do not copy the source-language grammatical form if it sounds unnatural in Moroccan Darija. "
         "For Egyptian Arabic, use natural connected spelling and spacing; avoid inserting spaces "
         "inside prefixes or clitics (for example, write 'للاختبار' rather than 'للـاختبار' or "
         "'لل اختبار') and avoid unnatural hybrid spellings."
