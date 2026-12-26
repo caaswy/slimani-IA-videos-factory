@@ -21,6 +21,10 @@ USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTM
 BASE = "https://www.bing.com/translator"
 LANGS = {"ary": "Moroccan Arabic", "arz": "Egyptian Arabic", "ar": "Modern Standard Arabic", "en": "English"}
 
+class BingAuthError(RuntimeError):
+    """The short-lived Bing web session was rejected; allow one fresh-session retry."""
+
+
 # First 12: coverage of every required direction. Next 12: adversarial meaning,
 # negation, time, gender, and register checks in those same directions.
 CASES = [
@@ -94,8 +98,10 @@ def translate(opener, session, source, target, text):
             payload = json.loads(response.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", "replace")[:300]
-        if exc.code in (401, 429):
-            raise RuntimeError(f"BING_RATE_LIMIT_OR_AUTH_HTTP_{exc.code}; stop and retry manually later") from exc
+        if exc.code == 401:
+            raise BingAuthError("BING_HTTP_401_SESSION_REJECTED") from exc
+        if exc.code == 429:
+            raise RuntimeError("BING_HTTP_429_RATE_LIMIT; stop and retry manually later") from exc
         raise RuntimeError(f"BING_HTTP_{exc.code}: {detail}") from exc
     raw = json.dumps(payload, ensure_ascii=False)
     if "ShowCaptcha" in raw or "captcha" in raw.lower():
@@ -144,6 +150,20 @@ def main():
         else:
             try:
                 output = translate(opener, session, source, target, source_text)
+            except BingAuthError:
+                # Bing web tokens are short-lived and may be rejected even immediately
+                # after page bootstrap. Refresh cookies + tokens once, then stop if
+                # the fresh session is also rejected. Never retry HTTP 429.
+                try:
+                    print("BING_SESSION_REFRESH: HTTP 401; fetching one fresh session", file=sys.stderr)
+                    opener = build_opener()
+                    session = fetch_session(opener)
+                    output = translate(opener, session, source, target, source_text)
+                except Exception as exc:
+                    print(f"CASE {index:02d}/24 FAILED {source}->{target}: {exc}", file=sys.stderr)
+                    save_checkpoint(checkpoint)
+                    print(f"BING_BENCHMARK_SUMMARY completed={completed} total=24 paused=true")
+                    raise SystemExit(1)
             except Exception as exc:
                 print(f"CASE {index:02d}/24 FAILED {source}->{target}: {exc}", file=sys.stderr)
                 save_checkpoint(checkpoint)
