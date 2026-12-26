@@ -96,7 +96,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
       - name: Install CPU PyTorch and NeMo ASR
         run: |
           python -m pip install --upgrade pip
@@ -110,6 +109,7 @@ jobs:
           ffmpeg -y -i "$RUNNER_TEMP/arabic-raw.wav" -ar 16000 -ac 1 -c:a pcm_s16le "$RUNNER_TEMP/arabic-16k.wav"
           echo "Lemura multi-dialect CPU inference started at $(date -u +%Y-%m-%dT%H:%M:%SZ)." | tee -a "$GITHUB_STEP_SUMMARY"
           start_seconds=$(date +%s)
+          export AUDIO_PATH="$RUNNER_TEMP/arabic-16k.wav"
           set +e
           timeout --foreground --signal=INT --kill-after=20s 10m python -u - <<'PY' 2>&1 | tee "$RUNNER_TEMP/lemura-output.log"
           import os
