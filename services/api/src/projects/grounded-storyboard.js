@@ -45,7 +45,7 @@ export function buildGroundedStoryboard({ title, durationSeconds, narration, fra
   const referenceGroups = distribute(references, sceneCount);
   const narrationParts = sentences.length >= sceneCount
     ? distribute(sentences, sceneCount).map(group => group.join(" "))
-    : distribute(narration.trim().split(/\\s+/), sceneCount).map(group => group.join(" "));
+    : distribute(narration.trim().split(/\s+/), sceneCount).map(group => group.join(" "));
   const narrationGroups = narrationParts;
   const sceneDuration = durationSeconds / sceneCount;
 
