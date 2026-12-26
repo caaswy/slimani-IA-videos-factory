@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   speaker-dubbing:
-    name: Run application and speaker-dubbing tests
+    name: Run application, diarization syntax and speaker-dubbing tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -23,5 +23,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check syntax and run all tests
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check Python analysis script syntax
+        run: python -m py_compile services/worker/src/scripts/analyse_source_video.py
+      - name: Check JavaScript syntax and run all tests
         run: npm run check
