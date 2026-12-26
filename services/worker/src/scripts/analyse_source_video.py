@@ -67,7 +67,13 @@ def main():
             if len(transcript) < 20:
                 raise RuntimeError("ANALYSIS_SPEECH_NOT_DETECTED")
 
-            timestamps = sorted(set([min(duration-0.2, max(0.2, duration * p)) for p in (0.08,0.25,0.42,0.59,0.76,0.93)]))
+            # Sample the whole video at regular intervals so the storyboard can follow
+            # its visual progression instead of relying on only six distant snapshots.
+            sample_count = min(18, max(6, int((duration + 9) // 10)))
+            timestamps = [
+                round(min(duration - 0.2, max(0.2, duration * (i + 0.5) / sample_count)), 2)
+                for i in range(sample_count)
+            ]
             frames_dir = root / "frames"
             frames_dir.mkdir()
             frame_paths = []
@@ -83,14 +89,19 @@ def main():
             model = BlipForConditionalGeneration.from_pretrained("Salesforce/blip-image-captioning-base")
             model.eval()
             frame_results = []
-            for stamp, frame_path in frame_paths:
+            for scene_index, (stamp, frame_path) in enumerate(frame_paths, start=1):
                 image = Image.open(frame_path).convert("RGB")
                 inputs = processor(images=image, return_tensors="pt")
                 with torch.no_grad():
                     output = model.generate(**inputs, max_new_tokens=40)
                 caption = processor.decode(output[0], skip_special_tokens=True).strip()
                 if caption:
-                    frame_results.append({"timestampSeconds": round(stamp,1), "caption": caption})
+                    frame_results.append({
+                        "sceneIndex": scene_index,
+                        "timestampSeconds": round(stamp, 1),
+                        "caption": caption,
+                        "matchingGuidance": "Create a new original shot that preserves this frame's subject, action, setting and visual mood; do not copy the source frame."
+                    })
             if len(frame_results) < 2:
                 raise RuntimeError("ANALYSIS_VISUAL_CAPTIONS_MISSING")
             visual_summary = " ".join(item["caption"] for item in frame_results)
@@ -104,7 +115,7 @@ def main():
                 "completed_at":datetime.now(timezone.utc).isoformat()
             }
             api("PATCH", f"/rest/v1/video_analyses?id=eq.{job_id}&status=eq.processing", json=payload)
-            print(f"ANALYSIS_COMPLETED id={job_id} frames={len(frame_results)} transcript_chars={len(transcript)}")
+            print(f"ANALYSIS_COMPLETED id={job_id} scene_reference_frames={len(frame_results)} transcript_chars={len(transcript)}")
     except Exception as error:
         code = str(error) if str(error).isupper() and len(str(error)) <= 100 else "SOURCE_VIDEO_ANALYSIS_FAILED"
         api("PATCH", f"/rest/v1/video_analyses?id=eq.{job_id}&status=eq.processing",
