@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Expanded dialect benchmark: 26 cross-language cases plus 4 same-language edits.
+"""Expanded dialect benchmark: 34 cross-language/context cases plus 4 same-language edits.
 
 This is a diagnostic benchmark, not a claim of perfect dialect quality.
 It uses synthetic examples only and never uploads a user's source transcript.
@@ -19,7 +19,7 @@ MODEL = os.environ.get("CLOUDFLARE_MODEL", "@cf/google/gemma-4-26b-a4b-it").stri
 ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
 ENDPOINT = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/v1/chat/completions"
 USER_AGENT = "Slimani-AI-Videos-Factory/0.1 (+https://github.com/caaswy/slimani-IA-videos-factory)"
-CHECKPOINT_VERSION = "2026-12-26-cloudflare-gemma4-v4-natural-moroccan-decisions"
+CHECKPOINT_VERSION = "2026-12-26-cloudflare-gemma4-v5-gender-time-longform-fresh"
 CHECKPOINT_PATH = Path(os.environ.get("DIALECT_CHECKPOINT_PATH", ".cloudflare-dialect-benchmark/checkpoint.json"))
 LANGUAGES = {
     "en": "natural English",
@@ -28,8 +28,8 @@ LANGUAGES = {
     "arz": "natural Egyptian Arabic (العامية المصرية), not Moroccan",
 }
 
-# Two varied examples for each of the 12 cross-language directions, plus
-# one same-language proofreading case for each supported language.
+# Varied cross-language cases plus targeted gender-neutral, explicit-gender, long-form,
+# and time-ambiguity cases; one same-language edit per supported language.
 # Meaning anchors are for human review; they are not an automated quality score.
 EXAMPLES = [
     # Moroccan Darija -> other languages
@@ -62,6 +62,17 @@ EXAMPLES = [
     ("en", "ary", "If you need anything, call me now; I will be at home.", "If you need anything, call me now; I will be at home."),
     ("en", "arz", "The team reviewed the evidence before making its decision.", "The team reviewed the evidence before making its decision."),
     ("en", "arz", "Please keep the original file; the revised copy is only for testing.", "Please keep the original file; the revised copy is only for testing."),
+    # Gender handling: English singular "you" does not reveal the recipient's gender.
+    ("en", "ary", "If you need help, let me know and I will call you back.", "Preserve the gender-neutral recipient; do not invent masculine or feminine gender.", "The English singular you is gender-neutral. Keep Moroccan wording neutral where natural; do not infer gender."),
+    ("en", "arz", "If you need help, let me know and I will call you back.", "Preserve the gender-neutral recipient; do not invent masculine or feminine gender.", "The English singular you is gender-neutral. Keep Egyptian wording neutral where natural; do not infer gender."),
+    ("en", "ary", "You are welcome to join us when you are ready.", "Address a male recipient explicitly, without changing the invitation.", "The recipient is explicitly male. Use natural Moroccan Darija masculine agreement."),
+    ("en", "ary", "You are welcome to join us when you are ready.", "Address a female recipient explicitly, without changing the invitation.", "The recipient is explicitly female. Use natural Moroccan Darija feminine agreement."),
+    # Longer conversational examples and precise time distinctions.
+    ("ary", "en", "إلا ساليت الخدمة مع الخمسة، صيفط ليا مساج قبل ما تخرج، حيث خاصني نعرف واش نقدر نتسناك ولا نمشي مباشرة.", "If you finish work around five, message me before you leave because I need to know whether to wait for you or go straight away.", "Preserve the conditional, approximate time, and the choice between waiting and leaving."),
+    ("arz", "en", "لو خلصنا الاجتماع بدري، هبعتلك التفاصيل، بس لو اتأخرنا شوية ممكن نكمل بكرة الصبح بدل ما نستعجل ونغلط.", "If we finish the meeting early, I will send you the details; but if we run a little late, we may continue tomorrow morning rather than rush and make a mistake.", "Preserve the contrast between early completion and delay, and keep tomorrow morning distinct from tonight."),
+    ("en", "ary", "I will send you the final version later this evening, not this afternoon, after I check the figures one more time.", "سأرسل لك النسخة النهائية في وقت لاحق من المساء، وليس بعد الظهر، بعدما أراجع الأرقام مرة أخرى.", "Keep later this evening distinct from this afternoon; do not invent an exact hour."),
+    ("en", "arz", "I will call you toward the end of the day; if it gets too late, we can speak tomorrow morning.", "سأتصل بك قرب نهاية اليوم؛ وإذا أصبح الوقت متأخراً جداً، يمكننا التحدث صباح الغد.", "Preserve the ambiguity of toward the end of the day and the fallback tomorrow morning; do not imply sunset or a prayer time."),
+
     # Same-language proofreading / natural polishing (no translation)
     ("ary", "ary", "هاد التجربة كتبين بلي التخطيط مزيان كيعاون باش نقصو من الأخطاء ونربحو الوقت.", "Same meaning in natural Moroccan Darija; preserve Moroccan wording."),
     ("arz", "arz", "التجربة دي بتوضح إن التخطيط الكويس بيساعدنا نقلل الأخطاء ونوفر وقت.", "Same meaning in natural Egyptian Arabic; preserve Egyptian wording."),
@@ -69,7 +80,7 @@ EXAMPLES = [
     ("en", "en", "This test show that good planning help reduce mistakes and save time.", "This test shows that good planning helps reduce mistakes and save time."),
 ]
 
-def ask(source_code, target_code, source_text):
+def ask(source_code, target_code, source_text, context=""):
     source_name = LANGUAGES[source_code]
     target_name = LANGUAGES[target_code]
     same_language = source_code == target_code
@@ -120,6 +131,9 @@ def ask(source_code, target_code, source_text):
         f"Target language/variety: {target_name} (code {target_code}).\n"
         f"{task}\n"
         "Important: English source text must be understood directly; do not translate it through Arabic.\n"
+        f"Additional test context (apply only if relevant): {context or 'unspecified'}.\n"
+        "When English uses singular you without gender information, do not invent the recipient gender. "
+        "Use neutral natural phrasing where the target variety allows it; use gendered agreement only when the supplied context explicitly identifies it.\n"
         f"SOURCE TRANSCRIPT:\n{source_text}"
     )
     payload = json.dumps({
@@ -176,8 +190,9 @@ def ask(source_code, target_code, source_text):
     raise RuntimeError("CLOUDFLARE_RETRY_EXHAUSTED")
 
 def case_identity(case):
-    source, target, source_text, _ = case
-    return {"source": source, "target": target, "source_text": source_text}
+    source, target, source_text, _, *extra = case
+    context = extra[0] if extra else ""
+    return {"source": source, "target": target, "source_text": source_text, "context": context}
 
 
 # Cloudflare results are isolated from Groq; no cross-provider seed outputs.
@@ -213,7 +228,8 @@ def main():
     total = len(EXAMPLES)
     completed = 0
     for index, case in enumerate(EXAMPLES, 1):
-        source, target, source_text, meaning_anchor = case
+        source, target, source_text, meaning_anchor, *extra = case
+        context = extra[0] if extra else ""
         key = str(index)
         cached = checkpoint["results"].get(key)
         identity = case_identity(case)
@@ -221,7 +237,7 @@ def main():
             output, label = cached["output"], "CACHED"
         else:
             try:
-                output = ask(source, target, source_text)
+                output = ask(source, target, source_text, context)
                 checkpoint["results"][key] = {**identity, "output": output}
                 save_checkpoint(checkpoint)
                 label = "NEW"
