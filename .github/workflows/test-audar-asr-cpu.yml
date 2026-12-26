@@ -77,3 +77,67 @@ jobs:
           name: audar-arabic-cpu-smoke-log
           path: ${{ runner.temp }}/audar-output.log
           if-no-files-found: ignore
+
+  fihria-darija-inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake git libcurl4-openssl-dev libssl-dev pkg-config python3-pip
+      - name: Build llama.cpp CPU runtime (minimum supported build)
+        run: |
+          git clone https://github.com/ggml-org/llama.cpp.git "$RUNNER_TEMP/llama.cpp"
+          cd "$RUNNER_TEMP/llama.cpp"
+          git checkout 39cf5d619
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_OPENMP=ON
+          cmake --build build -j2 --target llama-mtmd-cli
+          ./build/bin/llama-mtmd-cli --version
+      - name: Download fihrIA Darija model and public reference audio
+        run: |
+          python3 -m pip install --upgrade huggingface_hub
+          mkdir -p "$RUNNER_TEMP/fihria-model"
+          hf download fihriaLab/fihrIA-ASR-0.6B-GGUF fihria-asr-0.6b-Q4_K_M.gguf mmproj-fihria-asr-0.6b-BF16.gguf sample.wav --local-dir "$RUNNER_TEMP/fihria-model"
+          test -s "$RUNNER_TEMP/fihria-model/fihria-asr-0.6b-Q4_K_M.gguf"
+          test -s "$RUNNER_TEMP/fihria-model/mmproj-fihria-asr-0.6b-BF16.gguf"
+          test -s "$RUNNER_TEMP/fihria-model/sample.wav"
+      - name: Transcribe public Moroccan Darija reference clip
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fihrIA CPU inference started at $(date -u +%Y-%m-%dT%H:%M:%SZ)." | tee -a "$GITHUB_STEP_SUMMARY"
+          start_seconds=$(date +%s)
+          set +e
+          timeout --foreground --signal=INT --kill-after=20s 10m \
+            "$RUNNER_TEMP/llama.cpp/build/bin/llama-mtmd-cli" \
+              -m "$RUNNER_TEMP/fihria-model/fihria-asr-0.6b-Q4_K_M.gguf" \
+              --mmproj "$RUNNER_TEMP/fihria-model/mmproj-fihria-asr-0.6b-BF16.gguf" \
+              --audio "$RUNNER_TEMP/fihria-model/sample.wav" \
+              -p " " --jinja -c 8192 -n 512 --temp 0 -t 4 \
+              2>&1 | tee "$RUNNER_TEMP/fihria-output.log"
+          inference_status=${PIPESTATUS[0]}
+          set -e
+          elapsed_seconds=$(( $(date +%s) - start_seconds ))
+          echo "fihrIA inference ended after ${elapsed_seconds} seconds (exit code ${inference_status})." | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$inference_status" -eq 124 ] || [ "$inference_status" -eq 137 ]; then
+            echo "fihrIA inference exceeded the 10-minute CPU test limit." >&2
+            exit 1
+          fi
+          if [ "$inference_status" -ne 0 ]; then
+            echo "fihrIA inference failed with exit code ${inference_status}." >&2
+            exit "$inference_status"
+          fi
+          if ! grep -Eq 'language[[:space:]]+Darija' "$RUNNER_TEMP/fihria-output.log"; then
+            echo "The model did not emit its expected Darija language marker." >&2
+            exit 1
+          fi
+          echo "PASS: model emitted a Darija language marker. Review the transcript in the job log; this smoke test does not certify accuracy on every dialect." >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload fihrIA test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fihria-darija-cpu-smoke-log
+          path: ${{ runner.temp }}/fihria-output.log
+          if-no-files-found: ignore
