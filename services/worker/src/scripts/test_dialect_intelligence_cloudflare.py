@@ -19,7 +19,7 @@ MODEL = os.environ.get("CLOUDFLARE_MODEL", "@cf/google/gemma-4-26b-a4b-it").stri
 ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
 ENDPOINT = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/v1/chat/completions"
 USER_AGENT = "Slimani-AI-Videos-Factory/0.1 (+https://github.com/caaswy/slimani-IA-videos-factory)"
-CHECKPOINT_VERSION = "2026-12-26-cloudflare-gemma4-v5-gender-time-longform-live-v1"
+CHECKPOINT_VERSION = "2026-12-26-cloudflare-gemma4-v5-gender-time-neutral-live-v2"
 CHECKPOINT_PATH = Path(os.environ.get("DIALECT_CHECKPOINT_PATH", ".cloudflare-dialect-benchmark/checkpoint.json"))
 LANGUAGES = {
     "en": "natural English",
