@@ -224,7 +224,7 @@ export const server = createServer(async (request, response) => {
       const identity = await supabaseAuth.authenticate(request);
       const body = await readJson(request);
       const job = await supabaseProjects.createProductionJob({ userId: identity.id, accessToken: identity.accessToken, projectId: productionJobsRoute[1], planId: body.planId });
-      return json(response, 201, { job, notice: "Production job queued. A worker must be deployed before AI generation and MP4 rendering can begin." });
+      return json(response, 201, { job, notice: "Production job queued. Open the free GitHub Actions workflow, choose production, and run it to generate original scene images, English narration and the MP4." });
     }
 
     const sourceVideoListRoute = /^\/api\/projects\/([0-9a-f-]{36})\/source-videos$/i.exec(url.pathname);

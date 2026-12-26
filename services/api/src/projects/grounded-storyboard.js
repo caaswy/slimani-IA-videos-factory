@@ -53,11 +53,15 @@ export function buildGroundedStoryboard({ title, durationSeconds, narration, fra
     const first = group[0];
     const captions = group.map(ref => `Source scene ${ref.sceneIndex} at ${ref.timestampSeconds}s: ${ref.caption}`);
     const visualPrompt = [
-      "Create a completely new original shot, not a copy, crop, trace, or reuse of source footage.",
-      "Match the visible subject, action, setting, objects, and visual mood described by these source references.",
-      "Do not add unrelated characters, locations, events, or props.",
+      "Generate one original 16:9 cinematic documentary-style still image for this exact storyboard scene.",
+      "The source video is reference material only: never copy, trace, recreate pixel-for-pixel, crop, or reuse its footage.",
+      "Preserve the identifiable subject, action, setting, relevant objects, and visual mood in the source references.",
+      "Use the narration for this scene only as context; do not illustrate unrelated words or invent new events.",
+      "Keep the image visually simple and faithful when a detail is not established by the references.",
+      "Do not add captions, subtitles, logos, watermarks, borders, collages, split screens, or unrelated characters and props.",
       ...captions,
-      "Keep continuity with the neighbouring storyboard scenes."
+      `Narration context for this scene: ${narrationGroups[index]}`,
+      "Maintain visual continuity with neighbouring scenes while making this a genuinely new shot."
     ].join(" ");
 
     return {

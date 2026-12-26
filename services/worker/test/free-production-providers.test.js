@@ -49,6 +49,33 @@ test("free image provider rejects unexpected media and rate-limit responses", as
   );
 });
 
+test("free image provider waits for a classic API rate-limit response and retries", async () => {
+  let calls = 0;
+  const waits = [];
+  const providers = createFreeProductionProviders({
+    imageIntervalMs: 0,
+    sleepImpl: async delay => waits.push(delay),
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) return new Response(JSON.stringify({ code: "FREE_LIMIT" }), {
+        status: 402,
+        headers: { "content-type": "application/json", "retry-after": "3" }
+      });
+      return new Response(new Uint8Array(32), {
+        status: 200,
+        headers: { "content-type": "image/jpeg" }
+      });
+    }
+  });
+  const image = await providers.generateSceneVisual({
+    prompt: "A faithful new market scene",
+    aspectRatio: "16:9"
+  });
+  assert.equal(image.mimeType, "image/jpeg");
+  assert.equal(calls, 2);
+  assert.deepEqual(waits, [3000]);
+});
+
 test("free narration provider returns MP3 bytes using the configured neural voice", async () => {
   const directory = await mkdtemp(join(tmpdir(), "slimani-tts-test-"));
   try {

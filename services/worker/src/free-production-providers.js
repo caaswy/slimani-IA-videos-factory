@@ -69,30 +69,37 @@ export function createFreeProductionProviders({
           aspectRatio !== "16:9") {
         throw new Error("INVALID_SCENE_VISUAL_PROMPT");
       }
-      const wait = Math.max(0, imageIntervalMs - (Date.now() - lastImageStartedAt));
-      if (wait) await sleepImpl(wait);
-      lastImageStartedAt = Date.now();
-
       const url = new URL(encodeURIComponent(prompt.trim()), IMAGE_ENDPOINT);
       url.searchParams.set("width", "768");
       url.searchParams.set("height", "432");
       url.searchParams.set("nologo", "true");
 
       let response;
-      try {
-        response = await fetchImpl(url, {
-          method: "GET",
-          headers: { accept: "image/jpeg,image/png,image/webp" },
-          signal: AbortSignal.timeout(120000)
-        });
-      } catch {
-        throw new Error("FREE_IMAGE_PROVIDER_UNAVAILABLE");
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const wait = Math.max(0, imageIntervalMs - (Date.now() - lastImageStartedAt));
+        if (wait) await sleepImpl(wait);
+        lastImageStartedAt = Date.now();
+        try {
+          response = await fetchImpl(url, {
+            method: "GET",
+            headers: { accept: "image/jpeg,image/png,image/webp" },
+            signal: AbortSignal.timeout(120000)
+          });
+        } catch {
+          throw new Error("FREE_IMAGE_PROVIDER_UNAVAILABLE");
+        }
+        if (response.ok) break;
+        if (![402, 429].includes(response.status)) {
+          throw new Error("FREE_IMAGE_GENERATION_FAILED");
+        }
+        if (attempt === 2) throw new Error("FREE_IMAGE_PROVIDER_RATE_LIMITED");
+        const retryAfter = Number(response.headers.get("retry-after"));
+        const delay = Number.isFinite(retryAfter) && retryAfter > 0
+          ? Math.min(120000, Math.max(imageIntervalMs, retryAfter * 1000))
+          : imageIntervalMs;
+        await sleepImpl(delay);
       }
-      if (!response.ok) {
-        throw new Error(response.status === 429
-          ? "FREE_IMAGE_PROVIDER_RATE_LIMITED"
-          : "FREE_IMAGE_GENERATION_FAILED");
-      }
+      if (!response?.ok) throw new Error("FREE_IMAGE_PROVIDER_RATE_LIMITED");
       const mimeType = imageMimeType(response);
       if (!mimeType) throw new Error("FREE_IMAGE_PROVIDER_INVALID_FORMAT");
       const bytes = new Uint8Array(await response.arrayBuffer());
