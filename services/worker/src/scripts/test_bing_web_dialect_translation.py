@@ -15,13 +15,14 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-BRANCH_VERSION = "2026-12-26-bing-web-ary-arz-v1"
+BRANCH_VERSION = "2026-12-26-bing-web-ary-arz-v2-adversarial"
 CHECKPOINT = Path(os.environ.get("BING_CHECKPOINT_PATH", ".bing-dialect-benchmark/checkpoint.json"))
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 BASE = "https://www.bing.com/translator"
 LANGS = {"ary": "Moroccan Arabic", "arz": "Egyptian Arabic", "ar": "Modern Standard Arabic", "en": "English"}
 
-# One short, natural example for each of the 12 required non-identical directions.
+# First 12: coverage of every required direction. Next 12: adversarial meaning,
+# negation, time, gender, and register checks in those same directions.
 CASES = [
     ("ary", "arz", "البارح مشيت للسوق وشريت الخضرة ورجعت للدار مع العشية."),
     ("ary", "ar", "ما تبدل حتى حاجة فالتقرير حتى نتأكدو من الأرقام."),
@@ -35,6 +36,19 @@ CASES = [
     ("en", "ary", "The team reviewed the evidence before making its decision."),
     ("en", "arz", "Please keep the original file; the revised copy is only for testing."),
     ("en", "ar", "Good planning reduces mistakes and saves time."),
+    # Adversarial meaning/register checks: avoid polarity reversals and dialect leakage.
+    ("ary", "arz", "هاد الدوا ما خاصكش تاخدو قبل ما تاكل، وخاصك تستاشر الطبيب."),
+    ("ary", "ar", "إلا ما وصلش الطرد اليوم، ما توقع حتى ورقة وما تخلص حتى ريال."),
+    ("ary", "en", "ماشي ضروري تمشي دابا؛ تسنى حتى نعيط ليك ونأكد ليك الوقت."),
+    ("arz", "ary", "ما تفتحش الباب حتى تتأكد شكون كاين برا، وماتقولش ليه فين ساكن."),
+    ("arz", "ar", "هي قالت إنها مش هتقدر تيجي بكرة، لكنه أكد إنه هيكون موجود."),
+    ("arz", "en", "لو التقرير ما خلصش قبل الضهر، ابعتلي رسالة وما تبعتش النسخة القديمة."),
+    ("ar", "ary", "يساعد التخطيط الجيد على توفير الوقت، ولا يؤدي إلى إضاعته."),
+    ("ar", "arz", "لم توافق المديرة على نشر الملف، وطلبت عدم مشاركة النسخة الأولية."),
+    ("ar", "en", "إذا لم تتلقَّ رسالة التأكيد، فلا تعتبر الحجز مكتملاً."),
+    ("en", "ary", "She did not cancel the appointment; she moved it from Monday to Thursday."),
+    ("en", "arz", "He must not send the draft until she approves the final version."),
+    ("en", "ar", "The medicine should be taken after food, not before it."),
 ]
 
 def build_opener():
@@ -131,16 +145,16 @@ def main():
             try:
                 output = translate(opener, session, source, target, source_text)
             except Exception as exc:
-                print(f"CASE {index:02d}/12 FAILED {source}->{target}: {exc}", file=sys.stderr)
+                print(f"CASE {index:02d}/24 FAILED {source}->{target}: {exc}", file=sys.stderr)
                 save_checkpoint(checkpoint)
-                print(f"BING_BENCHMARK_SUMMARY completed={completed} total=12 paused=true")
+                print(f"BING_BENCHMARK_SUMMARY completed={completed} total=24 paused=true")
                 raise SystemExit(1)
             checkpoint["results"][key] = {**identity, "output": output}
             save_checkpoint(checkpoint)
             status = "NEW"
             time.sleep(1.5)  # deliberately low request rate
         completed += 1
-        print(f"CASE {index:02d}/12 {source}->{target} ({LANGS[source]} -> {LANGS[target]}) {status}")
+        print(f"CASE {index:02d}/24 {source}->{target} ({LANGS[source]} -> {LANGS[target]}) {status}")
         print("SOURCE: " + source_text)
         print("OUTPUT: " + output)
         print("---")
