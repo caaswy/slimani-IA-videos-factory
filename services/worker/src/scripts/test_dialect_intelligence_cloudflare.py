@@ -143,14 +143,7 @@ def case_identity(case):
 
 
 # Six successful outputs recovered from workflow run 24; tied to this exact test/prompt version.
-SEED_RESULTS = {
-    "1": {"source": "ary", "target": "en", "source_text": "البارح مشيت للسوق وشريت الخضرة ورجعت للدار مع العشية.", "output": "Yesterday I went to the market, bought the vegetables, and got back home toward evening."},
-    "2": {"source": "ary", "target": "en", "source_text": "إلى وصلتي قبل السبعة عيط ليا، حيث من بعد غادي نكون خارج.", "output": "If you arrive before seven, call me, because after that I’ll be out."},
-    "3": {"source": "ary", "target": "arz", "source_text": "البارح مشيت للسوق وشريت الخضرة ورجعت للدار مع العشية.", "output": "امبارح رحت السوق واشتريت الخضار ورجعت البيت مع آخر النهار."},
-    "4": {"source": "ary", "target": "arz", "source_text": "ما تبدل حتى حاجة فالتقرير حتى نتأكدو من الأرقام.", "output": "ما تغيرش حاجة في التقرير لحد ما نتأكد من الأرقام."},
-    "5": {"source": "ary", "target": "ar", "source_text": "البارح مشيت للسوق وشريت الخضرة ورجعت للدار مع العشية.", "output": "بالبارحة ذهبت إلى السوق واشتريت الخضار وعُدت إلى المنزل مع العشية."},
-    "6": {"source": "ary", "target": "ar", "source_text": "ما تبدل حتى حاجة فالتقرير حتى نتأكدو من الأرقام.", "output": "لا يتغير شيء في التقرير حتى نتأكد من الأرقام."},
-}
+SEED_RESULTS = {}
 
 
 def load_checkpoint():
