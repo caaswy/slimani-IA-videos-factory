@@ -42,7 +42,7 @@ def main():
     try:
         ig = capture(r'IG:"([^"]+)"', "IG")
         iid = capture(r'data-iid="([^"]+)"', "IID")
-        helper = capture(r'params_AbusePreventionHelper\s*=\s*(\\[[^\\]]+\\])', "token")
+        helper = capture(r'params_AbusePreventionHelper\s*=\s*(\[[^\]]+\])', "token")
         values = json.loads(helper)
         if len(values) < 2 or not values[1]:
             raise ValueError("token fields absent")
