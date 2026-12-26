@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Low-volume diagnostic benchmark for Bing Translator's unofficial web endpoint.
+
+Uses synthetic examples only. No API key is required. This endpoint is not an
+official Microsoft API; stop on CAPTCHA, HTTP 401, or HTTP 429.
+"""
+import http.cookiejar
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+BRANCH_VERSION = "2026-12-26-bing-web-ary-arz-v1"
+CHECKPOINT = Path(os.environ.get("BING_CHECKPOINT_PATH", ".bing-dialect-benchmark/checkpoint.json"))
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+BASE = "https://www.bing.com/translator"
+LANGS = {"ary": "Moroccan Arabic", "arz": "Egyptian Arabic", "ar": "Modern Standard Arabic", "en": "English"}
+
+# One short, natural example for each of the 12 required non-identical directions.
+CASES = [
+    ("ary", "arz", "البارح مشيت للسوق وشريت الخضرة ورجعت للدار مع العشية."),
+    ("ary", "ar", "ما تبدل حتى حاجة فالتقرير حتى نتأكدو من الأرقام."),
+    ("ary", "en", "إلى وصلتي قبل السبعة عيط ليا، حيث من بعد غادي نكون خارج."),
+    ("arz", "ary", "امبارح رحت السوق واشتريت خضار ورجعت البيت بالليل."),
+    ("arz", "ar", "لو خلصت الشغل بدري، ابعتلي رسالة قبل ما تتحرك."),
+    ("arz", "en", "ما تغيرش أي حاجة في التقرير لحد ما نتأكد من الأرقام."),
+    ("ar", "ary", "تُظهر التجربة أن التخطيط الجيد يقلل الأخطاء ويوفر الوقت."),
+    ("ar", "arz", "لن يبدأ الاجتماع قبل وصول النسخة النهائية من التقرير."),
+    ("ar", "en", "يرجى الاحتفاظ بالملف الأصلي؛ فالنسخة المعدلة مخصصة للاختبار فقط."),
+    ("en", "ary", "The team reviewed the evidence before making its decision."),
+    ("en", "arz", "Please keep the original file; the revised copy is only for testing."),
+    ("en", "ar", "Good planning reduces mistakes and saves time."),
+]
+
+def build_opener():
+    jar = http.cookiejar.CookieJar()
+    return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+def fetch_session(opener):
+    req = urllib.request.Request(BASE, headers={"User-Agent": USER_AGENT})
+    with opener.open(req, timeout=40) as response:
+        html = response.read().decode("utf-8", "replace")
+        final_url = response.geturl()
+    def capture(pattern, label):
+        match = re.search(pattern, html)
+        if not match:
+            raise RuntimeError("BING_SESSION_FIELD_MISSING_" + label)
+        return match.group(1)
+    ig = capture(r'IG:"([^"]+)"', "IG")
+    iid = capture(r'data-iid="([^"]+)"', "IID")
+    helper = capture(r'params_AbusePreventionHelper\\s*=\\s*(\\[[^\\]]+\\])', "TOKEN")
+    values = json.loads(helper)
+    if len(values) < 3 or not values[1]:
+        raise RuntimeError("BING_SESSION_TOKEN_INVALID")
+    host = urllib.parse.urlparse(final_url).hostname or "www.bing.com"
+    subdomain = host.split(".")[0] if host.endswith(".bing.com") else "www"
+    return {"ig": ig, "iid": iid, "key": values[0], "token": values[1],
+            "host": host, "subdomain": subdomain}
+
+def translate(opener, session, source, target, text):
+    url = (f"https://{session['subdomain']}.bing.com/ttranslatev3"
+           f"?isVertical=1&IG={urllib.parse.quote(session['ig'])}"
+           f"&IID={urllib.parse.quote(session['iid'])}")
+    fields = {"fromLang": source, "to": target, "text": text,
+              "token": session["token"], "key": str(session["key"])}
+    data = urllib.parse.urlencode(fields).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers={
+        "User-Agent": USER_AGENT,
+        "Referer": f"https://{session['host']}/translator",
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        "Accept": "application/json, text/plain, */*",
+    }, method="POST")
+    try:
+        with opener.open(req, timeout=60) as response:
+            payload = json.loads(response.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")[:300]
+        if exc.code in (401, 429):
+            raise RuntimeError(f"BING_RATE_LIMIT_OR_AUTH_HTTP_{exc.code}; stop and retry manually later") from exc
+        raise RuntimeError(f"BING_HTTP_{exc.code}: {detail}") from exc
+    raw = json.dumps(payload, ensure_ascii=False)
+    if "ShowCaptcha" in raw or "captcha" in raw.lower():
+        raise RuntimeError("BING_CAPTCHA_REQUIRED; benchmark stopped to avoid further requests")
+    try:
+        result = payload[0]["translations"][0]["text"].strip()
+    except (TypeError, KeyError, IndexError, AttributeError):
+        raise RuntimeError("BING_UNEXPECTED_RESPONSE: " + raw[:300])
+    if not result:
+        raise RuntimeError("BING_EMPTY_TRANSLATION")
+    return result
+
+def load_checkpoint():
+    CHECKPOINT.parent.mkdir(parents=True, exist_ok=True)
+    data = {"version": BRANCH_VERSION, "results": {}}
+    if CHECKPOINT.exists():
+        try:
+            saved = json.loads(CHECKPOINT.read_text(encoding="utf-8"))
+            if saved.get("version") == BRANCH_VERSION:
+                data["results"].update(saved.get("results", {}))
+        except (OSError, ValueError, TypeError):
+            print("CHECKPOINT_WARNING invalid checkpoint; starting fresh", file=sys.stderr)
+    return data
+
+def save_checkpoint(data):
+    CHECKPOINT.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CHECKPOINT.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(CHECKPOINT)
+
+def main():
+    opener = build_opener()
+    checkpoint = load_checkpoint()
+    save_checkpoint(checkpoint)
+    try:
+        session = fetch_session(opener)
+    except Exception as exc:
+        raise SystemExit(f"BING_SESSION_ERROR: {exc}")
+    completed = 0
+    for index, (source, target, source_text) in enumerate(CASES, 1):
+        key = str(index)
+        identity = {"source": source, "target": target, "source_text": source_text}
+        cached = checkpoint["results"].get(key, {})
+        if all(cached.get(k) == v for k, v in identity.items()) and cached.get("output"):
+            output, status = cached["output"], "CACHED"
+        else:
+            try:
+                output = translate(opener, session, source, target, source_text)
+            except Exception as exc:
+                print(f"CASE {index:02d}/12 FAILED {source}->{target}: {exc}", file=sys.stderr)
+                save_checkpoint(checkpoint)
+                print(f"BING_BENCHMARK_SUMMARY completed={completed} total=12 paused=true")
+                raise SystemExit(1)
+            checkpoint["results"][key] = {**identity, "output": output}
+            save_checkpoint(checkpoint)
+            status = "NEW"
+            time.sleep(1.5)  # deliberately low request rate
+        completed += 1
+        print(f"CASE {index:02d}/12 {source}->{target} ({LANGS[source]} -> {LANGS[target]}) {status}")
+        print("SOURCE: " + source_text)
+        print("OUTPUT: " + output)
+        print("---")
+    print(f"BING_BENCHMARK_SUMMARY completed={completed} total=12 paused=false")
+    print(f"CHECKPOINT_SAVED path={CHECKPOINT}")
+
+if __name__ == "__main__":
+    main()
