@@ -1,6 +1,9 @@
 name: Test Arabic ASR CPU runtime (safe smoke test)
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/test-audar-asr-cpu.yml'
   workflow_dispatch:
     inputs:
       accept_audar_community_license:
@@ -43,6 +46,7 @@ jobs:
           ffmpeg -y -i "$RUNNER_TEMP/synthetic-arabic-raw.wav" -ar 16000 -ac 1 -c:a pcm_s16le "$RUNNER_TEMP/synthetic-arabic.wav"
           echo "Audar inference started at $(date -u +%Y-%m-%dT%H:%M:%SZ)." | tee -a "$GITHUB_STEP_SUMMARY"
           start_seconds=$(date +%s)
+          export AUDIO_PATH="$RUNNER_TEMP/arabic-16k.wav"
           set +e
           timeout --foreground --signal=INT --kill-after=30s 20m \
             "$RUNNER_TEMP/llama.cpp/build/bin/llama-mtmd-cli" \
@@ -76,4 +80,68 @@ jobs:
         with:
           name: audar-arabic-cpu-smoke-log
           path: ${{ runner.temp }}/audar-output.log
+          if-no-files-found: ignore
+
+
+  lemura-multidialect-inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system audio dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsndfile1 ffmpeg espeak-ng
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install CPU PyTorch and NeMo ASR
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "torch==2.9.1" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "nemo_toolkit[asr]" huggingface_hub
+      - name: Generate synthetic Arabic speech and run multi-dialect model
+        shell: bash
+        run: |
+          set -euo pipefail
+          espeak-ng -v ar -s 135 -w "$RUNNER_TEMP/arabic-raw.wav" "مرحبا، هذا اختبار تجريبي للتعرف على الكلام باللغة العربية."
+          ffmpeg -y -i "$RUNNER_TEMP/arabic-raw.wav" -ar 16000 -ac 1 -c:a pcm_s16le "$RUNNER_TEMP/arabic-16k.wav"
+          echo "Lemura multi-dialect CPU inference started at $(date -u +%Y-%m-%dT%H:%M:%SZ)." | tee -a "$GITHUB_STEP_SUMMARY"
+          start_seconds=$(date +%s)
+          export AUDIO_PATH="$RUNNER_TEMP/arabic-16k.wav"
+          set +e
+          timeout --foreground --signal=INT --kill-after=20s 10m python -u - <<'PY' 2>&1 | tee "$RUNNER_TEMP/lemura-output.log"
+          import os
+          import torch
+          import nemo.collections.asr as nemo_asr
+          torch.set_num_threads(4)
+          print("Loading lemuralabs/lemura-arabic-asr-lite on CPU...", flush=True)
+          model = nemo_asr.models.ASRModel.from_pretrained("lemuralabs/lemura-arabic-asr-lite")
+          model = model.to("cpu").eval()
+          print("Model loaded; starting transcription.", flush=True)
+          results = model.transcribe([os.environ["AUDIO_PATH"]])
+          print("TRANSCRIPTION_RESULT:", results, flush=True)
+          if not results or not str(results[0]).strip():
+              raise SystemExit("Empty transcription returned.")
+          PY
+          inference_status=${PIPESTATUS[0]}
+          set -e
+          elapsed_seconds=$(( $(date +%s) - start_seconds ))
+          echo "Lemura inference ended after ${elapsed_seconds} seconds (exit code ${inference_status})." | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$inference_status" -eq 124 ] || [ "$inference_status" -eq 137 ]; then
+            echo "Lemura CPU inference exceeded the 10-minute limit." >&2
+            exit 1
+          fi
+          if [ "$inference_status" -ne 0 ]; then
+            exit "$inference_status"
+          fi
+          grep -q 'TRANSCRIPTION_RESULT:' "$RUNNER_TEMP/lemura-output.log"
+          echo "PASS: the multi-dialect Arabic ASR model returned a non-empty transcript. Synthetic speech is only a runtime smoke test, not a dialect-accuracy benchmark." >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Lemura test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lemura-multidialect-cpu-smoke-log
+          path: ${{ runner.temp }}/lemura-output.log
           if-no-files-found: ignore
