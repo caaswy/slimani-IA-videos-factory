@@ -78,66 +78,65 @@ jobs:
           path: ${{ runner.temp }}/audar-output.log
           if-no-files-found: ignore
 
-  fihria-darija-inference:
+
+  lemura-multidialect-inference:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Install runtime dependencies
+      - name: Install system audio dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake git libcurl4-openssl-dev libssl-dev pkg-config python3-pip
-      - name: Build llama.cpp CPU runtime (minimum supported build)
+          sudo apt-get install -y --no-install-recommends libsndfile1 ffmpeg espeak-ng
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install CPU PyTorch and NeMo ASR
         run: |
-          git clone https://github.com/ggml-org/llama.cpp.git "$RUNNER_TEMP/llama.cpp"
-          cd "$RUNNER_TEMP/llama.cpp"
-          git checkout 39cf5d619
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_OPENMP=ON
-          cmake --build build -j2 --target llama-mtmd-cli
-          ./build/bin/llama-mtmd-cli --version
-      - name: Download fihrIA Darija model and public reference audio
-        run: |
-          python3 -m pip install --upgrade huggingface_hub
-          mkdir -p "$RUNNER_TEMP/fihria-model"
-          hf download fihriaLab/fihrIA-ASR-0.6B-GGUF fihria-asr-0.6b-Q4_K_M.gguf mmproj-fihria-asr-0.6b-BF16.gguf sample.wav --local-dir "$RUNNER_TEMP/fihria-model"
-          test -s "$RUNNER_TEMP/fihria-model/fihria-asr-0.6b-Q4_K_M.gguf"
-          test -s "$RUNNER_TEMP/fihria-model/mmproj-fihria-asr-0.6b-BF16.gguf"
-          test -s "$RUNNER_TEMP/fihria-model/sample.wav"
-      - name: Transcribe public Moroccan Darija reference clip
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "nemo_toolkit[asr]" huggingface_hub
+      - name: Generate synthetic Arabic speech and run multi-dialect model
         shell: bash
         run: |
           set -euo pipefail
-          echo "fihrIA CPU inference started at $(date -u +%Y-%m-%dT%H:%M:%SZ)." | tee -a "$GITHUB_STEP_SUMMARY"
+          espeak-ng -v ar -s 135 -w "$RUNNER_TEMP/arabic-raw.wav" "مرحبا، هذا اختبار تجريبي للتعرف على الكلام باللغة العربية."
+          ffmpeg -y -i "$RUNNER_TEMP/arabic-raw.wav" -ar 16000 -ac 1 -c:a pcm_s16le "$RUNNER_TEMP/arabic-16k.wav"
+          echo "Lemura multi-dialect CPU inference started at $(date -u +%Y-%m-%dT%H:%M:%SZ)." | tee -a "$GITHUB_STEP_SUMMARY"
           start_seconds=$(date +%s)
           set +e
-          timeout --foreground --signal=INT --kill-after=20s 10m \
-            "$RUNNER_TEMP/llama.cpp/build/bin/llama-mtmd-cli" \
-              -m "$RUNNER_TEMP/fihria-model/fihria-asr-0.6b-Q4_K_M.gguf" \
-              --mmproj "$RUNNER_TEMP/fihria-model/mmproj-fihria-asr-0.6b-BF16.gguf" \
-              --audio "$RUNNER_TEMP/fihria-model/sample.wav" \
-              -p " " --jinja -c 8192 -n 512 --temp 0 -t 4 \
-              2>&1 | tee "$RUNNER_TEMP/fihria-output.log"
+          timeout --foreground --signal=INT --kill-after=20s 10m python -u - <<'PY' 2>&1 | tee "$RUNNER_TEMP/lemura-output.log"
+          import torch
+          import nemo.collections.asr as nemo_asr
+          torch.set_num_threads(4)
+          print("Loading lemuralabs/lemura-arabic-asr-lite on CPU...", flush=True)
+          model = nemo_asr.models.ASRModel.from_pretrained("lemuralabs/lemura-arabic-asr-lite")
+          model = model.to("cpu").eval()
+          print("Model loaded; starting transcription.", flush=True)
+          results = model.transcribe(["$RUNNER_TEMP/arabic-16k.wav"])
+          print("TRANSCRIPTION_RESULT:", results, flush=True)
+          if not results or not str(results[0]).strip():
+              raise SystemExit("Empty transcription returned.")
+          PY
           inference_status=${PIPESTATUS[0]}
           set -e
           elapsed_seconds=$(( $(date +%s) - start_seconds ))
-          echo "fihrIA inference ended after ${elapsed_seconds} seconds (exit code ${inference_status})." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Lemura inference ended after ${elapsed_seconds} seconds (exit code ${inference_status})." | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$inference_status" -eq 124 ] || [ "$inference_status" -eq 137 ]; then
-            echo "fihrIA inference exceeded the 10-minute CPU test limit." >&2
+            echo "Lemura CPU inference exceeded the 10-minute limit." >&2
             exit 1
           fi
           if [ "$inference_status" -ne 0 ]; then
-            echo "fihrIA inference failed with exit code ${inference_status}." >&2
             exit "$inference_status"
           fi
-          if ! grep -Eq 'language[[:space:]]+Darija' "$RUNNER_TEMP/fihria-output.log"; then
-            echo "The model did not emit its expected Darija language marker." >&2
-            exit 1
-          fi
-          echo "PASS: model emitted a Darija language marker. Review the transcript in the job log; this smoke test does not certify accuracy on every dialect." >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload fihrIA test log
+          grep -q 'TRANSCRIPTION_RESULT:' "$RUNNER_TEMP/lemura-output.log"
+          echo "PASS: the multi-dialect Arabic ASR model returned a non-empty transcript. Synthetic speech is only a runtime smoke test, not a dialect-accuracy benchmark." >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Lemura test log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fihria-darija-cpu-smoke-log
-          path: ${{ runner.temp }}/fihria-output.log
+          name: lemura-multidialect-cpu-smoke-log
+          path: ${{ runner.temp }}/lemura-output.log
           if-no-files-found: ignore
