@@ -17,7 +17,7 @@ test("grounded storyboard preserves all source references and narration", () => 
   });
 
   assert.equal(plan.language, "en");
-  assert.equal(plan.scenes.length, 3);
+  assert.equal(plan.scenes.length, 10);
   assert.equal(plan.scenes.flatMap(scene => scene.sourceSceneIndices).length, 18);
   assert.equal(plan.scenes.map(scene => scene.narrationPurpose).join(" "), narration);
   assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("Create a completely new original shot")));
