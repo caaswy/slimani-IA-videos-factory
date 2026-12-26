@@ -63,8 +63,8 @@ EXAMPLES = [
     ("en", "arz", "The team reviewed the evidence before making its decision.", "The team reviewed the evidence before making its decision."),
     ("en", "arz", "Please keep the original file; the revised copy is only for testing.", "Please keep the original file; the revised copy is only for testing."),
     # Gender handling: English singular "you" does not reveal the recipient's gender.
-    ("en", "ary", "If you need help, let me know and I will call you back.", "Preserve the gender-neutral recipient; do not invent masculine or feminine gender.", "The English singular you is gender-neutral. Keep Moroccan wording neutral where natural; do not infer gender."),
-    ("en", "arz", "If you need help, let me know and I will call you back.", "Preserve the gender-neutral recipient; do not invent masculine or feminine gender.", "The English singular you is gender-neutral. Keep Egyptian wording neutral where natural; do not infer gender."),
+    ("en", "ary", "If you need help, let me know and I will call you back.", "Preserve the gender-neutral recipient; do not invent masculine or feminine gender.", "The English singular you is gender-neutral. Avoid gender-marked second-person imperatives or agreement. Prefer a natural impersonal/nominal Moroccan construction, for example: 'إلا كانت شي مساعدة، التواصل معايا مرحبا بيه، وغادي نعاود نتاصل بيك'. Do not use forms such as احتجتي, احتجت, عيط, or عيطي."),
+    ("en", "arz", "If you need help, let me know and I will call you back.", "Preserve the gender-neutral recipient; do not invent masculine or feminine gender.", "The English singular you is gender-neutral. Avoid gender-marked second-person imperatives or agreement. Prefer a natural Egyptian impersonal construction, for example: 'لو فيه أي مساعدة، التواصل معايا متاح، وهكلمك تاني'. Do not use forms such as احتجت, احتجتي, ابعتلي, or ابعتيلي."),
     ("en", "ary", "You are welcome to join us when you are ready.", "Address a male recipient explicitly, without changing the invitation.", "The recipient is explicitly male. Use natural Moroccan Darija masculine agreement."),
     ("en", "ary", "You are welcome to join us when you are ready.", "Address a female recipient explicitly, without changing the invitation.", "The recipient is explicitly female. Use natural Moroccan Darija feminine agreement."),
     # Longer conversational examples and precise time distinctions.
@@ -119,7 +119,9 @@ def ask(source_code, target_code, source_text, context=""):
         "'إلا احتجتي شي حاجة، عيط ليا دابا' (adapt person/gender only when context requires); avoid misspelling 'احتجتي'. "
         "For Egyptian Arabic, use natural connected spelling and spacing; avoid inserting spaces "
         "inside prefixes or clitics (for example, write 'للاختبار' rather than 'للـاختبار' or "
-        "'لل اختبار') and avoid unnatural hybrid spellings."
+        "'لل اختبار') and avoid unnatural hybrid spellings. "
+        "CRITICAL GENDER-NEUTRAL RULE: English singular 'you' does not identify gender. When context says the recipient is gender-neutral, do not choose masculine or feminine verb agreement, participles, or imperatives. Rephrase the sentence using a natural impersonal or nominal construction in the requested variety. For Moroccan Darija, a suitable pattern is 'إلا كانت شي مساعدة، التواصل معايا مرحبا بيه، وغادي نعاود نتاصل بيك'. For Egyptian Arabic, a suitable pattern is 'لو فيه أي مساعدة، التواصل معايا متاح، وهكلمك تاني'. Do not use masculine/feminine alternatives such as 'احتجت/احتجتي', 'عيط/عيطي', or 'ابعتلي/ابعتيلي' when the source gives no gender. The explicit male/female context cases are exceptions and must retain the stated gender. "
+        "TIME FIDELITY: Do not replace an ambiguous source time with a more specific time. Keep 'later this evening' distinct from 'this afternoon'; use a clear target-language contrast such as 'فوقت لاحق من هاد المساء، ماشي فالعشية ديال اليوم' for Moroccan Darija and 'في وقت لاحق من مساء اليوم، وليس بعد الظهر' for MSA where appropriate. Preserve 'toward the end of the day' without changing it to sunset, Maghrib, or night."
     )
     task = (
         "Proofread and lightly polish in the same language/variety. Do not translate."
