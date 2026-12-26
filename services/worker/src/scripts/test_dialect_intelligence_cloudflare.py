@@ -19,7 +19,7 @@ MODEL = os.environ.get("CLOUDFLARE_MODEL", "@cf/google/gemma-4-26b-a4b-it").stri
 ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
 ENDPOINT = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/v1/chat/completions"
 USER_AGENT = "Slimani-AI-Videos-Factory/0.1 (+https://github.com/caaswy/slimani-IA-videos-factory)"
-CHECKPOINT_VERSION = "2026-12-26-cloudflare-gemma4-v5-gender-time-longform-fresh"
+CHECKPOINT_VERSION = "2026-12-26-cloudflare-gemma4-v5-gender-time-longform-live-v1"
 CHECKPOINT_PATH = Path(os.environ.get("DIALECT_CHECKPOINT_PATH", ".cloudflare-dialect-benchmark/checkpoint.json"))
 LANGUAGES = {
     "en": "natural English",
@@ -207,6 +207,12 @@ def load_checkpoint():
             saved = json.loads(CHECKPOINT_PATH.read_text(encoding="utf-8"))
             if saved.get("version") == CHECKPOINT_VERSION and saved.get("model") == MODEL:
                 data["results"].update(saved.get("results", {}))
+            else:
+                print(
+                    "CHECKPOINT_IGNORED version_or_model_mismatch; running uncached live requests",
+                    file=sys.stderr,
+                    flush=True,
+                )
         except (OSError, ValueError, TypeError):
             print("CHECKPOINT_WARNING invalid checkpoint; using verified seed results", file=sys.stderr)
     return data
