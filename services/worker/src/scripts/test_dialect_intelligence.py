@@ -176,6 +176,7 @@ def main():
     if not API_KEY:
         raise SystemExit("MISSING_GROQ_API_KEY: add GROQ_API_KEY as a GitHub Actions secret to run the free-tier benchmark.")
     checkpoint = load_checkpoint()
+    save_checkpoint(checkpoint)
     failures = 0
     total = len(EXAMPLES)
     completed = 0
