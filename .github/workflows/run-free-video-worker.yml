@@ -11,6 +11,7 @@ on:
           - production
           - analysis
           - translation
+          - dialect-test
         default: production
 
 permissions:
@@ -29,7 +30,7 @@ jobs:
       - name: Check out worker code
         uses: actions/checkout@v4
         with:
-          ref: rebuild/clean-foundation
+          ref: ${{ github.ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -75,6 +76,16 @@ jobs:
           test -n "$SUPABASE_URL" || (echo "Missing SUPABASE_URL repository secret" && exit 1)
           test -n "$SUPABASE_SERVICE_ROLE_KEY" || (echo "Missing SUPABASE_SERVICE_ROLE_KEY repository secret" && exit 1)
           python services/worker/src/scripts/translate_source_transcript.py
+
+
+      - name: Run 12-direction dialect intelligence benchmark
+        if: inputs.task == 'dialect-test'
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_MODEL: openai/gpt-oss-120b
+        run: |
+          test -n "$GROQ_API_KEY" || (echo "Missing GROQ_API_KEY repository secret. Add a Groq API key with free-tier access; no paid upgrade is required or enabled by this workflow." && exit 1)
+          python services/worker/src/scripts/test_dialect_intelligence.py
 
       - name: Run production worker once
         if: inputs.task == 'production'
