@@ -101,8 +101,8 @@ def translate(opener, session, source, target, text):
         # request form values, or authorization material.
         raw = exc.read().decode("utf-8", "replace")
         safe_body = re.sub(r"<[^>]*>", " ", raw)
-        safe_body = re.sub(r"(?i)(token|key|ig|iid|cookie|authorization)(\\s*[=:]\\s*)[^&\\s,;]+", r"\\1\\2[REDACTED]", safe_body)
-        safe_body = re.sub(r"\\s+", " ", safe_body).strip()[:240]
+        safe_body = re.sub(r"(?i)(token|key|ig|iid|cookie|authorization)(\s*[=:]\s*)[^&\s,;]+", r"\1\2[REDACTED]", safe_body)
+        safe_body = re.sub(r"\s+", " ", safe_body).strip()[:240]
         header_names = ("Content-Type", "Server", "Date", "Retry-After",
                         "X-Request-Id", "Request-Id", "X-MSEdge-Ref")
         safe_headers = ";".join(
