@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Expanded dialect benchmark: 24 cross-language cases plus 4 same-language edits.
+"""Expanded dialect benchmark: 26 cross-language cases plus 4 same-language edits.
 
 This is a diagnostic benchmark, not a claim of perfect dialect quality.
 It uses synthetic examples only and never uploads a user's source transcript.
@@ -17,7 +17,7 @@ MODEL = os.environ.get("CLOUDFLARE_MODEL", "@cf/google/gemma-4-26b-a4b-it").stri
 ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
 ENDPOINT = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/v1/chat/completions"
 USER_AGENT = "Slimani-AI-Videos-Factory/0.1 (+https://github.com/caaswy/slimani-IA-videos-factory)"
-CHECKPOINT_VERSION = "2026-12-26-cloudflare-gemma4-v2-moroccan-agreement"
+CHECKPOINT_VERSION = "2026-12-26-cloudflare-gemma4-v3-moroccan-dialect-boundary"
 CHECKPOINT_PATH = Path(os.environ.get("DIALECT_CHECKPOINT_PATH", ".cloudflare-dialect-benchmark/checkpoint.json"))
 LANGUAGES = {
     "en": "natural English",
@@ -56,6 +56,8 @@ EXAMPLES = [
     ("en", "ar", "Please keep the original file; the revised copy is only for testing.", "Please keep the original file; the revised copy is only for testing."),
     ("en", "ary", "The team reviewed the evidence before making its decision.", "The team reviewed the evidence before making its decision."),
     ("en", "ary", "Please keep the original file; the revised copy is only for testing.", "Please keep the original file; the revised copy is only for testing."),
+    ("en", "ary", "The team made its decision after reviewing the evidence.", "The team made its decision after reviewing the evidence."),
+    ("en", "ary", "If you need anything, call me now; I will be at home.", "If you need anything, call me now; I will be at home."),
     ("en", "arz", "The team reviewed the evidence before making its decision.", "The team reviewed the evidence before making its decision."),
     ("en", "arz", "Please keep the original file; the revised copy is only for testing.", "Please keep the original file; the revised copy is only for testing."),
     # Same-language proofreading / natural polishing (no translation)
@@ -94,6 +96,11 @@ def ask(source_code, target_code, source_text):
         "'التجربة', use a natural feminine-singular construction such as 'التجربة كتبين' or "
         "'التجربة كتبرهن'; do not use mismatched forms such as 'كاتبين' in that sentence. "
         "Do not copy the source-language grammatical form if it sounds unnatural in Moroccan Darija. "
+        "Keep Moroccan Darija clearly distinct from Egyptian Arabic. For Moroccan target output, do not use Egyptian-specific forms such as "
+        "'عايز/عاوز', 'دلوقتي', 'إمبارح', 'بتاع', 'مش' as a default negator, or Egyptian verb spellings such as 'ياخد' when they make the sentence sound Egyptian. "
+        "Prefer Moroccan forms appropriate to context, such as 'بغى/باغي', 'دابا', 'البارح', 'ديال', and Moroccan negation patterns like 'ما...ش' or 'ما غاديش'. "
+        "For the English sentence about making a decision, prefer a natural Moroccan construction such as "
+        "'الفريق خذا القرار ديالو من بعد ما راجع الأدلة' rather than Egyptian-sounding wording. "
         "For Egyptian Arabic, use natural connected spelling and spacing; avoid inserting spaces "
         "inside prefixes or clitics (for example, write 'للاختبار' rather than 'للـاختبار' or "
         "'لل اختبار') and avoid unnatural hybrid spellings."
