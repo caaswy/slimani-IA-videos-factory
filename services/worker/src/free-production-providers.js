@@ -69,10 +69,6 @@ export function createFreeProductionProviders({
           aspectRatio !== "16:9") {
         throw new Error("INVALID_SCENE_VISUAL_PROMPT");
       }
-      const wait = Math.max(0, imageIntervalMs - (Date.now() - lastImageStartedAt));
-      if (wait) await sleepImpl(wait);
-      lastImageStartedAt = Date.now();
-
       const url = new URL(encodeURIComponent(prompt.trim()), IMAGE_ENDPOINT);
       url.searchParams.set("width", "768");
       url.searchParams.set("height", "432");
