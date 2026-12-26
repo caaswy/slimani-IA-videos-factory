@@ -89,7 +89,7 @@ jobs:
           restore-keys: |
             bing-dialect-benchmark-${{ github.ref }}-
 
-      - name: Run low-volume 12-direction Bing web dialect benchmark
+      - name: Run low-volume 24-case Bing dialect and meaning benchmark
         if: inputs.task == 'bing-dialect-test'
         run: |
           python services/worker/src/scripts/test_bing_web_dialect_translation.py
