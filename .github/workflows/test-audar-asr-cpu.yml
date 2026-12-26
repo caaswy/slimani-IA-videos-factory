@@ -1,6 +1,9 @@
 name: Test Arabic ASR CPU runtime (safe smoke test)
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/test-audar-asr-cpu.yml'
   workflow_dispatch:
     inputs:
       accept_audar_community_license:
