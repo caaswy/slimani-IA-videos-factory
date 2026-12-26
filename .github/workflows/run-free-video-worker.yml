@@ -4,15 +4,19 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "Choose the free worker task"
+        description: "Choose a task. Safe check is the default and calls no external AI/service API."
         required: true
         type: choice
         options:
+          - safe-check
           - production
           - analysis
           - translation
           - dialect-test
-        default: production
+          - groq-dialect-test
+          - bing-dialect-test
+          - bing-smoke-test
+        default: safe-check
 
 permissions:
   contents: read
@@ -38,24 +42,37 @@ jobs:
           node-version: "22"
 
       - name: Install FFmpeg and Edge TTS
+        if: inputs.task != 'safe-check'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg python3-venv
           python3 -m venv /opt/edge-tts-venv
           /opt/edge-tts-venv/bin/pip install --no-cache-dir edge-tts
 
+      - name: Confirm safe check without external service calls
+        if: inputs.task == 'safe-check'
+        run: echo "Safe check selected. No Cloudflare, Groq, Bing, Supabase, or production worker calls will run."
+
       - name: Install source-analysis dependencies
         if: inputs.task == 'analysis'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python -m pip install --upgrade pip
           pip install requests pillow faster-whisper transformers
           pip install torch --index-url https://download.pytorch.org/whl/cpu
+          if [ -n "$HF_TOKEN" ]; then
+            pip install pyannote.audio
+          else
+            echo "HF_TOKEN not configured; timestamped dialogue will be saved for manual speaker assignment."
+          fi
 
       - name: Run source-video analysis once
         if: inputs.task == 'analysis'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           test -n "$SUPABASE_URL" || (echo "Missing SUPABASE_URL repository secret" && exit 1)
           test -n "$SUPABASE_SERVICE_ROLE_KEY" || (echo "Missing SUPABASE_SERVICE_ROLE_KEY repository secret" && exit 1)
@@ -78,8 +95,35 @@ jobs:
           python services/worker/src/scripts/translate_source_transcript.py
 
 
+      - name: Run one-request Bing dialect smoke test
+        if: inputs.task == 'bing-smoke-test'
+        run: |
+          python -m py_compile services/worker/src/scripts/test_bing_web_dialect_smoke.py
+          python services/worker/src/scripts/test_bing_web_dialect_smoke.py
+
+      - name: Restore Bing web dialect benchmark checkpoint
+        if: inputs.task == 'bing-dialect-test'
+        uses: actions/cache/restore@v4
+        with:
+          path: .bing-dialect-benchmark
+          key: bing-dialect-benchmark-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            bing-dialect-benchmark-${{ github.ref }}-
+
+      - name: Run low-volume 24-case Bing dialect and meaning benchmark
+        if: inputs.task == 'bing-dialect-test'
+        run: |
+          python services/worker/src/scripts/test_bing_web_dialect_translation.py
+
+      - name: Save Bing web dialect benchmark checkpoint
+        if: always() && inputs.task == 'bing-dialect-test'
+        uses: actions/cache/save@v4
+        with:
+          path: .bing-dialect-benchmark
+          key: bing-dialect-benchmark-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: Restore dialect benchmark checkpoint
-        if: inputs.task == 'dialect-test'
+        if: inputs.task == 'groq-dialect-test'
         uses: actions/cache/restore@v4
         with:
           path: .dialect-benchmark
@@ -87,8 +131,35 @@ jobs:
           restore-keys: |
             dialect-benchmark-${{ github.ref }}-
 
-      - name: Run 12-direction dialect intelligence benchmark
+      - name: Restore Cloudflare dialect benchmark checkpoint
         if: inputs.task == 'dialect-test'
+        uses: actions/cache/restore@v4
+        with:
+          path: .cloudflare-dialect-benchmark
+          key: cloudflare-dialect-benchmark-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            cloudflare-dialect-benchmark-${{ github.ref }}-
+
+      - name: Run 12-direction Cloudflare Workers AI dialect benchmark
+        if: inputs.task == 'dialect-test'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_MODEL: "@cf/google/gemma-4-26b-a4b-it"
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || (echo "Missing CLOUDFLARE_API_TOKEN repository secret" && exit 1)
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || (echo "Missing CLOUDFLARE_ACCOUNT_ID repository secret" && exit 1)
+          python services/worker/src/scripts/test_dialect_intelligence_cloudflare.py
+
+      - name: Save Cloudflare dialect benchmark checkpoint
+        if: always() && inputs.task == 'dialect-test'
+        uses: actions/cache/save@v4
+        with:
+          path: .cloudflare-dialect-benchmark
+          key: cloudflare-dialect-benchmark-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Run 12-direction dialect intelligence benchmark
+        if: inputs.task == 'groq-dialect-test'
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_MODEL: openai/gpt-oss-120b
@@ -97,7 +168,7 @@ jobs:
           python services/worker/src/scripts/test_dialect_intelligence.py
 
       - name: Save dialect benchmark checkpoint
-        if: always() && inputs.task == 'dialect-test'
+        if: always() && inputs.task == 'groq-dialect-test'
         uses: actions/cache/save@v4
         with:
           path: .dialect-benchmark

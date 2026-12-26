@@ -85,7 +85,7 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
         const error = new Error("INVALID_SOURCE_VIDEO_ANALYSIS_REFERENCE"); error.statusCode = 400; throw error;
       }
       const query = new URLSearchParams({
-        select: "id,project_id,source_video_id,status,transcript,detected_language,visual_summary,frames,error_code,created_at,started_at,completed_at",
+        select: "id,project_id,source_video_id,status,transcript,detected_language,dialogue_segments,speakers,diarization_status,visual_summary,frames,error_code,created_at,started_at,completed_at",
         owner_id: `eq.${userId}`, project_id: `eq.${projectId}`, order: "created_at.desc", limit: "1"
       });
       const rows = await request("video_analyses", `?${query}`, { accessToken });
@@ -93,7 +93,11 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       return rows.length ? {
         id: rows[0].id, projectId: rows[0].project_id, sourceVideoId: rows[0].source_video_id,
         status: rows[0].status, transcript: rows[0].transcript,
-        detectedLanguage: rows[0].detected_language, visualSummary: rows[0].visual_summary,
+        detectedLanguage: rows[0].detected_language,
+        dialogueSegments: rows[0].dialogue_segments || [],
+        speakers: rows[0].speakers || [],
+        diarizationStatus: rows[0].diarization_status || "pending",
+        visualSummary: rows[0].visual_summary,
         frames: rows[0].frames, errorCode: rows[0].error_code,
         createdAt: rows[0].created_at, startedAt: rows[0].started_at, completedAt: rows[0].completed_at
       } : null;
