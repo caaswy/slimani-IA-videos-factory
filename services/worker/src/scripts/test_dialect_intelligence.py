@@ -14,6 +14,7 @@ import urllib.request
 API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
 MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b").strip()
 ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
+USER_AGENT = "Slimani-AI-Videos-Factory/0.1 (+https://github.com/caaswy/slimani-IA-videos-factory)"
 LANGUAGES = {
     "en": "natural English",
     "ar": "Modern Standard Arabic (الفصحى), not a dialect",
@@ -62,7 +63,11 @@ def ask(source_code, target_code, source_text):
     }).encode("utf-8")
     request = urllib.request.Request(
         ENDPOINT, data=payload,
-        headers={"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"},
+        headers={
+            "Authorization": f"Bearer {API_KEY}",
+            "Content-Type": "application/json",
+            "User-Agent": USER_AGENT,
+        },
         method="POST",
     )
     for attempt in range(4):
