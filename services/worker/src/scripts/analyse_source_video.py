@@ -61,11 +61,71 @@ def main():
                 raise RuntimeError("ANALYSIS_AUDIO_EXTRACTION_FAILED")
 
             whisper = WhisperModel("tiny", device="cpu", compute_type="int8")
-            segments, info = whisper.transcribe(str(audio_path), beam_size=1, vad_filter=True)
-            transcript_parts = [segment.text.strip() for segment in segments if segment.text.strip()]
+            whisper_segments, info = whisper.transcribe(str(audio_path), beam_size=1, vad_filter=True)
+            whisper_segments = list(whisper_segments)
+            transcript_parts = [segment.text.strip() for segment in whisper_segments if segment.text.strip()]
             transcript = " ".join(transcript_parts).strip()
             if len(transcript) < 20:
                 raise RuntimeError("ANALYSIS_SPEECH_NOT_DETECTED")
+
+            # Preserve sentence timestamps. Speaker labels are only assigned when
+            # optional local pyannote diarization is configured and succeeds.
+            dialogue_segments = [
+                {
+                    "segmentIndex": index,
+                    "speakerId": None,
+                    "speakerType": "unknown",
+                    "reviewRequired": True,
+                    "text": segment.text.strip(),
+                    "startSeconds": round(float(segment.start), 3),
+                    "endSeconds": round(float(segment.end), 3)
+                }
+                for index, segment in enumerate(whisper_segments, start=1)
+                if segment.text.strip() and float(segment.end) > float(segment.start)
+            ]
+            speakers = []
+            diarization_status = "needs_setup"
+            hf_token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_TOKEN")
+            if hf_token and dialogue_segments:
+                try:
+                    from pyannote.audio import Pipeline
+                    diarizer = Pipeline.from_pretrained(
+                        "pyannote/speaker-diarization-3.1",
+                        token=hf_token
+                    )
+                    diarization = diarizer(str(audio_path))
+                    diarization_tracks = diarization.speaker_diarization
+                    diarization_turns = [
+                        (float(turn.start), float(turn.end), str(label))
+                        for turn, _, label in diarization_tracks.itertracks(yield_label=True)
+                    ]
+                    speaker_ids = {}
+                    for item in dialogue_segments:
+                        midpoint = (item["startSeconds"] + item["endSeconds"]) / 2
+                        matches = [
+                            (end - start, label)
+                            for start, end, label in diarization_turns
+                            if start <= midpoint <= end
+                        ]
+                        if matches:
+                            _, raw_label = max(matches)
+                            if raw_label not in speaker_ids:
+                                speaker_ids[raw_label] = f"speaker-{len(speaker_ids) + 1}"
+                            item["speakerId"] = speaker_ids[raw_label]
+                    speakers = [
+                        {
+                            "id": speaker_id,
+                            "type": "unknown",
+                            "reviewRequired": True
+                        }
+                        for speaker_id in speaker_ids.values()
+                    ]
+                    diarization_status = "available" if speakers else "failed"
+                except Exception as diarization_error:
+                    # Do not fail the whole video analysis if optional diarization
+                    # is not installed, model access is not approved, or inference fails.
+                    print("SPEAKER_DIARIZATION_UNAVAILABLE " + type(diarization_error).__name__)
+                    diarization_status = "needs_setup"
 
             # Sample the whole video at regular intervals so the storyboard can follow
             # its visual progression instead of relying on only six distant snapshots.
@@ -109,6 +169,9 @@ def main():
                 "status":"completed",
                 "transcript":transcript[:50000],
                 "detected_language":getattr(info,"language",None),
+                "dialogue_segments":dialogue_segments[:2000],
+                "speakers":speakers[:100],
+                "diarization_status":diarization_status,
                 "visual_summary":visual_summary[:12000],
                 "frames":frame_results,
                 "error_code":None,
