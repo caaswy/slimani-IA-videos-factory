@@ -307,16 +307,18 @@ function renderProjects(projects) {
         analysisOutput.append(element("h4", "", "What appears in the video"));
         analysisOutput.append(element("p", "", analysis.visualSummary || ""));
         for (const frame of analysis.frames || []) {
-          analysisOutput.append(element("p", "muted", `At ${frame.timestampSeconds}s: ${frame.caption}`));
+          const sceneNumber = frame.sceneIndex || (analysis.frames.indexOf(frame) + 1);
+          analysisOutput.append(element("p", "muted",
+            `Reference scene ${sceneNumber} · ${frame.timestampSeconds}s: ${frame.caption}. New scene must keep the same subject, action and setting, while using newly generated visuals.`));
         }
-        planStatus.textContent = "Speech and visual analysis are ready. Grounded script and scene-plan generation is the next development stage.";
+        planStatus.textContent = "Speech and visual analysis are ready. The scene references above will guide a new, visually similar shot for each sampled part of the source video. Grounded storyboard generation is the next development stage.";
       }
     };
     analysisButton.addEventListener("click", async () => {
       const sourceVideoId = analysisButton.dataset.sourceVideoId;
       if (!sourceVideoId) return;
       analysisButton.disabled = true;
-      analysisStatus.textContent = "Queueing speech and visual analysis…";
+      analysisStatus.textContent = "Queueing speech and scene-by-scene visual analysis…";
       try {
         const result = await api(`/api/projects/${project.id}/source-video/analysis`, {
           method: "POST", body: JSON.stringify({ sourceVideoId })
