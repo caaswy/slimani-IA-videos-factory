@@ -20,6 +20,7 @@ ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
 ENDPOINT = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/v1/chat/completions"
 USER_AGENT = "Slimani-AI-Videos-Factory/0.1 (+https://github.com/caaswy/slimani-IA-videos-factory)"
 CHECKPOINT_VERSION = "2026-12-26-cloudflare-gemma4-v5-masculine-address-live-v5"
+MAX_NEW_CASES_PER_RUN = max(1, int(os.environ.get("DIALECT_MAX_NEW_CASES", "6")))
 CHECKPOINT_PATH = Path(os.environ.get("DIALECT_CHECKPOINT_PATH", ".cloudflare-dialect-benchmark/checkpoint.json"))
 LANGUAGES = {
     "en": "natural English",
@@ -235,6 +236,8 @@ def main():
     failures = 0
     total = len(EXAMPLES)
     completed = 0
+    new_cases = 0
+    batch_limited = False
     for index, case in enumerate(EXAMPLES, 1):
         source, target, source_text, meaning_anchor, *extra = case
         context = extra[0] if extra else ""
@@ -244,10 +247,14 @@ def main():
         if cached and all(cached.get(k) == v for k, v in identity.items()) and cached.get("output"):
             output, label = cached["output"], "CACHED"
         else:
+            if new_cases >= MAX_NEW_CASES_PER_RUN:
+                batch_limited = True
+                continue
             try:
                 output = ask(source, target, source_text, context)
                 checkpoint["results"][key] = {**identity, "output": output}
                 save_checkpoint(checkpoint)
+                new_cases += 1
                 label = "NEW"
             except Exception as error:
                 failures += 1
@@ -264,9 +271,16 @@ def main():
         print(f"REVIEW ANCHOR: {meaning_anchor}")
         print("---")
     pending = total - completed
-    print(f"DIALECT_BENCHMARK_SUMMARY cases={total} completed={completed} failed={failures} pending={pending} model={MODEL}")
+    print(f"DIALECT_BENCHMARK_SUMMARY cases={total} completed={completed} failed={failures} pending={pending} new_this_run={new_cases} max_new_per_run={MAX_NEW_CASES_PER_RUN} model={MODEL}")
     print(f"CHECKPOINT_SAVED path={CHECKPOINT_PATH}")
-    if failures or pending:
+    if batch_limited:
+        print(
+            f"BATCH_PAUSED new-request limit reached ({MAX_NEW_CASES_PER_RUN}); "
+            "successful outputs are checkpointed for the next run.",
+            file=sys.stderr,
+            flush=True,
+        )
+    if failures or (pending and not batch_limited):
         raise SystemExit(1)
 
 if __name__ == "__main__":
