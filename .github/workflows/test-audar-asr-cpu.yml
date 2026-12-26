@@ -43,6 +43,7 @@ jobs:
           ffmpeg -y -i "$RUNNER_TEMP/synthetic-arabic-raw.wav" -ar 16000 -ac 1 -c:a pcm_s16le "$RUNNER_TEMP/synthetic-arabic.wav"
           echo "Audar inference started at $(date -u +%Y-%m-%dT%H:%M:%SZ)." | tee -a "$GITHUB_STEP_SUMMARY"
           start_seconds=$(date +%s)
+          export AUDIO_PATH="$RUNNER_TEMP/arabic-16k.wav"
           set +e
           timeout --foreground --signal=INT --kill-after=30s 20m \
             "$RUNNER_TEMP/llama.cpp/build/bin/llama-mtmd-cli" \
@@ -108,6 +109,7 @@ jobs:
           start_seconds=$(date +%s)
           set +e
           timeout --foreground --signal=INT --kill-after=20s 10m python -u - <<'PY' 2>&1 | tee "$RUNNER_TEMP/lemura-output.log"
+          import os
           import torch
           import nemo.collections.asr as nemo_asr
           torch.set_num_threads(4)
@@ -115,7 +117,7 @@ jobs:
           model = nemo_asr.models.ASRModel.from_pretrained("lemuralabs/lemura-arabic-asr-lite")
           model = model.to("cpu").eval()
           print("Model loaded; starting transcription.", flush=True)
-          results = model.transcribe(["$RUNNER_TEMP/arabic-16k.wav"])
+          results = model.transcribe([os.environ["AUDIO_PATH"]])
           print("TRANSCRIPTION_RESULT:", results, flush=True)
           if not results or not str(results[0]).strip():
               raise SystemExit("Empty transcription returned.")
