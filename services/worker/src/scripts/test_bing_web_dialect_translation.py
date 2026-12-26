@@ -97,12 +97,28 @@ def translate(opener, session, source, target, text):
         with opener.open(req, timeout=60) as response:
             payload = json.loads(response.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", "replace")[:300]
+        # Keep diagnostics useful without ever printing cookies, query tokens,
+        # request form values, or authorization material.
+        raw = exc.read().decode("utf-8", "replace")
+        safe_body = re.sub(r"<[^>]*>", " ", raw)
+        safe_body = re.sub(r"(?i)(token|key|ig|iid|cookie|authorization)(\\s*[=:]\\s*)[^&\\s,;]+", r"\\1\\2[REDACTED]", safe_body)
+        safe_body = re.sub(r"\\s+", " ", safe_body).strip()[:240]
+        header_names = ("Content-Type", "Server", "Date", "Retry-After",
+                        "X-Request-Id", "Request-Id", "X-MSEdge-Ref")
+        safe_headers = ";".join(
+            f"{name}={exc.headers.get(name)}" for name in header_names
+            if exc.headers and exc.headers.get(name)
+        ) or "none"
+        diagnostic = (
+            f"status={exc.code}; reason={exc.reason}; host={urllib.parse.urlparse(url).hostname}; "
+            f"path=/ttranslatev3; pair={source}->{target}; headers={safe_headers}; "
+            f"body_excerpt={safe_body or '[empty]'}"
+        )
         if exc.code == 401:
-            raise BingAuthError("BING_HTTP_401_SESSION_REJECTED") from exc
+            raise BingAuthError("BING_HTTP_401_SESSION_REJECTED; " + diagnostic) from exc
         if exc.code == 429:
-            raise RuntimeError("BING_HTTP_429_RATE_LIMIT; stop and retry manually later") from exc
-        raise RuntimeError(f"BING_HTTP_{exc.code}: {detail}") from exc
+            raise RuntimeError("BING_HTTP_429_RATE_LIMIT; stop and retry manually later; " + diagnostic) from exc
+        raise RuntimeError(f"BING_HTTP_{exc.code}; {diagnostic}") from exc
     raw = json.dumps(payload, ensure_ascii=False)
     if "ShowCaptcha" in raw or "captcha" in raw.lower():
         raise RuntimeError("BING_CAPTCHA_REQUIRED; benchmark stopped to avoid further requests")
@@ -160,9 +176,9 @@ def main():
                     session = fetch_session(opener)
                     output = translate(opener, session, source, target, source_text)
                 except Exception as exc:
-                    print(f"CASE {index:02d}/24 FAILED {source}->{target}: {exc}", file=sys.stderr)
+                    print(f"CASE {index:02d}/{len(CASES):02d} FAILED {source}->{target}: {exc}", file=sys.stderr)
                     save_checkpoint(checkpoint)
-                    print(f"BING_BENCHMARK_SUMMARY completed={completed} total=24 paused=true")
+                    print(f"BING_BENCHMARK_SUMMARY completed={completed} total={len(CASES)} paused=true")
                     raise SystemExit(1)
             except Exception as exc:
                 print(f"CASE {index:02d}/24 FAILED {source}->{target}: {exc}", file=sys.stderr)
@@ -174,11 +190,11 @@ def main():
             status = "NEW"
             time.sleep(1.5)  # deliberately low request rate
         completed += 1
-        print(f"CASE {index:02d}/24 {source}->{target} ({LANGS[source]} -> {LANGS[target]}) {status}")
+        print(f"CASE {index:02d}/{len(CASES):02d} {source}->{target} ({LANGS[source]} -> {LANGS[target]}) {status}")
         print("SOURCE: " + source_text)
         print("OUTPUT: " + output)
         print("---")
-    print(f"BING_BENCHMARK_SUMMARY completed={completed} total=12 paused=false")
+    print(f"BING_BENCHMARK_SUMMARY completed={completed} total={len(CASES)} paused=false")
     print(f"CHECKPOINT_SAVED path={CHECKPOINT}")
 
 if __name__ == "__main__":
