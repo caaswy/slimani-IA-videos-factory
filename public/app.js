@@ -395,7 +395,7 @@ function renderProjects(projects) {
         await api(`/api/projects/${project.id}/plan/${planId}/approve`, { method: "POST" });
         approvePlanButton.textContent = "Plan approved";
         approvePlanButton.hidden = false;
-        planStatus.textContent = "Your plan is saved and approved. Image generation, voice recording and MP4 rendering are the next development stages.";
+        planStatus.textContent = "Your plan is approved. The free production worker can generate original scene images, create English narration audio and render the MP4. No paid provider is enabled.";
         updateStage("approval", "Script approved", false, "Approved");
         updateStage("production", "Approved script is ready", true, "Start production", () => queueProductionButton.click());
         queueProductionButton.dataset.planId = planId;
@@ -412,6 +412,14 @@ function renderProjects(projects) {
     queueProductionButton.hidden = true;
     queueProductionButton.disabled = true;
     const jobStatus = element("p", "status", "");
+    const productionRunLink = element("a", "secondary upload-button", "Run free production worker in GitHub Actions");
+    productionRunLink.href = "https://github.com/caaswy/slimani-IA-videos-factory/actions/workflows/run-free-video-worker.yml";
+    productionRunLink.target = "_blank";
+    productionRunLink.rel = "noopener noreferrer";
+    productionRunLink.hidden = true;
+    const productionRefreshButton = element("button", "secondary upload-button", "Refresh production status");
+    productionRefreshButton.type = "button";
+    productionRefreshButton.hidden = true;
     const stagePanel = element("section", "stage-panel");
     stagePanel.append(element("h4", "", "Project stages"));
     const stageList = element("ol", "stage-list");
@@ -431,10 +439,10 @@ function renderProjects(projects) {
     };
     addStage("upload", "1. Upload source video", "Waiting for source video", "Choose a video", false);
     addStage("analysis", "2. Analyse original video", "Waiting for upload", "Analyse video");
-    addStage("translation", "3. Translate Arabic to English", "Next development stage", "Coming soon");
-    addStage("script", "4. Create script and scenes", "Requires completed translation", "Coming soon");
+    addStage("translation", "3. Translate Arabic to English", "Waiting for speech analysis", "Translate");
+    addStage("script", "4. Create script and scenes", "Requires completed analysis", "Create storyboard");
     addStage("approval", "5. Review and approve script", "Requires a generated script", "Review script");
-    addStage("production", "6. Generate video", "Requires approved script", "Start production");
+    addStage("production", "6. Generate original scenes and video", "Requires approved storyboard", "Start production");
     addStage("watch", "7. Watch and download MP4", "Waiting for finished video", "Watch video");
     stagePanel.append(stageList);
     const updateStage = (key, detail, enabled, action, handler) => {
@@ -456,12 +464,18 @@ function renderProjects(projects) {
     outputPanel.append(outputVideo, downloadOutput);
     updateStage("upload", "Choose a source video to begin", true, "Choose a video", () => fileInput.click());
     updateStage("analysis", "Waiting for source video", false, "Analyse video");
-    updateStage("translation", "Translation engine is not implemented yet", false, "Coming soon");
-    updateStage("script", "Grounded script generator is not implemented yet", false, "Coming soon");
+    updateStage("translation", "Ready after Arabic speech analysis", false, "Waiting");
+    updateStage("script", "Waiting for completed speech and visual analysis", false, "Waiting");
     updateStage("approval", "Waiting for script", false, "Review script");
-    updateStage("production", "Waiting for approval", false, "Start production");
+    updateStage("production", "Waiting for approved storyboard", false, "Start production");
     updateStage("watch", "Waiting for rendered MP4", false, "Watch video");
 
+    productionRefreshButton.addEventListener("click", async () => {
+      productionRefreshButton.disabled = true;
+      try { await loadJobs(); }
+      catch (error) { jobStatus.textContent = "Could not refresh production status: " + error.message; }
+      finally { productionRefreshButton.disabled = false; }
+    });
     queueProductionButton.addEventListener("click", async () => {
       const planId = queueProductionButton.dataset.planId;
       if (!planId || !window.confirm("Queue this approved plan for production?")) return;
@@ -471,9 +485,11 @@ function renderProjects(projects) {
         const result = await api(`/api/projects/${project.id}/production-jobs`, {
           method: "POST", body: JSON.stringify({ planId })
         });
-        jobStatus.textContent = result.notice || `Production job queued: ${result.job.id}`;
+        jobStatus.textContent = "Production job queued. Open the free worker below, choose the production task and press Run workflow.";
+        productionRunLink.hidden = false;
+        productionRefreshButton.hidden = false;
         queueProductionButton.textContent = "Production queued";
-        updateStage("production", "Production job queued", false, "Queued");
+        updateStage("production", "Queued — waiting for the free worker", true, "Open production worker", () => productionRunLink.click());
       } catch (error) {
         jobStatus.textContent = `Could not queue production: ${error.message}`;
         queueProductionButton.disabled = false;
@@ -485,8 +501,20 @@ function renderProjects(projects) {
         const job = data.jobs?.[0];
         if (job) {
           jobStatus.textContent = `Latest production job: ${job.status} · ${job.progress}% · ${job.currentStep}`;
-          if (job.status === "queued") queueProductionButton.textContent = "Production queued";
+          if (job.status === "queued") {
+            queueProductionButton.textContent = "Production queued";
+            productionRunLink.hidden = false;
+            productionRefreshButton.hidden = false;
+            updateStage("production", "Queued — run the free worker", true, "Open production worker", () => productionRunLink.click());
+          }
+          if (job.status === "preparing") {
+            productionRunLink.hidden = true;
+            productionRefreshButton.hidden = false;
+            updateStage("production", `Generating scenes and video · ${job.progress}%`, false, "In progress");
+          }
           if (job.status === "completed" && job.outputUrl) {
+            productionRunLink.hidden = true;
+            productionRefreshButton.hidden = true;
             updateStage("production", "Video rendered successfully", false, "Completed");
             updateStage("watch", "MP4 is ready", true, "Watch video", () => outputPanel.scrollIntoView({ behavior: "smooth", block: "center" }));
             outputVideo.src = job.outputUrl;
@@ -494,6 +522,11 @@ function renderProjects(projects) {
             outputPanel.hidden = false;
             jobStatus.textContent += " · MP4 ready to watch or download";
           } else {
+            if (job.status === "failed") {
+              productionRunLink.hidden = true;
+              productionRefreshButton.hidden = false;
+              updateStage("production", "Production failed: " + (job.errorCode || "worker error"), false, "Failed");
+            }
             outputVideo.removeAttribute("src");
             outputVideo.load();
             outputPanel.hidden = true;
@@ -536,7 +569,7 @@ function renderProjects(projects) {
         planButton.disabled = false;
       }
     });
-    card.append(heading, meta, note, stagePanel, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, analysisButton, analysisStatus, analysisRunLink, analysisRefreshButton, analysisOutput, translationButton, translationStatus, translationRunLink, translationRefreshButton, translationOutput, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, jobStatus, outputPanel);
+    card.append(heading, meta, note, stagePanel, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, analysisButton, analysisStatus, analysisRunLink, analysisRefreshButton, analysisOutput, translationButton, translationStatus, translationRunLink, translationRefreshButton, translationOutput, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, productionRunLink, productionRefreshButton, jobStatus, outputPanel);
     projectList.append(card);
     loadJobs();
     api(`/api/projects/${project.id}/source-videos`).then(data => {
