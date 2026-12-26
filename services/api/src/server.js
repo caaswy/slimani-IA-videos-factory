@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { validateCreateProject } from "../../../packages/contracts/src/production.js";
 import { createSupabaseAuth, AuthenticationError } from "./auth/supabase-auth.js";
 import { createSupabaseProjectStore } from "./projects/supabase-project-store.js";
+import { buildGroundedStoryboard } from "./projects/grounded-storyboard.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../");
 const dataDir = process.env.DATA_DIR || path.join(root, "data");
@@ -169,30 +170,35 @@ export const server = createServer(async (request, response) => {
       const projects = await supabaseProjects.list({ userId: identity.id, accessToken: identity.accessToken });
       const project = projects.find(item => item.id === productionPlanRoute[1]);
       if (!project) return json(response, 404, { error: "PROJECT_NOT_FOUND" });
-      // Fail closed until source-video transcription and visual analysis are available.
-      // Never create a generic title-only plan: it can produce a video unrelated to the upload.
-      const sourceVideos = await supabaseProjects.listSourceVideos({
-        userId: identity.id, accessToken: identity.accessToken, projectId: project.id
-      });
-      if (!sourceVideos.length) {
-        return json(response, 409, { error: "SOURCE_VIDEO_REQUIRED_FOR_ANALYSIS" });
-      }
       const analysis = await supabaseProjects.getSourceVideoAnalysis({
         userId: identity.id, accessToken: identity.accessToken, projectId: project.id
       });
-      if (!analysis || analysis.status !== "completed" ||
-          !analysis.transcript || !analysis.visualSummary || !Array.isArray(analysis.frames) || analysis.frames.length < 2) {
-        return json(response, 409, {
-          error: "SOURCE_VIDEO_ANALYSIS_NOT_READY",
-          analysisStatus: analysis?.status || "not_started",
-          notice: "Production is paused until both speech transcription and visual frame analysis are complete."
-        });
+      if (!analysis || analysis.status !== "completed" || !analysis.transcript ||
+          !Array.isArray(analysis.frames) || analysis.frames.length < 2) {
+        return json(response, 409, { error: "SOURCE_VIDEO_ANALYSIS_NOT_READY", analysisStatus: analysis?.status || "not_started",
+          notice: "Complete speech and visual analysis before creating the storyboard." });
       }
-      return json(response, 503, {
-        error: "GROUNDED_PLAN_GENERATION_NOT_READY",
-        analysisId: analysis.id,
-        notice: "Source analysis is complete. Grounded script and scene-plan generation is the next stage; no generic plan will be created."
+      let narration = analysis.transcript;
+      const detectedLanguage = String(analysis.detectedLanguage || "").toLowerCase();
+      if (detectedLanguage.startsWith("ar")) {
+        const translation = await supabaseProjects.getSourceVideoTranslation({
+          userId: identity.id, accessToken: identity.accessToken, projectId: project.id
+        });
+        if (!translation || translation.status !== "completed" || !translation.translatedText) {
+          return json(response, 409, { error: "ENGLISH_TRANSLATION_NOT_READY", translationStatus: translation?.status || "not_started",
+            notice: "Complete Arabic-to-English translation before creating an English narration storyboard." });
+        }
+        narration = translation.translatedText;
+      } else if (!detectedLanguage.startsWith("en")) {
+        return json(response, 409, { error: "SOURCE_LANGUAGE_NOT_SUPPORTED_FOR_ENGLISH_STORYBOARD", detectedLanguage,
+          notice: "This first storyboard stage currently accepts English speech or Arabic speech with a completed English translation." });
+      }
+      const plan = buildGroundedStoryboard({ title: project.title, durationSeconds: project.durationSeconds, narration, frames: analysis.frames });
+      const savedPlan = await supabaseProjects.saveProductionPlan({
+        userId: identity.id, accessToken: identity.accessToken, projectId: project.id, plan
       });
+      return json(response, 201, { plan: savedPlan,
+        notice: "Grounded storyboard draft created from the source transcript and every available scene reference. Review it before approval; no images or video have been generated yet." });
     }
 
     const approveProductionPlanRoute = /^\/api\/projects\/([0-9a-f-]{36})\/plan\/([0-9a-f-]{36})\/approve$/i.exec(url.pathname);
