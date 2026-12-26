@@ -13,6 +13,7 @@ on:
           - translation
           - dialect-test
           - groq-dialect-test
+          - bing-dialect-test
         default: dialect-test
 
 permissions:
@@ -78,6 +79,27 @@ jobs:
           test -n "$SUPABASE_SERVICE_ROLE_KEY" || (echo "Missing SUPABASE_SERVICE_ROLE_KEY repository secret" && exit 1)
           python services/worker/src/scripts/translate_source_transcript.py
 
+
+      - name: Restore Bing web dialect benchmark checkpoint
+        if: inputs.task == 'bing-dialect-test'
+        uses: actions/cache/restore@v4
+        with:
+          path: .bing-dialect-benchmark
+          key: bing-dialect-benchmark-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            bing-dialect-benchmark-${{ github.ref }}-
+
+      - name: Run low-volume 12-direction Bing web dialect benchmark
+        if: inputs.task == 'bing-dialect-test'
+        run: |
+          python services/worker/src/scripts/test_bing_web_dialect_translation.py
+
+      - name: Save Bing web dialect benchmark checkpoint
+        if: always() && inputs.task == 'bing-dialect-test'
+        uses: actions/cache/save@v4
+        with:
+          path: .bing-dialect-benchmark
+          key: bing-dialect-benchmark-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Restore dialect benchmark checkpoint
         if: inputs.task == 'groq-dialect-test'
