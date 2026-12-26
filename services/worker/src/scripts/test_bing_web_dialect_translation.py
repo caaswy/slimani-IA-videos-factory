@@ -53,7 +53,7 @@ def fetch_session(opener):
         return match.group(1)
     ig = capture(r'IG:"([^"]+)"', "IG")
     iid = capture(r'data-iid="([^"]+)"', "IID")
-    helper = capture(r'params_AbusePreventionHelper\\s*=\\s*(\\[[^\\]]+\\])', "TOKEN")
+    helper = capture(r'params_AbusePreventionHelper\s*=\s*(\[[^\]]+\])', "TOKEN")
     values = json.loads(helper)
     if len(values) < 3 or not values[1]:
         raise RuntimeError("BING_SESSION_TOKEN_INVALID")
