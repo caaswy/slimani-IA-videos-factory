@@ -41,14 +41,16 @@ export function buildGroundedStoryboard({ title, durationSeconds, narration, fra
   if (references.length < 2) throw new Error("GROUNDED_STORYBOARD_REFERENCES_INSUFFICIENT");
 
   const sentences = splitNarration(narration);
-  const sceneCount = Math.min(MAX_SCENES, references.length, sentences.length);
+  const sceneCount = Math.min(MAX_SCENES, references.length);
   const referenceGroups = distribute(references, sceneCount);
-  const narrationGroups = distribute(sentences, sceneCount);
+  const narrationParts = sentences.length >= sceneCount
+    ? distribute(sentences, sceneCount).map(group => group.join(" "))
+    : distribute(narration.trim().split(/\\s+/), sceneCount).map(group => group.join(" "));
+  const narrationGroups = narrationParts;
   const sceneDuration = durationSeconds / sceneCount;
 
   const scenes = referenceGroups.map((group, index) => {
     const first = group[0];
-    const last = group[group.length - 1];
     const captions = group.map(ref => `Source scene ${ref.sceneIndex} at ${ref.timestampSeconds}s: ${ref.caption}`);
     const visualPrompt = [
       "Create a completely new original shot, not a copy, crop, trace, or reuse of source footage.",
@@ -63,7 +65,7 @@ export function buildGroundedStoryboard({ title, durationSeconds, narration, fra
       title: first.caption.slice(0, 72) || `Scene ${index + 1}`,
       startSeconds: Math.round(index * sceneDuration),
       endSeconds: Math.round((index + 1) * sceneDuration),
-      narrationPurpose: narrationGroups[index].join(" "),
+      narrationPurpose: narrationGroups[index],
       visualPrompt,
       sourceSceneIndices: group.map(ref => ref.sceneIndex),
       sourceTimestampsSeconds: group.map(ref => ref.timestampSeconds),
