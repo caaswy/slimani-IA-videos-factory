@@ -181,9 +181,9 @@ def main():
                     print(f"BING_BENCHMARK_SUMMARY completed={completed} total={len(CASES)} paused=true")
                     raise SystemExit(1)
             except Exception as exc:
-                print(f"CASE {index:02d}/24 FAILED {source}->{target}: {exc}", file=sys.stderr)
+                print(f"CASE {index:02d}/{len(CASES):02d} FAILED {source}->{target}: {exc}", file=sys.stderr)
                 save_checkpoint(checkpoint)
-                print(f"BING_BENCHMARK_SUMMARY completed={completed} total=24 paused=true")
+                print(f"BING_BENCHMARK_SUMMARY completed={completed} total={len(CASES)} paused=true")
                 raise SystemExit(1)
             checkpoint["results"][key] = {**identity, "output": output}
             save_checkpoint(checkpoint)
