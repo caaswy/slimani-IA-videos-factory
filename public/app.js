@@ -254,7 +254,9 @@ function renderProjects(projects) {
         updateStage("translation", "Arabic transcript translated into English", false, "Completed");
         translationOutput.replaceChildren(element("h4", "", "English translation"));
         translationOutput.append(element("p", "plan-narration", translation.translatedText || ""));
-        translationStatus.textContent = "English translation is ready. The next stage is creating a grounded script and scenes.";
+        translationStatus.textContent = "English translation is ready. You can now create the source-grounded storyboard.";
+        planButton.disabled = false;
+        planButton.textContent = "Create scene-by-scene storyboard";
       }
     };
     translationRefreshButton.addEventListener("click", async () => {
@@ -311,7 +313,14 @@ function renderProjects(projects) {
           analysisOutput.append(element("p", "muted",
             `Reference scene ${sceneNumber} · ${frame.timestampSeconds}s: ${frame.caption}. New scene must keep the same subject, action and setting, while using newly generated visuals.`));
         }
-        planStatus.textContent = "Speech and visual analysis are ready. The scene references above will guide a new, visually similar shot for each sampled part of the source video. Grounded storyboard generation is the next development stage.";
+        planStatus.textContent = "Speech and visual analysis are ready. The scene references can now be turned into a grounded storyboard.";
+        if (detectedLanguage.startsWith("en")) {
+          planButton.disabled = false;
+          planButton.textContent = "Create scene-by-scene storyboard";
+        } else if (!detectedLanguage.startsWith("ar")) {
+          planButton.disabled = true;
+          planStatus.textContent += " English speech or Arabic speech with completed English translation is required for this stage.";
+        }
       }
     };
     analysisButton.addEventListener("click", async () => {
@@ -368,10 +377,10 @@ function renderProjects(projects) {
         uploadButton.disabled = !fileInput.files?.[0];
       }
     });
-    const planButton = element("button", "secondary upload-button", "Draft plan generation not ready");
+    const planButton = element("button", "secondary upload-button", "Create scene-by-scene storyboard");
     planButton.type = "button";
     planButton.disabled = true;
-    const planStatus = element("p", "status", "Generic title-only plans are disabled. The next stage will create a grounded script from completed speech and visual analysis.");
+    const planStatus = element("p", "status", "Complete source analysis first. Arabic speech also needs a completed English translation.");
     const planOutput = element("div", "plan-preview");
     const approvePlanButton = element("button", "primary upload-button", "Approve this production plan");
     approvePlanButton.type = "button";
@@ -510,6 +519,7 @@ function renderProjects(projects) {
         approvePlanButton.disabled = false;
         approvePlanButton.hidden = false;
         planStatus.textContent = result.notice || plan.notice;
+        if (plan.generationMode) planStatus.textContent += " This stage uses the source transcript and visual captions; it does not generate images or video yet.";
         planOutput.append(element("h4", "", "English narration draft"));
         planOutput.append(element("p", "plan-narration", plan.narration));
         planOutput.append(element("h4", "", "Original scene outline"));
