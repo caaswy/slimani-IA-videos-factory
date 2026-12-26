@@ -1,0 +1,84 @@
+const MAX_SCENES = 10;
+
+function splitNarration(text) {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  const sentences = normalized.match(/[^.!?؟。]+[.!?؟。]?/g)?.map(part => part.trim()).filter(Boolean) || [];
+  return sentences.length ? sentences : [normalized];
+}
+
+function distribute(items, count) {
+  const groups = Array.from({ length: count }, () => []);
+  items.forEach((item, index) => {
+    const target = Math.min(count - 1, Math.floor(index * count / items.length));
+    groups[target].push(item);
+  });
+  return groups;
+}
+
+function safeCaption(value) {
+  return String(value || "").replace(/\s+/g, " ").trim().slice(0, 280);
+}
+
+/**
+ * Build a conservative storyboard directly from analysed source references.
+ * This does not invent facts, rewrite the transcript, or generate media assets.
+ */
+export function buildGroundedStoryboard({ title, durationSeconds, narration, frames }) {
+  if (typeof title !== "string" || !title.trim() ||
+      !Number.isInteger(durationSeconds) || durationSeconds < 15 || durationSeconds > 900 ||
+      typeof narration !== "string" || narration.trim().length < 20 ||
+      !Array.isArray(frames) || frames.length < 2) {
+    throw new Error("GROUNDED_STORYBOARD_INPUT_INVALID");
+  }
+
+  const references = frames
+    .filter(frame => Number.isFinite(Number(frame.timestampSeconds)) && safeCaption(frame.caption))
+    .map((frame, index) => ({
+      sceneIndex: Number.isInteger(frame.sceneIndex) ? frame.sceneIndex : index + 1,
+      timestampSeconds: Math.max(0, Number(frame.timestampSeconds)),
+      caption: safeCaption(frame.caption)
+    }));
+  if (references.length < 2) throw new Error("GROUNDED_STORYBOARD_REFERENCES_INSUFFICIENT");
+
+  const sentences = splitNarration(narration);
+  const sceneCount = Math.min(MAX_SCENES, references.length, sentences.length);
+  const referenceGroups = distribute(references, sceneCount);
+  const narrationGroups = distribute(sentences, sceneCount);
+  const sceneDuration = durationSeconds / sceneCount;
+
+  const scenes = referenceGroups.map((group, index) => {
+    const first = group[0];
+    const last = group[group.length - 1];
+    const captions = group.map(ref => `Source scene ${ref.sceneIndex} at ${ref.timestampSeconds}s: ${ref.caption}`);
+    const visualPrompt = [
+      "Create a completely new original shot, not a copy, crop, trace, or reuse of source footage.",
+      "Match the visible subject, action, setting, objects, and visual mood described by these source references.",
+      "Do not add unrelated characters, locations, events, or props.",
+      ...captions,
+      "Keep continuity with the neighbouring storyboard scenes."
+    ].join(" ");
+
+    return {
+      number: index + 1,
+      title: first.caption.slice(0, 72) || `Scene ${index + 1}`,
+      startSeconds: Math.round(index * sceneDuration),
+      endSeconds: Math.round((index + 1) * sceneDuration),
+      narrationPurpose: narrationGroups[index].join(" "),
+      visualPrompt,
+      sourceSceneIndices: group.map(ref => ref.sceneIndex),
+      sourceTimestampsSeconds: group.map(ref => ref.timestampSeconds),
+      matchingGuidance: "Preserve the source scene's subject, action, setting and mood while generating entirely new visuals."
+    };
+  });
+
+  return {
+    title: title.trim().slice(0, 120),
+    language: "en",
+    durationSeconds,
+    narration: narration.trim().slice(0, 20000),
+    scenes,
+    sourceVideoUsed: false,
+    generationMode: "grounded-reference-storyboard",
+    notice: "This is a source-grounded storyboard draft. Scene images/video have not been generated."
+  };
+}
