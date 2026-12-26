@@ -17,7 +17,7 @@ MODEL = os.environ.get("CLOUDFLARE_MODEL", "@cf/google/gemma-4-26b-a4b-it").stri
 ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
 ENDPOINT = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/v1/chat/completions"
 USER_AGENT = "Slimani-AI-Videos-Factory/0.1 (+https://github.com/caaswy/slimani-IA-videos-factory)"
-CHECKPOINT_VERSION = "2026-12-26-cloudflare-gemma4-v3-moroccan-dialect-boundary"
+CHECKPOINT_VERSION = "2026-12-26-cloudflare-gemma4-v4-natural-moroccan-decisions"
 CHECKPOINT_PATH = Path(os.environ.get("DIALECT_CHECKPOINT_PATH", ".cloudflare-dialect-benchmark/checkpoint.json"))
 LANGUAGES = {
     "en": "natural English",
@@ -99,8 +99,11 @@ def ask(source_code, target_code, source_text):
         "Keep Moroccan Darija clearly distinct from Egyptian Arabic. For Moroccan target output, do not use Egyptian-specific forms such as "
         "'عايز/عاوز', 'دلوقتي', 'إمبارح', 'بتاع', 'مش' as a default negator, or Egyptian verb spellings such as 'ياخد' when they make the sentence sound Egyptian. "
         "Prefer Moroccan forms appropriate to context, such as 'بغى/باغي', 'دابا', 'البارح', 'ديال', and Moroccan negation patterns like 'ما...ش' or 'ما غاديش'. "
-        "For the English sentence about making a decision, prefer a natural Moroccan construction such as "
-        "'الفريق خذا القرار ديالو من بعد ما راجع الأدلة' rather than Egyptian-sounding wording. "
+        "For decisions, avoid literal, repetitive calques such as 'خذا القرار ديالو' when a simpler native Moroccan sentence is more fluent. "
+        "Prefer a direct Moroccan verb such as 'قرر' or a contextually natural phrase like 'الفريق قرر من بعد ما راجع الأدلة'. "
+        "Do not use 'ياخد قراره' for this meaning; it can sound Egyptian or translated. Keep the agent and timing clear. "
+        "For requests meaning 'If you need anything, call me now', prefer natural Moroccan phrasing such as "
+        "'إلا احتجتي شي حاجة، عيط ليا دابا' (adapt person/gender only when context requires); avoid misspelling 'احتجتي'. "
         "For Egyptian Arabic, use natural connected spelling and spacing; avoid inserting spaces "
         "inside prefixes or clitics (for example, write 'للاختبار' rather than 'للـاختبار' or "
         "'لل اختبار') and avoid unnatural hybrid spellings."
