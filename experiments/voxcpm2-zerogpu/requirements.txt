@@ -1,0 +1,4 @@
+voxcpm
+soundfile
+spaces
+gradio>=6.0,<7
