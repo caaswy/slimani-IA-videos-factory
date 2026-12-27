@@ -130,8 +130,8 @@ test("FFmpeg renderer supports dialogue-only audio without a duplicate narration
       durationSeconds: 15
     });
     const args = await readFile(argsPath, "utf8");
-    assert.match(args, /adelay=2000\\|2000/);
-    assert.match(args, /atempo=1\\.010/);
+    assert.match(args, /adelay=2000\|2000/);
+    assert.match(args, /atempo=1\.010/);
     assert.match(args, /amix=inputs=1/);
     assert.doesNotMatch(args, /narration/);
   } finally {
