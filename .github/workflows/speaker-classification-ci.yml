@@ -1,0 +1,37 @@
+name: Speaker classification review CI
+
+on:
+  pull_request:
+    branches:
+      - feature/cloudflare-workers-ai-dialect-test
+    paths:
+      - "services/api/**"
+      - "public/app.js"
+      - "package.json"
+      - ".github/workflows/speaker-classification-ci.yml"
+  push:
+    branches:
+      - feature/speaker-classification-review
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax
+        run: |
+          node --check services/api/src/server.js
+          node --check services/api/src/projects/supabase-project-store.js
+          node --check public/app.js
+      - name: Run automated tests
+        run: npm test
