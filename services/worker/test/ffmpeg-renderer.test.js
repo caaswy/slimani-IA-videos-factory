@@ -104,3 +104,36 @@ test("FFmpeg renderer delays speaker dialogue clips to their source timestamps a
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("FFmpeg renderer supports dialogue-only audio without a duplicate narration track", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "slimani-dialogue-only-"));
+  try {
+    const executable = join(directory, "fake-ffmpeg");
+    const argsPath = join(directory, "ffmpeg-args.txt");
+    await writeFile(executable, "#!/usr/bin/env node\\n" +
+      "const fs = require('node:fs');" +
+      `fs.writeFileSync(${JSON.stringify(argsPath)}, process.argv.slice(2).join(" "));` +
+      "const bytes = Buffer.alloc(16); bytes.write('ftyp',4,'ascii'); fs.writeFileSync(process.argv.at(-1),bytes);\\n");
+    await chmod(executable, 0o755);
+    const renderMp4 = createFfmpegRenderer({
+      executable, probeAudioDurationImpl: async () => 1.01, timeoutMs: 5000
+    });
+    await renderMp4({
+      visuals: [{ bytes: new Uint8Array(16), mimeType: "image/png" }],
+      audio: null,
+      dialogueAudio: [{
+        bytes: new Uint8Array(16), mimeType: "audio/mpeg", speakerId: "speaker-1",
+        startSeconds: 2, endSeconds: 3
+      }],
+      scenes: [{ startSeconds: 0, endSeconds: 15 }],
+      durationSeconds: 15
+    });
+    const args = await readFile(argsPath, "utf8");
+    assert.match(args, /adelay=2000\\|2000/);
+    assert.match(args, /atempo=1\\.010/);
+    assert.match(args, /amix=inputs=1/);
+    assert.doesNotMatch(args, /narration/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
