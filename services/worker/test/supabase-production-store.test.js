@@ -21,12 +21,23 @@ test("loads only an approved plan with source_video_used false", async () => {
         id: planId, project_id: projectId, title: "Topic", language: "en",
         duration_seconds: 30, narration: "Hello",
         scenes: [{ startSeconds: 0, endSeconds: 30, visualPrompt: "New scene" }],
-        status: "approved", source_video_used: false
+        status: "approved", source_video_used: false,
+        analysis_id: "44444444-4444-4444-8444-444444444444",
+        dialogue_segments: [{ segmentIndex: 1, speakerId: "speaker-1", speakerType: "man",
+          reviewRequired: false, text: "Hello there.", startSeconds: 1.2, endSeconds: 2.4 }],
+        speakers: [{ id: "speaker-1", type: "man", reviewRequired: false }]
       }]);
     }
   });
   const plan = await store.loadApprovedPlan({ planId, projectId });
   assert.equal(plan.sourceVideoUsed, false);
+  assert.equal(plan.analysisId, "44444444-4444-4444-8444-444444444444");
+  assert.equal(plan.dialogueSegments.length, 1);
+  assert.equal(plan.dialogueSegments[0].speakerId, "speaker-1");
+  assert.equal(plan.speakers[0].type, "man");
+  assert.match(requested.url, /analysis_id/);
+  assert.match(requested.url, /dialogue_segments/);
+  assert.match(requested.url, /speakers/);
   assert.match(requested.url, /status=eq\.approved/);
   assert.match(requested.url, /source_video_used=eq\.false/);
   assert.equal(requested.options.headers.authorization, "Bearer server-secret");
