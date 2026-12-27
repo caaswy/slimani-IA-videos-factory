@@ -132,7 +132,7 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
         ? { ...segment, speakerType: type, reviewRequired: false, classificationSource: "user-confirmed" }
         : segment);
       const updateQuery = new URLSearchParams({
-        id: `eq.${analysis.id}`, owner_id: `eq.${userId}`, project_id: `eq.${projectId}`
+        id: `eq.${analysis.id}`, owner_id: `eq.${userId}`, project_id: `eq.${projectId}`, source_video_id: `eq.${sourceVideoId}`
       });
       const updated = await request("video_analyses", `?${updateQuery}`, {
         accessToken, method: "PATCH", body: { speakers, dialogue_segments: dialogueSegments }
