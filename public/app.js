@@ -193,7 +193,11 @@ function renderProjects(projects) {
     const uploadButton = element("button", "secondary upload-button", "Upload source video");
     uploadButton.type = "button";
     uploadButton.disabled = true;
-    const uploadStatus = element("p", "status upload-status", "Select a video to enable upload.");
+    const uploadStatus = element("p", "status upload-status", "Step 1: choose your reference video, then upload it.");
+    const sourcePanel = element("section", "source-panel");
+    sourcePanel.setAttribute("aria-label", "Step 1: Upload source video");
+    sourcePanel.append(element("span", "eyebrow", "START HERE"), element("h4", "", "1. Upload your source video"),
+      element("p", "source-help", "Choose a video file. We use it to understand the topic and scene sequence only; it will not be used in your final video."));
     const deleteButton = element("button", "secondary upload-button", "Delete source video");
     deleteButton.type = "button";
     deleteButton.hidden = true;
@@ -368,7 +372,7 @@ function renderProjects(projects) {
       fileInput.disabled = true;
       try {
         const sourceVideo = await uploadSourceVideo(project, file, uploadStatus);
-        if (sourceVideo?.id) { deleteButton.dataset.sourceVideoId = sourceVideo.id; deleteButton.hidden = false; analysisButton.dataset.sourceVideoId = sourceVideo.id; analysisButton.hidden = false; updateStage("upload", "Source video uploaded", false, "Uploaded"); updateStage("analysis", "Ready to analyse", true, "Analyse video", () => analysisButton.click()); }
+        if (sourceVideo?.id) { deleteButton.dataset.sourceVideoId = sourceVideo.id; deleteButton.hidden = false; analysisButton.dataset.sourceVideoId = sourceVideo.id; analysisButton.hidden = false; updateStage("analysis", "Ready to analyse", true, "Analyse video", () => analysisButton.click()); }
       } catch (error) {
         uploadStatus.textContent = `Upload failed: ${error.message}`;
         uploadStatus.classList.add("error");
@@ -421,7 +425,7 @@ function renderProjects(projects) {
     productionRefreshButton.type = "button";
     productionRefreshButton.hidden = true;
     const stagePanel = element("section", "stage-panel");
-    stagePanel.append(element("h4", "", "Project stages"));
+    stagePanel.append(element("h4", "", "What happens next"));
     const stageList = element("ol", "stage-list");
     const stageRows = {};
     const addStage = (key, label, detail, action, disabled = true) => {
@@ -437,13 +441,12 @@ function renderProjects(projects) {
       stageList.append(row);
       stageRows[key] = { state, button };
     };
-    addStage("upload", "1. Source video", "Waiting for source video", "Choose a video", false);
-    addStage("analysis", "2. Analyse original video", "Waiting for upload", "Analyse video");
-    addStage("translation", "3. Translate Arabic to English", "Waiting for speech analysis", "Translate");
-    addStage("script", "4. Create script and scenes", "Requires completed analysis", "Create storyboard");
-    addStage("approval", "5. Review and approve script", "Requires a generated script", "Review script");
+    addStage("analysis", "2. Analyse the source video", "Available after upload", "Analyse video");
+    addStage("translation", "3. Translate Arabic speech", "Only when Arabic speech is detected", "Translate");
+    addStage("script", "4. Create script and scene plan", "Requires completed analysis", "Create storyboard");
+    addStage("approval", "5. Review and approve the plan", "Requires a generated script", "Review plan");
     addStage("production", "6. Generate original scenes and video", "Requires approved storyboard", "Start production");
-    addStage("watch", "7. Watch and download MP4", "Waiting for finished video", "Watch video");
+    addStage("watch", "7. Watch and download your MP4", "Waiting for finished video", "Watch video");
     stagePanel.append(stageList);
     const updateStage = (key, detail, enabled, action, handler) => {
       const item = stageRows[key];
@@ -462,8 +465,7 @@ function renderProjects(projects) {
     downloadOutput.textContent = "Download finished MP4";
     downloadOutput.setAttribute("download", `${project.title.replace(/[^a-z0-9-_]+/gi, "-").slice(0, 60) || "slimani-video"}.mp4`);
     outputPanel.append(outputVideo, downloadOutput);
-    updateStage("upload", "Choose a source video to begin", true, "Choose a video", () => fileInput.click());
-    updateStage("analysis", "Waiting for source video", false, "Analyse video");
+    updateStage("analysis", "Waiting for source video upload", false, "Analyse video");
     updateStage("translation", "Ready after Arabic speech analysis", false, "Waiting");
     updateStage("script", "Waiting for completed speech and visual analysis", false, "Waiting");
     updateStage("approval", "Waiting for script", false, "Review script");
@@ -569,7 +571,8 @@ function renderProjects(projects) {
         planButton.disabled = false;
       }
     });
-    card.append(heading, meta, note, stagePanel, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, analysisButton, analysisStatus, analysisRunLink, analysisRefreshButton, analysisOutput, translationButton, translationStatus, translationRunLink, translationRefreshButton, translationOutput, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, productionRunLink, productionRefreshButton, jobStatus, outputPanel);
+    sourcePanel.append(uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton);
+    card.append(heading, meta, note, sourcePanel, stagePanel, analysisButton, analysisStatus, analysisRunLink, analysisRefreshButton, analysisOutput, translationButton, translationStatus, translationRunLink, translationRefreshButton, translationOutput, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, productionRunLink, productionRefreshButton, jobStatus, outputPanel);
     projectList.append(card);
     loadJobs();
     api(`/api/projects/${project.id}/source-videos`).then(data => {
@@ -580,7 +583,6 @@ function renderProjects(projects) {
         analysisButton.dataset.sourceVideoId = sourceVideo.id;
         analysisButton.hidden = false;
         uploadStatus.textContent = `Uploaded source video: ${sourceVideo.fileName}`;
-        updateStage("upload", "Source video uploaded", false, "Uploaded");
         updateStage("analysis", "Ready to analyse", true, "Analyse video", () => analysisButton.click());
         refreshAnalysis().catch(error => { analysisStatus.textContent = `Could not load analysis status: ${error.message}`; });
       }
