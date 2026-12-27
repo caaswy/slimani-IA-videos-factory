@@ -100,12 +100,14 @@ export function createProductionProcessor(dependencies) {
       if (index % 2 === 1) await heartbeat();
     }
 
-    const audio = await dependencies.generateNarrationAudio({
+    // Dialogue segments already contain the spoken transcript. Generating a second
+    // full narration track here would duplicate every spoken line in the final mix.
+    const audio = speakerDubbingPlan ? null : await dependencies.generateNarrationAudio({
       text: plan.narration,
       language: plan.language || "en",
       voiceStyle: "engaging"
     });
-    if (!audio) throw new Error("NARRATION_AUDIO_GENERATION_FAILED");
+    if (!speakerDubbingPlan && !audio) throw new Error("NARRATION_AUDIO_GENERATION_FAILED");
     let dialogueAudio = [];
     if (speakerDubbingPlan) {
       for (let index = 0; index < speakerDubbingPlan.segments.length; index += 1) {
