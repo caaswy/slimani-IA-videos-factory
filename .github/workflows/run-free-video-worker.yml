@@ -70,7 +70,7 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python -m pip install --upgrade pip
-          pip install requests pillow faster-whisper transformers
+          pip install requests pillow faster-whisper transformers matplotlib
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           if [ -n "$HF_TOKEN" ]; then
             pip install 'pyannote.audio==3.3.2'
@@ -81,7 +81,7 @@ jobs:
             # Reinstall the matching CPU-only PyTorch pair after pyannote.
             # pyannote.audio 3.3.2 still uses torchaudio.AudioMetaData; pin a compatible CPU-only pair.
             pip install --force-reinstall 'torch==2.8.0+cpu' 'torchaudio==2.8.0+cpu' --index-url https://download.pytorch.org/whl/cpu
-            python -c "import torch, torchaudio, pyannote.audio; print('TORCH_VERSION', torch.__version__); print('TORCHAUDIO_VERSION', torchaudio.__version__); print('TORCH_CUDA_AVAILABLE', torch.cuda.is_available()); print('PYANNOTE_AUDIO_VERSION', pyannote.audio.__version__)"
+            python -c "import torch, torchaudio, matplotlib, pyannote.audio; from pyannote.audio import Pipeline; print('TORCH_VERSION', torch.__version__); print('TORCHAUDIO_VERSION', torchaudio.__version__); print('TORCH_CUDA_AVAILABLE', torch.cuda.is_available()); print('MATPLOTLIB_VERSION', matplotlib.__version__); print('PYANNOTE_AUDIO_VERSION', pyannote.audio.__version__); print('PYANNOTE_PIPELINE_IMPORT_OK', Pipeline is not None)"
           else
             echo "HF_TOKEN not configured; timestamped dialogue will be saved for manual speaker assignment."
           fi
