@@ -157,3 +157,20 @@ footer { display: flex; justify-content: space-between; gap: 12px; padding: 20px
 }
 
 /* Mobile-first English LTR interface. */
+
+/* Clear first-use flow: upload comes before the remaining workflow. */
+.source-panel {
+  margin: 14px 0 16px;
+  padding: 17px;
+  border: 1px solid #5a8066;
+  border-radius: 15px;
+  background: linear-gradient(145deg, #1b3023, #14231a);
+}
+.source-panel h4 { margin: 0 0 7px; color: #eff8f0; font-size: 16px; }
+.source-help { margin: 0 0 15px; color: #c1d2c5; font-size: 12px; line-height: 1.7; }
+.source-panel .upload-label { margin-top: 0; }
+.source-panel .upload-button { min-height: 46px; margin-top: 11px; }
+@media (max-width: 520px) {
+  .source-panel { padding: 14px 12px; margin-top: 11px; }
+  .source-panel h4 { font-size: 15px; }
+}
