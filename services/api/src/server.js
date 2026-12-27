@@ -146,7 +146,7 @@ export const server = createServer(async (request, response) => {
       return json(response, 200, { analysis });
     }
 
-    const speakerClassificationRoute = /^\\/api\\/projects\\/([0-9a-f-]{36})\\/source-video\\/speakers\\/([a-zA-Z0-9_-]{1,64})$/i.exec(url.pathname);
+    const speakerClassificationRoute = /^\/api\/projects\/([0-9a-f-]{36})\/source-video\/speakers\/([a-zA-Z0-9_-]{1,64})$/i.exec(url.pathname);
     if (request.method === "PATCH" && speakerClassificationRoute) {
       if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
       const identity = await supabaseAuth.authenticate(request);
