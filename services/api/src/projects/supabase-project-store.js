@@ -103,6 +103,43 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       } : null;
     },
 
+    async updateSourceVideoSpeakerType({ userId, accessToken, projectId, speakerId, type }) {
+      const allowedTypes = new Set(["man", "woman", "boy", "girl"]);
+      if (typeof userId !== "string" || !UUID.test(userId) ||
+          typeof projectId !== "string" || !UUID.test(projectId) ||
+          typeof speakerId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(speakerId) ||
+          !allowedTypes.has(type)) {
+        const error = new Error("INVALID_SPEAKER_CLASSIFICATION"); error.statusCode = 400; throw error;
+      }
+      const query = new URLSearchParams({
+        select: "id,speakers,dialogue_segments",
+        owner_id: `eq.${userId}`, project_id: `eq.${projectId}`,
+        order: "created_at.desc", limit: "1"
+      });
+      const rows = await request("video_analyses", `?${query}`, { accessToken });
+      const analysis = Array.isArray(rows) ? rows[0] : null;
+      if (!analysis || !Array.isArray(analysis.speakers) || !Array.isArray(analysis.dialogue_segments)) {
+        const error = new Error("COMPLETED_SPEAKER_ANALYSIS_NOT_FOUND"); error.statusCode = 404; throw error;
+      }
+      if (!analysis.speakers.some(speaker => speaker?.id === speakerId)) {
+        const error = new Error("SPEAKER_NOT_FOUND"); error.statusCode = 404; throw error;
+      }
+      const speakers = analysis.speakers.map(speaker => speaker.id === speakerId
+        ? { ...speaker, type, reviewRequired: false, classificationSource: "user-confirmed" }
+        : speaker);
+      const dialogueSegments = analysis.dialogue_segments.map(segment => segment?.speakerId === speakerId
+        ? { ...segment, speakerType: type, reviewRequired: false, classificationSource: "user-confirmed" }
+        : segment);
+      const updateQuery = new URLSearchParams({
+        id: `eq.${analysis.id}`, owner_id: `eq.${userId}`, project_id: `eq.${projectId}`
+      });
+      const updated = await request("video_analyses", `?${updateQuery}`, {
+        accessToken, method: "PATCH", body: { speakers, dialogue_segments: dialogueSegments }
+      });
+      if (!Array.isArray(updated) || updated.length !== 1) throw new Error("SPEAKER_CLASSIFICATION_SAVE_FAILED");
+      return { speakerId, type, updatedSegments: dialogueSegments.filter(segment => segment?.speakerId === speakerId).length };
+    },
+
     async createSourceVideoTranslation({ userId, accessToken, projectId }) {
       if (typeof userId !== "string" || !UUID.test(userId) ||
           typeof projectId !== "string" || !UUID.test(projectId)) {
