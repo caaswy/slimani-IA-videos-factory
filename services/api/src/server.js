@@ -153,8 +153,8 @@ export const server = createServer(async (request, response) => {
       const body = await readJson(request);
       const result = await supabaseProjects.updateSourceVideoSpeakerType({
         userId: identity.id, accessToken: identity.accessToken,
-        projectId: speakerClassificationRoute[1], speakerId: speakerClassificationRoute[2],
-        type: body.type
+        projectId: speakerClassificationRoute[1], sourceVideoId: body.sourceVideoId,
+        speakerId: speakerClassificationRoute[2], type: body.type
       });
       return json(response, 200, { classification: result });
     }
