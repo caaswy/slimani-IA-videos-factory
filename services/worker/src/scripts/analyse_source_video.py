@@ -60,8 +60,13 @@ def main():
             if audio.returncode != 0 or not audio_path.exists() or audio_path.stat().st_size < 1000:
                 raise RuntimeError("ANALYSIS_AUDIO_EXTRACTION_FAILED")
 
-            whisper = WhisperModel("tiny", device="cpu", compute_type="int8")
-            segments, info = whisper.transcribe(str(audio_path), beam_size=1, vad_filter=True)
+            whisper = WhisperModel("small", device="cpu", compute_type="int8")
+            segments, info = whisper.transcribe(
+                str(audio_path),
+                language="ar",
+                beam_size=5,
+                vad_filter=True,
+            )
             transcript_parts = [segment.text.strip() for segment in segments if segment.text.strip()]
             transcript = " ".join(transcript_parts).strip()
             if len(transcript) < 20:
