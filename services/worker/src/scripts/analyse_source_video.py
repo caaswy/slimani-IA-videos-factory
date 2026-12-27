@@ -146,6 +146,11 @@ def main():
             if hf_token and dialogue_segments:
                 try:
                     from pyannote.audio import Pipeline
+                    # PyTorch 2.6+ defaults torch.load(weights_only=True).
+                    # The trusted official pyannote checkpoint stores a TorchVersion
+                    # metadata value; explicitly allowlist only that metadata class
+                    # rather than disabling safe loading for arbitrary pickle globals.
+                    torch.serialization.add_safe_globals([torch.torch_version.TorchVersion])
                     # pyannote.audio 3.3.2 uses the legacy use_auth_token
                     # parameter with the pinned huggingface_hub 0.x API.
                     diarizer = Pipeline.from_pretrained(
