@@ -28,7 +28,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Check Python analysis script syntax
-        run: python -m py_compile services/worker/src/scripts/analyse_source_video.py
+      - name: Check Python worker script syntax
+        run: python -m py_compile services/worker/src/scripts/analyse_source_video.py services/worker/src/scripts/translate_source_transcript.py
       - name: Check JavaScript syntax and run all tests
         run: npm run check
