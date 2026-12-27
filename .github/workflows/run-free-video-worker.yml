@@ -76,7 +76,8 @@ jobs:
             pip install 'pyannote.audio==3.3.2'
             # pyannote's dependency resolution can pull a CUDA torchaudio wheel.
             # Reinstall the matching CPU-only PyTorch pair after pyannote.
-            pip install --force-reinstall torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+            # pyannote.audio 3.3.2 still uses torchaudio.AudioMetaData; pin a compatible CPU-only pair.
+            pip install --force-reinstall 'torch==2.8.0+cpu' 'torchaudio==2.8.0+cpu' --index-url https://download.pytorch.org/whl/cpu
             python -c "import torch, torchaudio, pyannote.audio; print('TORCH_VERSION', torch.__version__); print('TORCHAUDIO_VERSION', torchaudio.__version__); print('TORCH_CUDA_AVAILABLE', torch.cuda.is_available()); print('PYANNOTE_AUDIO_VERSION', pyannote.audio.__version__)"
           else
             echo "HF_TOKEN not configured; timestamped dialogue will be saved for manual speaker assignment."
