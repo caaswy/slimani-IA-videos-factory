@@ -277,12 +277,23 @@ test("production plans are saved as private English drafts without source footag
       }]), { status: 201 });
     }
   });
-  const saved = await store.saveProductionPlan({ userId, accessToken: "verified-user-token", projectId: projectRow.id, plan });
+  const analysis = {
+    id: "44444444-4444-4444-8444-444444444444",
+    dialogueSegments: [{ segmentIndex: 1, speakerId: "speaker-1", speakerType: "man",
+      reviewRequired: false, text: "Hello.", startSeconds: 0, endSeconds: 2 }],
+    speakers: [{ id: "speaker-1", type: "man", reviewRequired: false }]
+  };
+  const saved = await store.saveProductionPlan({
+    userId, accessToken: "verified-user-token", projectId: projectRow.id, plan, analysis
+  });
   assert.equal(call.url, "https://example.supabase.co/rest/v1/production_plans");
   assert.equal(call.options.headers.authorization, "Bearer verified-user-token");
   assert.equal(call.body.owner_id, userId);
   assert.equal(call.body.project_id, projectRow.id);
   assert.equal(call.body.source_video_used, false);
+  assert.equal(call.body.analysis_id, analysis.id);
+  assert.deepEqual(call.body.dialogue_segments, analysis.dialogueSegments);
+  assert.deepEqual(call.body.speakers, analysis.speakers);
   assert.equal(call.body.status, "draft");
   assert.equal(saved.status, "draft");
   assert.equal(saved.sourceVideoUsed, false);
