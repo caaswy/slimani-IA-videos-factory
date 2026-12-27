@@ -41,7 +41,7 @@ export function createSupabaseProductionStore({ supabaseUrl, serviceRoleKey, fet
         throw new Error("INVALID_PRODUCTION_PLAN_REFERENCE");
       }
       const query = new URLSearchParams({
-        select: "id,project_id,title,language,duration_seconds,narration,scenes,status,source_video_used",
+        select: "id,project_id,title,language,duration_seconds,narration,scenes,status,source_video_used,analysis_id,dialogue_segments,speakers",
         id: `eq.${planId}`,
         project_id: `eq.${projectId}`,
         status: "eq.approved",
@@ -65,7 +65,10 @@ export function createSupabaseProductionStore({ supabaseUrl, serviceRoleKey, fet
         narration: row.narration,
         scenes: row.scenes,
         status: row.status,
-        sourceVideoUsed: row.source_video_used
+        sourceVideoUsed: row.source_video_used,
+        analysisId: row.analysis_id,
+        dialogueSegments: Array.isArray(row.dialogue_segments) ? row.dialogue_segments : [],
+        speakers: Array.isArray(row.speakers) ? row.speakers : []
       };
     },
 
