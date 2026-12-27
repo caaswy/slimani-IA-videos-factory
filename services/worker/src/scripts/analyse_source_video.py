@@ -2,6 +2,7 @@
 import json, os, subprocess, tempfile, shutil, sys
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import UUID
 import requests
 
 # faster-whisper currently calls av.open(metadata_errors=...), an API removed in PyAV 19.
@@ -39,11 +40,28 @@ def api(method, path, **kwargs):
     return response
 
 def main():
-    jobs = api("GET", "/rest/v1/video_analyses?select=*&status=eq.queued&order=created_at.asc&limit=1").json()
+    target_source_video_id = os.environ.get("ANALYSIS_SOURCE_VIDEO_ID", "").strip()
+    if target_source_video_id:
+        try:
+            target_source_video_id = str(UUID(target_source_video_id))
+        except ValueError:
+            raise RuntimeError("ANALYSIS_SOURCE_VIDEO_ID_INVALID")
+        queue_path = (
+            "/rest/v1/video_analyses?select=*&status=eq.queued"
+            f"&source_video_id=eq.{target_source_video_id}&order=created_at.asc&limit=1"
+        )
+        print(f"ANALYSIS_TARGET_SOURCE_VIDEO_ID {target_source_video_id}")
+    else:
+        queue_path = "/rest/v1/video_analyses?select=*&status=eq.queued&order=created_at.asc&limit=1"
+        print("ANALYSIS_TARGET_SOURCE_VIDEO_ID not supplied; using oldest queued job")
+
+    jobs = api("GET", queue_path).json()
     if not jobs:
-        print("ANALYSIS_QUEUE_EMPTY")
+        print("ANALYSIS_QUEUE_EMPTY_FOR_TARGET" if target_source_video_id else "ANALYSIS_QUEUE_EMPTY")
         return
     job = jobs[0]
+    if target_source_video_id and job.get("source_video_id") != target_source_video_id:
+        raise RuntimeError("ANALYSIS_TARGET_SOURCE_VIDEO_MISMATCH")
     job_id = job["id"]
     claimed = api("PATCH", f"/rest/v1/video_analyses?id=eq.{job_id}&status=eq.queued",
                   json={"status":"processing","started_at":datetime.now(timezone.utc).isoformat()}).json()
