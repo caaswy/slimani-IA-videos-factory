@@ -69,6 +69,7 @@ async function probeAudioDuration(executable, filePath, timeoutMs) {
 export function createFfmpegRenderer({
   executable = process.env.FFMPEG_PATH || "ffmpeg",
   probeExecutable = process.env.FFPROBE_PATH || "ffprobe",
+  probeAudioDurationImpl,
   timeoutMs = 900000
 } = {}) {
   if (typeof executable !== "string" || !executable.trim() ||
@@ -76,6 +77,10 @@ export function createFfmpegRenderer({
       !Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 1800000) {
     throw new Error("INVALID_FFMPEG_CONFIGURATION");
   }
+
+  const readAudioDuration = typeof probeAudioDurationImpl === "function"
+    ? probeAudioDurationImpl
+    : filePath => probeAudioDuration(probeExecutable, filePath, Math.min(timeoutMs, 30000));
 
   return async function renderMp4({
     visuals, audio, dialogueAudio = [], scenes, durationSeconds, width = 1920, height = 1080,
@@ -176,8 +181,8 @@ export function createFfmpegRenderer({
         const label = "dialogue" + item.index;
         const delayMs = Math.round(item.startSeconds * 1000);
         const slotDuration = item.endSeconds - item.startSeconds;
-        const clipDuration = await probeAudioDuration(probeExecutable,
-          join(directory, "dialogue-" + item.index + ".mp3"), Math.min(timeoutMs, 30000));
+        const clipDuration = await readAudioDuration(
+          join(directory, "dialogue-" + item.index + ".mp3"));
         const speedRatio = clipDuration / slotDuration;
         if (speedRatio > 1.5) throw new Error("DIALOGUE_AUDIO_EXCEEDS_SOURCE_TIMESLOT");
         const atempo = speedRatio > 1.02 ? "atempo=" + speedRatio.toFixed(3) + "," : "";
