@@ -114,20 +114,48 @@ def main():
         original = job.get("original_text", "").strip()
         if len(original) < 20 or len(original) > 50000:
             raise RuntimeError("TRANSLATION_SOURCE_TEXT_INVALID")
+        analysis_rows = api(
+            "GET",
+            f"/rest/v1/video_analyses?select=id,dialogue_segments&id=eq.{job['analysis_id']}&limit=1",
+        ).json()
+        if len(analysis_rows) != 1 or not isinstance(analysis_rows[0].get("dialogue_segments"), list):
+            raise RuntimeError("TRANSLATION_SOURCE_SEGMENTS_NOT_FOUND")
+        source_segments = analysis_rows[0]["dialogue_segments"]
+        if not source_segments or len(source_segments) > 2000:
+            raise RuntimeError("TRANSLATION_SOURCE_SEGMENTS_INVALID")
         translator = install_arabic_english_model()
-        translated = translate_in_chunks(translator, original)
+        translated_segments = []
+        previous_start = -1.0
+        for segment in source_segments:
+            if (not isinstance(segment, dict) or not isinstance(segment.get("text"), str)
+                    or not segment["text"].strip() or len(segment["text"]) > 20000
+                    or not isinstance(segment.get("speakerId"), str)
+                    or not isinstance(segment.get("startSeconds"), (int, float))
+                    or not isinstance(segment.get("endSeconds"), (int, float))
+                    or segment["startSeconds"] < previous_start
+                    or segment["endSeconds"] <= segment["startSeconds"]):
+                raise RuntimeError("TRANSLATION_SOURCE_SEGMENT_INVALID")
+            previous_start = segment["startSeconds"]
+            translated_text = translate_chunk_with_retry(translator, segment["text"].strip())
+            if not translated_text:
+                raise RuntimeError("TRANSLATION_SEGMENT_EMPTY")
+            translated_segments.append({**segment, "translatedText": translated_text})
+        translated = "\\n".join(item["translatedText"] for item in translated_segments)
+        if len(translated) > 50000:
+            raise RuntimeError("TRANSLATION_OUTPUT_TOO_LARGE")
         api(
             "PATCH",
             f"/rest/v1/video_translations?id=eq.{job_id}&status=eq.processing",
             json={
                 "status": "completed",
-                "translated_text": translated[:50000],
-                "engine": "argos-translate",
+                "translated_text": translated,
+                "translated_segments": translated_segments,
+                "engine": "argos-translate-segmented",
                 "error_code": None,
                 "completed_at": datetime.now(timezone.utc).isoformat(),
             },
         )
-        print(f"TRANSLATION_COMPLETED id={job_id} source_chars={len(original)} translated_chars={len(translated)}")
+        print(f"TRANSLATION_COMPLETED id={job_id} segments={len(translated_segments)} source_chars={len(original)} translated_chars={len(translated)}")
     except Exception as error:
         raw = str(error)
         code = raw if raw.isupper() and len(raw) <= 100 else "ARABIC_TO_ENGLISH_TRANSLATION_FAILED"
