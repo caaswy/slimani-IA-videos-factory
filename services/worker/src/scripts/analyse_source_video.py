@@ -146,20 +146,13 @@ def main():
             if hf_token and dialogue_segments:
                 try:
                     from pyannote.audio import Pipeline
-                    from pyannote.audio.core.task import Specifications
-                    # PyTorch 2.6+ defaults torch.load(weights_only=True).
-                    # The official pyannote checkpoint stores these two metadata
-                    # classes. Allowlist only the exact classes required by the
-                    # trusted checkpoint; keep safe loading enabled for all others.
-                    torch.serialization.add_safe_globals([
-                        torch.torch_version.TorchVersion,
-                        Specifications,
-                    ])
-                    # pyannote.audio 3.3.2 uses the legacy use_auth_token
-                    # parameter with the pinned huggingface_hub 0.x API.
+                    # pyannote.audio 4.1.1 fixes Lightning 2.6+ checkpoint loading
+                    # by explicitly handling weights_only=False for its own
+                    # trusted model checkpoints. Use the 4.x token API; do not
+                    # maintain a fragile, incomplete list of pickle safe globals.
                     diarizer = Pipeline.from_pretrained(
                         "pyannote/speaker-diarization-3.1",
-                        use_auth_token=hf_token
+                        token=hf_token
                     )
                     diarization = diarizer(str(audio_path))
                     # pyannote.audio 3.x returns an Annotation directly;
@@ -195,6 +188,16 @@ def main():
                         for speaker_id in speaker_ids.values()
                     ]
                     diarization_status = "available" if speakers else "failed"
+                    print(
+                        "SPEAKER_DIARIZATION_COMPLETED "
+                        + json.dumps({
+                            "speaker_count": len(speakers),
+                            "diarization_turn_count": len(diarization_turns),
+                            "assigned_dialogue_segments": sum(
+                                1 for item in dialogue_segments if item["speakerId"] is not None
+                            )
+                        }, sort_keys=True)
+                    )
                 except Exception as diarization_error:
                     # Do not fail the whole video analysis if optional diarization
                     # is not installed, model access is not approved, or inference fails.
