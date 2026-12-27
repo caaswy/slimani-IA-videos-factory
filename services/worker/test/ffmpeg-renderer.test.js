@@ -78,16 +78,13 @@ test("FFmpeg renderer delays speaker dialogue clips to their source timestamps a
   const directory = await mkdtemp(join(tmpdir(), "slimani-dialogue-ffmpeg-"));
   try {
     const executable = join(directory, "fake-ffmpeg");
-    const probeExecutable = join(directory, "fake-ffprobe");
     const argsPath = join(directory, "ffmpeg-args.txt");
-    await writeFile(probeExecutable, "#!/usr/bin/env node\nprocess.stdout.write(\"1.0\\n\");\n");
-    await chmod(probeExecutable, 0o755);
     await writeFile(executable, "#!/usr/bin/env node\n" +
       "const fs = require('node:fs');" +
       `fs.writeFileSync(${JSON.stringify(argsPath)}, process.argv.slice(2).join(" "));` +
       "const bytes = Buffer.alloc(16); bytes.write('ftyp',4,'ascii'); fs.writeFileSync(process.argv.at(-1),bytes);\n");
     await chmod(executable, 0o755);
-    const renderMp4 = createFfmpegRenderer({ executable, probeExecutable, timeoutMs: 5000 });
+    const renderMp4 = createFfmpegRenderer({ executable, probeAudioDurationImpl: async () => 1.0, timeoutMs: 5000 });
     await renderMp4({
       visuals: [{ bytes: new Uint8Array(16), mimeType: "image/png" }],
       audio: { bytes: new Uint8Array(16), mimeType: "audio/wav" },
