@@ -79,10 +79,10 @@ test("FFmpeg renderer delays speaker dialogue clips to their source timestamps a
   try {
     const executable = join(directory, "fake-ffmpeg");
     const argsPath = join(directory, "ffmpeg-args.txt");
-    await writeFile(executable, "#!/usr/bin/env node\\n" +
+    await writeFile(executable, "#!/usr/bin/env node\n" +
       "import('node:fs').then(({writeFileSync}) => {" +
       `writeFileSync(${JSON.stringify(argsPath)}, process.argv.slice(2).join(" "));` +
-      "const out = process.argv.at(-1); const bytes = Buffer.alloc(16); bytes.write('ftyp',4,'ascii'); writeFileSync(out,bytes); });\\n");
+      "const out = process.argv.at(-1); const bytes = Buffer.alloc(16); bytes.write('ftyp',4,'ascii'); writeFileSync(out,bytes); });\n");
     await chmod(executable, 0o755);
     const renderMp4 = createFfmpegRenderer({ executable, timeoutMs: 5000 });
     await renderMp4({
@@ -96,7 +96,7 @@ test("FFmpeg renderer delays speaker dialogue clips to their source timestamps a
       durationSeconds: 15
     });
     const args = await readFile(argsPath, "utf8");
-    assert.match(args, /adelay=3250\\|3250/);
+    assert.match(args, /adelay=3250\|3250/);
     assert.match(args, /amix=inputs=2/);
     assert.match(args, /dialogue0/);
   } finally {
