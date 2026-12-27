@@ -58,6 +58,12 @@ jobs:
         if: inputs.task == 'safe-check'
         run: echo "Safe check selected. No Cloudflare, Groq, Bing, Supabase, or production worker calls will run."
 
+      - name: Set up Python 3.11 for pyannote compatibility
+        if: inputs.task == 'analysis'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - name: Install source-analysis dependencies
         if: inputs.task == 'analysis'
         env:
@@ -67,7 +73,8 @@ jobs:
           pip install requests pillow faster-whisper transformers
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           if [ -n "$HF_TOKEN" ]; then
-            pip install pyannote.audio
+            pip install 'pyannote.audio==3.3.2'
+            python -c "import pyannote.audio; print('PYANNOTE_AUDIO_VERSION', pyannote.audio.__version__)"
           else
             echo "HF_TOKEN not configured; timestamped dialogue will be saved for manual speaker assignment."
           fi
