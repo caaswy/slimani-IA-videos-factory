@@ -70,18 +70,16 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python -m pip install --upgrade pip
-          pip install requests pillow faster-whisper transformers matplotlib
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install requests pillow faster-whisper 'transformers==4.46.3' matplotlib
           if [ -n "$HF_TOKEN" ]; then
-            pip install 'pyannote.audio==3.3.2'
-            # pyannote.audio 3.3.2 uses the legacy use_auth_token parameter
-            # internally; keep huggingface_hub on the compatible 0.x API.
-            pip install 'huggingface_hub==0.25.2' 'transformers==4.46.3'
-            # pyannote's dependency resolution can pull a CUDA torchaudio wheel.
-            # Reinstall the matching CPU-only PyTorch pair after pyannote.
-            # pyannote.audio 3.3.2 still uses torchaudio.AudioMetaData; pin a compatible CPU-only pair.
-            pip install --force-reinstall 'torch==2.8.0+cpu' 'torchaudio==2.8.0+cpu' --index-url https://download.pytorch.org/whl/cpu
-            python -c "import torch, torchaudio, matplotlib, pyannote.audio; from pyannote.audio import Pipeline; print('TORCH_VERSION', torch.__version__); print('TORCHAUDIO_VERSION', torchaudio.__version__); print('TORCH_CUDA_AVAILABLE', torch.cuda.is_available()); print('MATPLOTLIB_VERSION', matplotlib.__version__); print('PYANNOTE_AUDIO_VERSION', pyannote.audio.__version__); print('PYANNOTE_PIPELINE_IMPORT_OK', Pipeline is not None)"
+            # pyannote.audio 4.1.1 is the upstream fix for Lightning 2.6+
+            # checkpoint loading. It requires torch >=2.8 and the modern token API.
+            # Install the matching CPU wheels and TorchCodec before pyannote so pip
+            # cannot replace them with CUDA or an incompatible TorchCodec build.
+            pip install 'torch==2.8.0+cpu' 'torchaudio==2.8.0+cpu' --index-url https://download.pytorch.org/whl/cpu
+            pip install 'torchcodec==0.7.0'
+            pip install 'pyannote.audio==4.1.1' 'huggingface_hub>=0.28.1,<1.0'
+            python -c "import torch, torchaudio, torchcodec, matplotlib, pyannote.audio, inspect; from pyannote.audio import Pipeline; assert tuple(int(x) for x in torch.__version__.split('+')[0].split('.')[:2]) >= (2, 8); assert 'token' in inspect.signature(Pipeline.from_pretrained).parameters; print('TORCH_VERSION', torch.__version__); print('TORCHAUDIO_VERSION', torchaudio.__version__); print('TORCHCODEC_VERSION', torchcodec.__version__); print('TORCH_CUDA_AVAILABLE', torch.cuda.is_available()); print('MATPLOTLIB_VERSION', matplotlib.__version__); print('PYANNOTE_AUDIO_VERSION', pyannote.audio.__version__); print('PYANNOTE_PIPELINE_IMPORT_OK', Pipeline is not None); print('PYANNOTE_TOKEN_API_OK', True)"
           else
             echo "HF_TOKEN not configured; timestamped dialogue will be saved for manual speaker assignment."
           fi
