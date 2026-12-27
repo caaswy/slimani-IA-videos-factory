@@ -118,9 +118,9 @@ test("free provider synthesizes dialogue with the requested stable speaker voice
   try {
     const script = join(directory, "fake-tts.mjs");
     await writeFile(script,
-      'import { writeFile } from "node:fs/promises";\\n' +
-      'if (process.argv[3] !== "en-US-AriaNeural") process.exit(9);\\n' +
-      'await writeFile(process.argv[2], Buffer.from([0x49,0x44,0x33,0x04,0x00,0x00,0x00,0x00,0x00,0x00,0xff,0xfb,0x90,0x64]));\\n'
+      'import { writeFile } from "node:fs/promises";\n' +
+      'if (process.argv[3] !== "en-US-AriaNeural") process.exit(9);\n' +
+      'await writeFile(process.argv[2], Buffer.from([0x49,0x44,0x33,0x04,0x00,0x00,0x00,0x00,0x00,0x00,0xff,0xfb,0x90,0x64]));\n'
     );
     const providers = createFreeProductionProviders({
       pythonExecutable: process.execPath, ttsScript: script, imageIntervalMs: 0
