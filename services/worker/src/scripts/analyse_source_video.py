@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json, os, subprocess, tempfile, shutil, sys
+import json, os, subprocess, tempfile, shutil, sys, traceback
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
@@ -194,7 +194,8 @@ def main():
                 except Exception as diarization_error:
                     # Do not fail the whole video analysis if optional diarization
                     # is not installed, model access is not approved, or inference fails.
-                    print("SPEAKER_DIARIZATION_UNAVAILABLE " + type(diarization_error).__name__)
+                    print("SPEAKER_DIARIZATION_UNAVAILABLE " + type(diarization_error).__name__ + ": " + str(diarization_error)[:1500])
+                    traceback.print_exc()
                     diarization_status = "needs_setup"
 
             # Sample the whole video at regular intervals so the storyboard can follow
