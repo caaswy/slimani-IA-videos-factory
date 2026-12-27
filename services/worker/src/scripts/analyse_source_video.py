@@ -20,7 +20,22 @@ TIMEOUT = 90
 
 def api(method, path, **kwargs):
     response = requests.request(method, BASE + path, headers=HEADERS, timeout=TIMEOUT, **kwargs)
-    response.raise_for_status()
+    try:
+        response.raise_for_status()
+    except requests.HTTPError:
+        # Include the Supabase/PostgREST response body so schema and constraint
+        # errors are diagnosable from the GitHub Actions log without exposing keys.
+        detail = (response.text or "").strip()[:4000]
+        print(
+            "SUPABASE_API_ERROR "
+            + json.dumps({
+                "method": method,
+                "path": path,
+                "status": response.status_code,
+                "body": detail
+            }, sort_keys=True)
+        )
+        raise
     return response
 
 def main():
