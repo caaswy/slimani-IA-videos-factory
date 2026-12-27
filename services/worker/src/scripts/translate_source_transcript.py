@@ -140,7 +140,7 @@ def main():
             if not translated_text:
                 raise RuntimeError("TRANSLATION_SEGMENT_EMPTY")
             translated_segments.append({**segment, "translatedText": translated_text})
-        translated = "\\n".join(item["translatedText"] for item in translated_segments)
+        translated = "\n".join(item["translatedText"] for item in translated_segments)
         if len(translated) > 50000:
             raise RuntimeError("TRANSLATION_OUTPUT_TOO_LARGE")
         api(
