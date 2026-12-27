@@ -103,17 +103,18 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       } : null;
     },
 
-    async updateSourceVideoSpeakerType({ userId, accessToken, projectId, speakerId, type }) {
+    async updateSourceVideoSpeakerType({ userId, accessToken, projectId, sourceVideoId, speakerId, type }) {
       const allowedTypes = new Set(["man", "woman", "boy", "girl"]);
       if (typeof userId !== "string" || !UUID.test(userId) ||
           typeof projectId !== "string" || !UUID.test(projectId) ||
+          typeof sourceVideoId !== "string" || !UUID.test(sourceVideoId) ||
           typeof speakerId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(speakerId) ||
           !allowedTypes.has(type)) {
         const error = new Error("INVALID_SPEAKER_CLASSIFICATION"); error.statusCode = 400; throw error;
       }
       const query = new URLSearchParams({
         select: "id,speakers,dialogue_segments",
-        owner_id: `eq.${userId}`, project_id: `eq.${projectId}`,
+        owner_id: `eq.${userId}`, project_id: `eq.${projectId}`, source_video_id: `eq.${sourceVideoId}`,
         order: "created_at.desc", limit: "1"
       });
       const rows = await request("video_analyses", `?${query}`, { accessToken });
