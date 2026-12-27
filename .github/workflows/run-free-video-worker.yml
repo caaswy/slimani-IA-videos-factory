@@ -33,7 +33,7 @@ concurrency:
 jobs:
   worker:
     name: Process one approved video job
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
       - name: Check out worker code
