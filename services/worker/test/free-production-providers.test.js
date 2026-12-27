@@ -112,7 +112,6 @@ test("free providers reject non-English or oversized narration", async () => {
   );
 });
 
-
 test("free provider synthesizes dialogue with the requested stable speaker voice", async () => {
   const directory = await mkdtemp(join(tmpdir(), "slimani-speaker-tts-test-"));
   try {
@@ -135,8 +134,19 @@ test("free provider synthesizes dialogue with the requested stable speaker voice
   }
 });
 
-test("child speaker voices must be explicitly configured rather than guessed", () => {
-  const providers = createFreeProductionProviders({ imageIntervalMs: 0 });
-  assert.equal("boy" in providers.speakerVoiceProfiles, false);
-  assert.equal("girl" in providers.speakerVoiceProfiles, false);
+test("unverified child voice environment variables are ignored", () => {
+  const oldBoy = process.env.EDGE_TTS_VOICE_BOY;
+  const oldGirl = process.env.EDGE_TTS_VOICE_GIRL;
+  try {
+    process.env.EDGE_TTS_VOICE_BOY = "en-US-ChristopherNeural";
+    process.env.EDGE_TTS_VOICE_GIRL = "en-US-AriaNeural";
+    const providers = createFreeProductionProviders({ imageIntervalMs: 0 });
+    assert.equal("boy" in providers.speakerVoiceProfiles, false);
+    assert.equal("girl" in providers.speakerVoiceProfiles, false);
+  } finally {
+    if (oldBoy === undefined) delete process.env.EDGE_TTS_VOICE_BOY;
+    else process.env.EDGE_TTS_VOICE_BOY = oldBoy;
+    if (oldGirl === undefined) delete process.env.EDGE_TTS_VOICE_GIRL;
+    else process.env.EDGE_TTS_VOICE_GIRL = oldGirl;
+  }
 });
