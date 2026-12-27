@@ -58,7 +58,14 @@ test("source analysis result is read only for the authenticated owner and projec
         id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
         project_id: projectId, source_video_id: sourceVideoId, status: "completed",
         transcript: "A sufficiently long transcript from the source video.",
-        detected_language: "en", visual_summary: "A person walking outdoors.",
+        detected_language: "en",
+        dialogue_segments: [
+          { segmentIndex: 1, speakerId: "speaker-1", speakerType: "unknown",
+            reviewRequired: true, text: "Hello there.", startSeconds: 1.2, endSeconds: 2.4 }
+        ],
+        speakers: [{ id: "speaker-1", type: "unknown", reviewRequired: true }],
+        diarization_status: "available",
+        visual_summary: "A person walking outdoors.",
         frames: [{ timestampSeconds: 3, caption: "A person walking outdoors." }],
         error_code: null, created_at: "2026-12-25T12:00:00.000Z",
         started_at: "2026-12-25T12:01:00.000Z", completed_at: "2026-12-25T12:02:00.000Z"
@@ -73,5 +80,10 @@ test("source analysis result is read only for the authenticated owner and projec
   assert.equal(requestedUrl.searchParams.get("project_id"), `eq.${projectId}`);
   assert.equal(analysis.status, "completed");
   assert.equal(analysis.detectedLanguage, "en");
+  assert.equal(analysis.dialogueSegments.length, 1);
+  assert.equal(analysis.dialogueSegments[0].speakerId, "speaker-1");
+  assert.equal(analysis.dialogueSegments[0].startSeconds, 1.2);
+  assert.equal(analysis.speakers[0].type, "unknown");
+  assert.equal(analysis.diarizationStatus, "available");
   assert.equal(analysis.frames.length, 1);
 });

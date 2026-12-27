@@ -306,6 +306,55 @@ function renderProjects(projects) {
         analysisButton.hidden = true;
         analysisOutput.replaceChildren(element("h4", "", "Detected speech transcript"));
         analysisOutput.append(element("p", "plan-narration", analysis.transcript || ""));
+        analysisOutput.append(element("h4", "", "Speaker review"));
+        analysisOutput.append(element("p", "muted", "Confirm each speaker category. This is a human-confirmed label, not an automatic age or gender prediction. Voice assignment and dubbing are not enabled yet."));
+        const speakers = Array.isArray(analysis.speakers) ? analysis.speakers : [];
+        if (!speakers.length) {
+          analysisOutput.append(element("p", "muted", "No speaker identities were detected. Review is unavailable for this analysis."));
+        }
+        for (const speaker of speakers) {
+          const speakerCard = element("div", "plan-scene");
+          const speakerTitle = element("strong", "", speaker.id);
+          const speakerStatus = element("p", "muted", speaker.reviewRequired === false ? "Classification confirmed" : "Needs your confirmation");
+          const speakerSelect = element("select");
+          speakerSelect.setAttribute("aria-label", `Classification for ${speaker.id}`);
+          for (const [value, label] of [["unknown", "Choose category…"], ["man", "Adult man"], ["woman", "Adult woman"], ["boy", "Boy"], ["girl", "Girl"]]) {
+            const option = element("option", "", label);
+            option.value = value;
+            speakerSelect.append(option);
+          }
+          speakerSelect.value = ["man", "woman", "boy", "girl"].includes(speaker.type) ? speaker.type : "unknown";
+          const saveSpeakerButton = element("button", "secondary upload-button", "Save speaker category");
+          saveSpeakerButton.type = "button";
+          saveSpeakerButton.disabled = speakerSelect.value === "unknown";
+          speakerSelect.addEventListener("change", () => { saveSpeakerButton.disabled = speakerSelect.value === "unknown"; });
+          saveSpeakerButton.addEventListener("click", async () => {
+            saveSpeakerButton.disabled = true;
+            speakerStatus.textContent = "Saving your confirmation…";
+            try {
+              const saved = await api(`/api/projects/${project.id}/source-video/speakers/${encodeURIComponent(speaker.id)}`, {
+                method: "PATCH", body: JSON.stringify({ type: speakerSelect.value, sourceVideoId: analysis.sourceVideoId })
+              });
+              speaker.type = saved.classification.type;
+              speaker.reviewRequired = false;
+              speaker.classificationSource = "user-confirmed";
+              for (const segment of analysis.dialogueSegments || []) {
+                if (segment.speakerId === speaker.id) {
+                  segment.speakerType = speaker.type;
+                  segment.reviewRequired = false;
+                  segment.classificationSource = "user-confirmed";
+                }
+              }
+              speakerStatus.textContent = `Confirmed as ${speakerSelect.options[speakerSelect.selectedIndex].text}. Updated ${saved.classification.updatedSegments} dialogue segments. Voice selection remains a separate, unimplemented stage.`;
+              saveSpeakerButton.textContent = "Category saved";
+            } catch (error) {
+              speakerStatus.textContent = "Could not save category: " + error.message;
+              saveSpeakerButton.disabled = false;
+            }
+          });
+          speakerCard.append(speakerTitle, speakerStatus, speakerSelect, saveSpeakerButton);
+          analysisOutput.append(speakerCard);
+        }
         analysisOutput.append(element("h4", "", "What appears in the video"));
         analysisOutput.append(element("p", "", analysis.visualSummary || ""));
         for (const frame of analysis.frames || []) {

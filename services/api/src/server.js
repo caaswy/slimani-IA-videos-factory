@@ -146,6 +146,19 @@ export const server = createServer(async (request, response) => {
       return json(response, 200, { analysis });
     }
 
+    const speakerClassificationRoute = /^\/api\/projects\/([0-9a-f-]{36})\/source-video\/speakers\/([a-zA-Z0-9_-]{1,64})$/i.exec(url.pathname);
+    if (request.method === "PATCH" && speakerClassificationRoute) {
+      if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
+      const identity = await supabaseAuth.authenticate(request);
+      const body = await readJson(request);
+      const result = await supabaseProjects.updateSourceVideoSpeakerType({
+        userId: identity.id, accessToken: identity.accessToken,
+        projectId: speakerClassificationRoute[1], sourceVideoId: body.sourceVideoId,
+        speakerId: speakerClassificationRoute[2], type: body.type
+      });
+      return json(response, 200, { classification: result });
+    }
+
     const sourceVideoTranslationRoute = /^\/api\/projects\/([0-9a-f-]{36})\/source-video\/translation$/i.exec(url.pathname);
     if (sourceVideoTranslationRoute && (request.method === "POST" || request.method === "GET")) {
       if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
