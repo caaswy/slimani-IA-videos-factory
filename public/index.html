@@ -1,96 +1,91 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101a18">
-  <meta name="description" content="منصة Slimani AI لإنشاء فيديوهات أصلية بالذكاء الاصطناعي.">
+  <meta name="description" content="Create original AI videos with Slimani AI Videos Factory.">
   <title>Slimani AI Videos Factory</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="/" aria-label="Slimani AI الصفحة الرئيسية">
+      <a class="brand" href="/" aria-label="Slimani AI home">
         <span class="brand-mark" aria-hidden="true">S</span>
-        <span class="brand-copy"><strong>Slimani AI</strong><small>مصنع الفيديوهات الذكي</small></span>
+        <span class="brand-copy"><strong>Slimani AI</strong><small>Videos Factory</small></span>
       </a>
-      <span class="build-label"><i></i> نسخة تطوير</span>
+      <span class="build-label"><i></i> Development build</span>
     </header>
-
     <main>
       <section class="intro">
         <div class="intro-copy">
-          <span class="eyebrow">استوديو صناعة الفيديو بالذكاء الاصطناعي</span>
-          <h1>حوّل فكرتك إلى <em>فيديو جديد</em></h1>
-          <p>ارفع فيديو مرجعياً ليفهم النظام موضوعه وتسلسل مشاهده، ثم أنشئ محتوى بصرياً أصلياً وتعليقاً صوتياً جديداً.</p>
+          <span class="eyebrow">AI VIDEO CREATION STUDIO</span>
+          <h1>Turn your ideas into <em>new videos</em></h1>
+          <p>Upload a reference video so the system can understand its topic and scene sequence, then create original visuals and a fresh voiceover.</p>
           <div class="intro-points">
-            <span>مشاهد أصلية جديدة</span><span>مراجعة قبل الإنتاج</span><span>مشاهدة وتنزيل MP4</span>
+            <span>Original scenes</span><span>Review before production</span><span>Preview and download MP4</span>
           </div>
         </div>
         <div class="intro-art" aria-hidden="true"><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="art-core">AI</div><span class="art-dot dot-one"></span><span class="art-dot dot-two"></span><span class="art-dot dot-three"></span></div>
       </section>
-
       <section class="panel account-panel" aria-labelledby="account-heading">
         <div class="panel-heading">
           <div class="heading-icon">01</div>
-          <div><span class="eyebrow">البداية</span><h2 id="account-heading">حسابك الخاص</h2></div>
+          <div><span class="eyebrow">GET STARTED</span><h2 id="account-heading">Your account</h2></div>
         </div>
         <div id="authForm" class="auth-form">
-          <div class="field"><label for="email">البريد الإلكتروني</label><input id="email" type="email" autocomplete="email" maxlength="254" required placeholder="name@example.com" dir="ltr"></div>
-          <div class="field"><label for="password">كلمة المرور</label><input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="8 أحرف على الأقل" dir="ltr"></div>
+          <div class="field"><label for="email">Email address</label><input id="email" type="email" autocomplete="email" maxlength="254" required placeholder="name@example.com" dir="ltr"></div>
+          <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="At least 8 characters" dir="ltr"></div>
           <div class="auth-actions">
-            <button id="loginButton" class="primary" type="button">تسجيل الدخول</button>
-            <button id="signupButton" class="secondary" type="button">إنشاء حساب</button>
+            <button id="loginButton" class="primary" type="button">Sign in</button>
+            <button id="signupButton" class="secondary" type="button">Create account</button>
           </div>
         </div>
         <div id="signedInPanel" class="signed-in" hidden>
           <p id="signedInAs" class="status"></p>
-          <button id="logoutButton" class="secondary" type="button">تسجيل الخروج</button>
+          <button id="logoutButton" class="secondary" type="button">Sign out</button>
         </div>
-        <p id="authStatus" class="status" role="status" aria-live="polite">أنشئ حساباً أو سجّل الدخول لفتح مشاريعك الخاصة.</p>
+        <p id="authStatus" class="status" role="status" aria-live="polite">Create an account or sign in to access your private projects.</p>
       </section>
-
       <div id="workspace" hidden>
         <section class="panel create-panel" aria-labelledby="create-heading">
           <div class="panel-heading">
             <div class="heading-icon">02</div>
-            <div><span class="eyebrow">مشروع جديد</span><h2 id="create-heading">ابدأ مشروع فيديو</h2></div>
+            <div><span class="eyebrow">NEW PROJECT</span><h2 id="create-heading">Create a video project</h2></div>
           </div>
           <form id="projectForm" class="create-form">
-            <div class="field"><label for="projectTitle">اسم المشروع</label><input id="projectTitle" name="title" maxlength="120" required placeholder="مثال: أسرار أعماق المحيط"></div>
-            <div class="field"><label for="duration">المدة المستهدفة</label><select id="duration" name="durationSeconds"><option value="30">30 ثانية</option><option value="60" selected>دقيقة واحدة</option><option value="180">3 دقائق</option><option value="300">5 دقائق</option><option value="600">10 دقائق</option></select></div>
-            <button id="createButton" class="primary create-submit" type="submit">＋ إنشاء المشروع</button>
+            <div class="field"><label for="projectTitle">Project name</label><input id="projectTitle" name="title" maxlength="120" required placeholder="e.g. Secrets of the Deep Ocean"></div>
+            <div class="field"><label for="duration">Target duration</label><select id="duration" name="durationSeconds"><option value="30">30 seconds</option><option value="60" selected>1 minute</option><option value="180">3 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option></select></div>
+            <button id="createButton" class="primary create-submit" type="submit">＋ Create project</button>
           </form>
-          <p id="formStatus" class="status" role="status" aria-live="polite">مشاريعك خاصة بحسابك. يمكنك رفع فيديو مرجعي بصيغ MP4 أو WebM أو MOV أو 3GP.</p>
+          <p id="formStatus" class="status" role="status" aria-live="polite">Your projects are private to your account. Reference video formats: MP4, WebM, MOV or 3GP.</p>
         </section>
-
         <section class="panel projects-panel" aria-labelledby="projects-heading">
           <div class="panel-heading projects-heading">
             <div class="heading-icon">03</div>
-            <div><span class="eyebrow">مساحة العمل</span><h2 id="projects-heading">مشاريعي</h2></div>
-            <button id="refreshButton" class="secondary refresh-button" type="button">تحديث القائمة</button>
+            <div><span class="eyebrow">WORKSPACE</span><h2 id="projects-heading">My projects</h2></div>
+            <button id="refreshButton" class="secondary refresh-button" type="button">Refresh list</button>
           </div>
-          <div id="projectList" class="project-list" aria-live="polite"><p class="muted">جارٍ تحميل المشاريع…</p></div>
+          <div id="projectList" class="project-list" aria-live="polite"><p class="muted">Loading projects…</p></div>
         </section>
-
         <section class="panel pipeline" aria-labelledby="pipeline-heading">
-          <div class="panel-heading"><div class="heading-icon">04</div><div><span class="eyebrow">كيف يعمل النظام</span><h2 id="pipeline-heading">مراحل إنشاء الفيديو</h2></div></div>
+          <div class="panel-heading"><div class="heading-icon">04</div><div><span class="eyebrow">WORKFLOW</span><h2 id="pipeline-heading">Video creation stages</h2></div></div>
           <ol>
-            <li><strong>تحليل الفيديو المرجعي</strong><span>فهم الكلام والموضوع وتسلسل المشاهد.</span></li>
-            <li><strong>كتابة النص والمخطط</strong><span>إعداد سيناريو ومشاهد للمراجعة والموافقة.</span></li>
-            <li><strong>إنشاء مشاهد أصلية</strong><span>لقطات جديدة تحافظ على موضوع ومضمون مشاهد المصدر دون نسخها.</span></li>
-            <li><strong>الصوت والمونتاج</strong><span>إنشاء التعليق الصوتي وتجميع ملف MP4 النهائي.</span></li>
+            <li><strong>Analyse reference video</strong><span>Understand the dialogue, topic and scene sequence.</span></li>
+            <li><strong>Write script and storyboard</strong><span>Prepare a script and scenes for review and approval.</span></li>
+            <li><strong>Generate original scenes</strong><span>Create new shots that follow the source topic and meaning without copying its footage.</span></li>
+            <li><strong>Voiceover and editing</strong><span>Generate narration and assemble the final MP4.</span></li>
           </ol>
-          <p class="notice">تنبيه: بعض مراحل التحليل والتوليد والإنتاج ما زالت قيد التطوير. الفيديو الأصلي مرجع للفهم فقط، ولن يُستخدم كلقطات في الفيديو النهائي.</p>
+          <p class="notice">Important: Some analysis, generation and production stages are still under development. The original video is used for understanding only and will not appear as footage in the final video.</p>
         </section>
       </div>
     </main>
-    <footer><span>Slimani AI Videos Factory</span><span>مساحة خاصة · لا يوجد نشر تلقائي</span></footer>
+    <footer><span>Slimani AI Videos Factory</span><span>Private workspace · No automatic publishing</span></footer>
   </div>
 </body>
 </html>
