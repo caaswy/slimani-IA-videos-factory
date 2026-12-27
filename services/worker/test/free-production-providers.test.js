@@ -111,3 +111,32 @@ test("free providers reject non-English or oversized narration", async () => {
     { message: "INVALID_ENGLISH_NARRATION_REQUEST" }
   );
 });
+
+
+test("free provider synthesizes dialogue with the requested stable speaker voice", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "slimani-speaker-tts-test-"));
+  try {
+    const script = join(directory, "fake-tts.mjs");
+    await writeFile(script,
+      'import { writeFile } from "node:fs/promises";\\n' +
+      'if (process.argv[3] !== "en-US-AriaNeural") process.exit(9);\\n' +
+      'await writeFile(process.argv[2], Buffer.from([0x49,0x44,0x33,0x04,0x00,0x00,0x00,0x00,0x00,0x00,0xff,0xfb,0x90,0x64]));\\n'
+    );
+    const providers = createFreeProductionProviders({
+      pythonExecutable: process.execPath, ttsScript: script, imageIntervalMs: 0
+    });
+    const audio = await providers.generateDialogueAudio({
+      text: "Welcome back.", voiceId: "en-US-AriaNeural", segmentIndex: 2
+    });
+    assert.equal(audio.mimeType, "audio/mpeg");
+    assert.equal(providers.speakerVoiceProfiles.woman.voiceId, "en-US-AriaNeural");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("child speaker voices must be explicitly configured rather than guessed", () => {
+  const providers = createFreeProductionProviders({ imageIntervalMs: 0 });
+  assert.equal("boy" in providers.speakerVoiceProfiles, false);
+  assert.equal("girl" in providers.speakerVoiceProfiles, false);
+});
