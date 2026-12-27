@@ -290,7 +290,7 @@ function renderProjects(projects) {
       if (!analysis) return;
       analysisStatus.textContent = `Source analysis: ${analysis.status}${analysis.errorCode ? " · " + analysis.errorCode : ""}`;
       if (analysis.status === "queued" || analysis.status === "processing") { analysisRunLink.hidden = false; analysisRefreshButton.hidden = false; analysisButton.hidden = true; }
-      if (analysis.status === "failed") { analysisButton.hidden = false; analysisRefreshButton.hidden = true; analysisRunLink.hidden = true; }
+      if (analysis.status === "failed") { analysisButton.hidden = true; analysisRefreshButton.hidden = true; analysisRunLink.hidden = true; }
       if (analysis.status === "queued" || analysis.status === "processing") { updateStage("analysis", "Analysis " + analysis.status, false, "In progress"); }
       if (analysis.status === "failed") { updateStage("analysis", "Analysis failed — retry available", true, "Retry analysis", () => analysisButton.click()); }
       if (analysis.status === "completed") {
@@ -372,7 +372,7 @@ function renderProjects(projects) {
       fileInput.disabled = true;
       try {
         const sourceVideo = await uploadSourceVideo(project, file, uploadStatus);
-        if (sourceVideo?.id) { deleteButton.dataset.sourceVideoId = sourceVideo.id; deleteButton.hidden = false; analysisButton.dataset.sourceVideoId = sourceVideo.id; analysisButton.hidden = false; updateStage("analysis", "Ready to analyse", true, "Analyse video", () => analysisButton.click()); }
+        if (sourceVideo?.id) { deleteButton.dataset.sourceVideoId = sourceVideo.id; deleteButton.hidden = false; analysisButton.dataset.sourceVideoId = sourceVideo.id; analysisButton.hidden = true; updateStage("analysis", "Ready to analyse", true, "Analyse video", () => analysisButton.click()); }
       } catch (error) {
         uploadStatus.textContent = `Upload failed: ${error.message}`;
         uploadStatus.classList.add("error");
@@ -581,7 +581,7 @@ function renderProjects(projects) {
         deleteButton.dataset.sourceVideoId = sourceVideo.id;
         deleteButton.hidden = false;
         analysisButton.dataset.sourceVideoId = sourceVideo.id;
-        analysisButton.hidden = false;
+        analysisButton.hidden = true;
         uploadStatus.textContent = `Uploaded source video: ${sourceVideo.fileName}`;
         updateStage("analysis", "Ready to analyse", true, "Analyse video", () => analysisButton.click());
         refreshAnalysis().catch(error => { analysisStatus.textContent = `Could not load analysis status: ${error.message}`; });
