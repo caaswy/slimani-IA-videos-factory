@@ -155,3 +155,5 @@ footer { display: flex; justify-content: space-between; gap: 12px; padding: 20px
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
 }
+
+/* Mobile-first Arabic RTL interface refresh. */
