@@ -18,6 +18,8 @@ test("English interface renders cleanly on mobile and desktop", async () => {
     await page.getByLabel("Password").waitFor();
     await page.getByRole("button", { name: "Sign in" }).waitFor();
     await page.getByRole("button", { name: "Create account" }).waitFor();
+    const mobileButtonHeight = await page.getByRole("button", { name: "Sign in" }).evaluate(el => el.getBoundingClientRect().height);
+    assert.ok(mobileButtonHeight >= 40, `Mobile sign-in button is too small: ${mobileButtonHeight}px`);
     assert.equal(await page.locator("#workspace").isVisible(), false);
 
     // Exercise the signed-in project creation flow against deterministic API fixtures.
@@ -80,8 +82,6 @@ test("English interface renders cleanly on mobile and desktop", async () => {
         `Horizontal overflow at ${width}px: ${JSON.stringify(dimensions)}`);
     }
 
-    const mobileButtonHeight = await page.getByRole("button", { name: "Sign in" }).evaluate(el => el.getBoundingClientRect().height);
-    assert.ok(mobileButtonHeight >= 40, `Mobile sign-in button is too small: ${mobileButtonHeight}px`);
 
     await page.setViewportSize({ width: 1280, height: 900 });
     const desktopDimensions = await page.evaluate(() => ({
