@@ -25,7 +25,6 @@ jobs:
           edge-tts --list-voices | tee voices.txt
           python - <<'PY'
           from pathlib import Path
-          import re
 
           output = Path("voices.txt").read_text(encoding="utf-8")
           required = [
@@ -46,3 +45,24 @@ jobs:
               raise SystemExit("Missing expected voice IDs: " + ", ".join(missing))
           print("\nAll configured candidate IDs are present in the Edge TTS voice list.")
           PY
+      - name: Synthesize real audio samples and validate output
+        run: |
+          set -euo pipefail
+          mkdir -p voice-smoke-test
+          while IFS='|' read -r voice text; do
+            [ -n "$voice" ] || continue
+            echo "Synthesizing $voice"
+            edge-tts --voice "$voice" --text "$text" --write-media "voice-smoke-test/$voice.mp3"
+            test -s "voice-smoke-test/$voice.mp3"
+            size=$(wc -c < "voice-smoke-test/$voice.mp3")
+            echo "$voice: synthesis OK ($size bytes)"
+          done <<'VOICES'
+          en-US-ChristopherNeural|Hello, this is an adult male English voice sample.
+          en-US-AriaNeural|Hello, this is an adult female English voice sample.
+          en-US-AnaNeural|Hello, this is a young female character voice sample.
+          ar-MA-JamalNeural|السلام عليكم، هذه عينة صوتية باللغة العربية المغربية.
+          ar-MA-MounaNeural|السلام عليكم، هذه عينة صوتية باللغة العربية المغربية.
+          ar-EG-ShakirNeural|أهلاً بكم، هذه عينة صوتية باللهجة المصرية.
+          ar-EG-SalmaNeural|أهلاً بكم، هذه عينة صوتية باللهجة المصرية.
+          VOICES
+          echo "All configured voice synthesis smoke tests passed."
