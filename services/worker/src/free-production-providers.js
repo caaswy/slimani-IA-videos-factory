@@ -62,11 +62,11 @@ export function createFreeProductionProviders({
   }
 
   let lastImageStartedAt = 0;
+  // Child voices stay unavailable until a genuine child-voice model is verified.
+  // Never let an environment variable map a child speaker to an adult voice.
   const speakerVoiceProfiles = Object.freeze({
     man: { voiceId: process.env.EDGE_TTS_VOICE_MAN || process.env.EDGE_TTS_VOICE || voice },
-    woman: { voiceId: process.env.EDGE_TTS_VOICE_WOMAN || "en-US-AriaNeural" },
-    ...(process.env.EDGE_TTS_VOICE_BOY ? { boy: { voiceId: process.env.EDGE_TTS_VOICE_BOY } } : {}),
-    ...(process.env.EDGE_TTS_VOICE_GIRL ? { girl: { voiceId: process.env.EDGE_TTS_VOICE_GIRL } } : {})
+    woman: { voiceId: process.env.EDGE_TTS_VOICE_WOMAN || "en-US-AriaNeural" }
   });
   for (const profile of Object.values(speakerVoiceProfiles)) {
     if (!/^[a-z]{2}-[A-Z]{2}-[A-Za-z0-9]+Neural$/.test(profile.voiceId)) {
