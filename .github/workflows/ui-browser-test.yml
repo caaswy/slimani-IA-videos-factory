@@ -40,4 +40,4 @@ jobs:
           cat /tmp/slimani-api.log
           exit 1
       - name: Test responsive UI in Chromium
-        run: node --test services/api/test/ui-browser.test.mjs
+        run: node --test services/api/browser-tests/ui-browser-check.mjs
