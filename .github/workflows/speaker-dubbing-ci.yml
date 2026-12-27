@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/cloudflare-workers-ai-dialect-test
+      - feature/speaker-aware-dubbing-integration
   pull_request:
     branches:
       - feature/cloudflare-workers-ai-dialect-test
