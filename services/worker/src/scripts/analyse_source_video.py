@@ -146,17 +146,12 @@ def main():
             if hf_token and dialogue_segments:
                 try:
                     from pyannote.audio import Pipeline
-                    try:
-                        diarizer = Pipeline.from_pretrained(
-                            "pyannote/speaker-diarization-3.1",
-                            token=hf_token
-                        )
-                    except TypeError:
-                        # Compatibility with older pyannote.audio releases.
-                        diarizer = Pipeline.from_pretrained(
-                            "pyannote/speaker-diarization-3.1",
-                            use_auth_token=hf_token
-                        )
+                    # pyannote.audio 3.3.2 uses the legacy use_auth_token
+                    # parameter with the pinned huggingface_hub 0.x API.
+                    diarizer = Pipeline.from_pretrained(
+                        "pyannote/speaker-diarization-3.1",
+                        use_auth_token=hf_token
+                    )
                     diarization = diarizer(str(audio_path))
                     # pyannote.audio 3.x returns an Annotation directly;
                     # newer releases may wrap it in a diarization result.
