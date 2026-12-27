@@ -1,6 +1,6 @@
 :root {
   color-scheme: dark;
-  font-family: "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   background: #0d1513;
   color: #f4f7f3;
   font-synthesis: none;
@@ -109,11 +109,11 @@ button { min-height: 44px; border: 1px solid transparent; border-radius: 12px; p
 .production-output a { display: block; margin-top: 10px; text-align: center; text-decoration: none; }
 .pipeline ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: stages; }
 .pipeline li { min-width: 0; padding: 14px; border: 1px solid #34483c; border-radius: 13px; background: #121e17; counter-increment: stages; }
-.pipeline li::before { content: "0" counter(stages); display: block; margin-bottom: 10px; color: var(--accent); font-size: 11px; font-weight: 800; direction: ltr; text-align: right; }
+.pipeline li::before { content: "0" counter(stages); display: block; margin-bottom: 10px; color: var(--accent); font-size: 11px; font-weight: 800; direction: ltr; text-align: left; }
 .pipeline li strong, .pipeline li span { display: block; }
 .pipeline li strong { color: #eff5f0; font-size: 12px; }
 .pipeline li span { margin-top: 5px; color: var(--muted); font-size: 11px; line-height: 1.7; }
-.notice { margin: 15px 0 0; padding: 11px 13px; border-right: 3px solid #d8b66e; border-radius: 7px; background: rgba(216,182,110,.07); color: #c5c2b2; font-size: 11px; line-height: 1.8; }
+.notice { margin: 15px 0 0; padding: 11px 13px; border-left: 3px solid #d8b66e; border-right: 0; border-radius: 7px; background: rgba(216,182,110,.07); color: #c5c2b2; font-size: 11px; line-height: 1.8; }
 footer { display: flex; justify-content: space-between; gap: 12px; padding: 20px 4px 4px; color: #788b80; font-size: 10px; }
 @media (max-width: 760px) {
   .app-shell { padding: 14px 13px 25px; }
@@ -156,4 +156,4 @@ footer { display: flex; justify-content: space-between; gap: 12px; padding: 20px
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
 }
 
-/* Mobile-first Arabic RTL interface refresh. */
+/* Mobile-first English LTR interface. */
