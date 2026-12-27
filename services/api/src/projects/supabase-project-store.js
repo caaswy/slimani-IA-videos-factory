@@ -176,7 +176,7 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
         const error = new Error("INVALID_SOURCE_VIDEO_TRANSLATION_REFERENCE"); error.statusCode = 400; throw error;
       }
       const query = new URLSearchParams({
-        select: "id,project_id,analysis_id,status,source_language,target_language,original_text,translated_text,engine,error_code,created_at,started_at,completed_at",
+        select: "id,project_id,analysis_id,status,source_language,target_language,original_text,translated_text,translated_segments,engine,error_code,created_at,started_at,completed_at",
         owner_id: `eq.${userId}`, project_id: `eq.${projectId}`, order: "created_at.desc", limit: "1"
       });
       const rows = await request("video_translations", `?${query}`, { accessToken });
@@ -185,6 +185,7 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
         id: rows[0].id, projectId: rows[0].project_id, analysisId: rows[0].analysis_id,
         status: rows[0].status, sourceLanguage: rows[0].source_language, targetLanguage: rows[0].target_language,
         originalText: rows[0].original_text, translatedText: rows[0].translated_text,
+        translatedSegments: Array.isArray(rows[0].translated_segments) ? rows[0].translated_segments : [],
         engine: rows[0].engine, errorCode: rows[0].error_code,
         createdAt: rows[0].created_at, startedAt: rows[0].started_at, completedAt: rows[0].completed_at
       } : null;
@@ -202,20 +203,20 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       return mapSourceVideo(rows[0]);
     },
 
-    async saveProductionPlan({ userId, accessToken, projectId, plan, analysis }) {
+    async saveProductionPlan({ userId, accessToken, projectId, plan, analysis, dialogueSegments = analysis?.dialogueSegments }) {
       if (typeof userId !== "string" || !UUID.test(userId) || typeof projectId !== "string" || !UUID.test(projectId) ||
           !plan || typeof plan.title !== "string" || !plan.title.trim() || plan.title.length > 120 ||
           plan.language !== "en" || !Number.isInteger(plan.durationSeconds) || plan.durationSeconds < 15 || plan.durationSeconds > 900 ||
           typeof plan.narration !== "string" || !plan.narration.trim() || plan.narration.length > 20000 ||
           !Array.isArray(plan.scenes) || plan.scenes.length < 1 || plan.scenes.length > 10 ||
           !analysis || typeof analysis.id !== "string" || !UUID.test(analysis.id) ||
-          !Array.isArray(analysis.dialogueSegments) || !Array.isArray(analysis.speakers)) {
+          !Array.isArray(analysis.dialogueSegments) || !Array.isArray(dialogueSegments) || !Array.isArray(analysis.speakers)) {
         const error = new Error("INVALID_PRODUCTION_PLAN"); error.statusCode = 400; throw error;
       }
       const rows = await request("production_plans", "", {
         accessToken, method: "POST",
         body: { owner_id: userId, project_id: projectId, analysis_id: analysis.id,
-          dialogue_segments: analysis.dialogueSegments, speakers: analysis.speakers,
+          dialogue_segments: dialogueSegments, speakers: analysis.speakers,
           title: plan.title, language: "en", duration_seconds: plan.durationSeconds,
           narration: plan.narration, scenes: plan.scenes, status: "draft", source_video_used: false }
       });
