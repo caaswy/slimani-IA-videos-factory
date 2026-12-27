@@ -74,6 +74,9 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           if [ -n "$HF_TOKEN" ]; then
             pip install 'pyannote.audio==3.3.2'
+            # pyannote.audio 3.3.2 uses the legacy use_auth_token parameter
+            # internally; keep huggingface_hub on the compatible 0.x API.
+            pip install 'huggingface_hub==0.25.2'
             # pyannote's dependency resolution can pull a CUDA torchaudio wheel.
             # Reinstall the matching CPU-only PyTorch pair after pyannote.
             # pyannote.audio 3.3.2 still uses torchaudio.AudioMetaData; pin a compatible CPU-only pair.
