@@ -154,6 +154,8 @@ test("processor creates one stable speaker voice clip per translated dialogue se
   assert.equal(clips.length, 2);
   assert.equal(clips[0].voiceId, clips[1].voiceId);
   const rendered = deps.calls.find(call => call[0] === "render")[1];
+  assert.equal(rendered.audio, null);
+  assert.equal(deps.calls.some(call => call[0] === "audio"), false);
   assert.deepEqual(rendered.dialogueAudio.map(item => [item.startSeconds, item.endSeconds]), [[1, 2], [4, 5]]);
 });
 
