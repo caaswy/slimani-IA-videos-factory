@@ -333,7 +333,7 @@ function renderProjects(projects) {
             speakerStatus.textContent = "Saving your confirmation…";
             try {
               const saved = await api(`/api/projects/${project.id}/source-video/speakers/${encodeURIComponent(speaker.id)}`, {
-                method: "PATCH", body: JSON.stringify({ type: speakerSelect.value })
+                method: "PATCH", body: JSON.stringify({ type: speakerSelect.value, sourceVideoId: analysis.sourceVideoId })
               });
               speaker.type = saved.classification.type;
               speaker.reviewRequired = false;
