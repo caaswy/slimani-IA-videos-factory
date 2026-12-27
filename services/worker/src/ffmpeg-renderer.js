@@ -42,11 +42,37 @@ function runFfmpeg(executable, args, timeoutMs) {
   });
 }
 
+async function probeAudioDuration(executable, filePath, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, ["-v", "error", "-show_entries", "format=duration",
+      "-of", "default=noprint_wrappers=1:nokey=1", filePath], { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let settled = false;
+    const timer = setTimeout(() => { child.kill("SIGKILL"); finish(new Error("AUDIO_DURATION_PROBE_TIMEOUT")); }, timeoutMs);
+    function finish(error, duration) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(error); else resolve(duration);
+    }
+    child.stdout.on("data", chunk => { if (stdout.length < 1000) stdout += chunk.toString(); });
+    child.once("error", () => finish(new Error("FFPROBE_NOT_AVAILABLE")));
+    child.once("close", code => {
+      const duration = Number(stdout.trim());
+      if (code !== 0 || !Number.isFinite(duration) || duration <= 0 || duration > 600) {
+        finish(new Error("DIALOGUE_AUDIO_DURATION_INVALID"));
+      } else finish(null, duration);
+    });
+  });
+}
+
 export function createFfmpegRenderer({
   executable = process.env.FFMPEG_PATH || "ffmpeg",
+  probeExecutable = process.env.FFPROBE_PATH || "ffprobe",
   timeoutMs = 900000
 } = {}) {
   if (typeof executable !== "string" || !executable.trim() ||
+      typeof probeExecutable !== "string" || !probeExecutable.trim() ||
       !Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 1800000) {
     throw new Error("INVALID_FFMPEG_CONFIGURATION");
   }
@@ -149,8 +175,14 @@ export function createFfmpegRenderer({
         const inputIndex = imageFiles.length + 1 + item.index;
         const label = "dialogue" + item.index;
         const delayMs = Math.round(item.startSeconds * 1000);
-        filters.push(`[${inputIndex}:a]adelay=${delayMs}|${delayMs},` +
-          `apad,atrim=duration=${durationSeconds},volume=1.0[${label}]`);
+        const slotDuration = item.endSeconds - item.startSeconds;
+        const clipDuration = await probeAudioDuration(probeExecutable,
+          join(directory, "dialogue-" + item.index + ".mp3"), Math.min(timeoutMs, 30000));
+        const speedRatio = clipDuration / slotDuration;
+        if (speedRatio > 1.5) throw new Error("DIALOGUE_AUDIO_EXCEEDS_SOURCE_TIMESLOT");
+        const atempo = speedRatio > 1.02 ? "atempo=" + speedRatio.toFixed(3) + "," : "";
+        filters.push(`[${inputIndex}:a]${atempo}atrim=duration=${slotDuration.toFixed(3)},` +
+          `adelay=${delayMs}|${delayMs},apad,atrim=duration=${durationSeconds},volume=1.0[${label}]`);
         dialogueLabels.push(`[${label}]`);
       }
       const mixInputs = `[narration]${dialogueLabels.join("")}`;
