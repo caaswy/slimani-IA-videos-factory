@@ -437,7 +437,7 @@ function renderProjects(projects) {
       stageList.append(row);
       stageRows[key] = { state, button };
     };
-    addStage("upload", "1. Upload source video", "Waiting for source video", "Choose a video", false);
+    addStage("upload", "1. Source video", "Waiting for source video", "Choose a video", false);
     addStage("analysis", "2. Analyse original video", "Waiting for upload", "Analyse video");
     addStage("translation", "3. Translate Arabic to English", "Waiting for speech analysis", "Translate");
     addStage("script", "4. Create script and scenes", "Requires completed analysis", "Create storyboard");
