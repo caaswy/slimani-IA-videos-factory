@@ -208,7 +208,7 @@ export const server = createServer(async (request, response) => {
       }
       const plan = buildGroundedStoryboard({ title: project.title, durationSeconds: project.durationSeconds, narration, frames: analysis.frames });
       const savedPlan = await supabaseProjects.saveProductionPlan({
-        userId: identity.id, accessToken: identity.accessToken, projectId: project.id, plan
+        userId: identity.id, accessToken: identity.accessToken, projectId: project.id, plan, analysis
       });
       return json(response, 201, { plan: savedPlan,
         notice: "Grounded storyboard draft created from the source transcript and every available scene reference. Review it before approval; no images or video have been generated yet." });
