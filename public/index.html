@@ -1,100 +1,91 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101827">
+  <meta name="theme-color" content="#101a18">
+  <meta name="description" content="Create original AI videos with Slimani AI Videos Factory.">
   <title>Slimani AI Videos Factory</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <main class="shell">
-    <header class="top">
-      <div class="brand-mark" aria-hidden="true">S</div>
-      <div>
-        <p class="eyebrow">AI VIDEO STUDIO</p>
-        <h1>Slimani AI Videos Factory</h1>
-      </div>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Slimani AI home">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span class="brand-copy"><strong>Slimani AI</strong><small>Videos Factory</small></span>
+      </a>
+      <span class="build-label"><i></i> Development build</span>
     </header>
-
-    <section class="intro">
-      <span class="pill">EARLY DEVELOPMENT</span>
-      <h2>Build a completely new video from your idea.</h2>
-      <p>The production platform is being built in stages. Your original video will be used only to understand its topic; new scenes and English narration will be created for the final production.</p>
-    </section>
-
-    <section class="panel" aria-labelledby="account-heading">
-      <div class="section-heading">
-        <span class="step-number">01</span>
-        <h2 id="account-heading">Your secure account</h2>
-      </div>
-      <div id="authForm">
-        <label for="email">Email address</label>
-        <input id="email" type="email" autocomplete="email" maxlength="254" required placeholder="you@example.com">
-        <label for="password">Password</label>
-        <input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="At least 8 characters">
-        <div class="auth-actions">
-          <button id="loginButton" class="primary" type="button">Sign in</button>
-          <button id="signupButton" class="secondary" type="button">Create account</button>
+    <main>
+      <section class="intro">
+        <div class="intro-copy">
+          <span class="eyebrow">AI VIDEO CREATION STUDIO</span>
+          <h1>Turn your ideas into <em>new videos</em></h1>
+          <p>Upload a reference video so the system can understand its topic and scene sequence, then create original visuals and a fresh voiceover.</p>
+          <div class="intro-points">
+            <span>Original scenes</span><span>Review before production</span><span>Preview and download MP4</span>
+          </div>
         </div>
-      </div>
-      <div id="signedInPanel" hidden>
-        <p id="signedInAs" class="status"></p>
-        <button id="logoutButton" class="secondary" type="button">Sign out</button>
-      </div>
-      <p id="authStatus" class="status" role="status" aria-live="polite">Create an account or sign in to access your private projects.</p>
-    </section>
-
-    <div id="workspace" hidden>
-      <section class="panel" aria-labelledby="create-heading">
-        <div class="section-heading">
-          <span class="step-number">02</span>
-          <h2 id="create-heading">Create a project</h2>
-        </div>
-        <form id="projectForm">
-          <label for="projectTitle">Project title</label>
-          <input id="projectTitle" name="title" maxlength="120" required placeholder="Example: The hidden history of the ocean">
-          <label for="duration">Target video length</label>
-          <select id="duration" name="durationSeconds">
-            <option value="30">30 seconds</option>
-            <option value="60" selected>1 minute</option>
-            <option value="180">3 minutes</option>
-            <option value="300">5 minutes</option>
-            <option value="600">10 minutes</option>
-          </select>
-          <button id="createButton" class="primary" type="submit">Create project</button>
-        </form>
-        <p id="formStatus" class="status" role="status" aria-live="polite">Projects are private to your authenticated account. Upload an MP4, WebM, MOV or 3GP source video to private storage for future topic analysis.</p>
+        <div class="intro-art" aria-hidden="true"><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="art-core">AI</div><span class="art-dot dot-one"></span><span class="art-dot dot-two"></span><span class="art-dot dot-three"></span></div>
       </section>
-
-      <section class="panel" aria-labelledby="projects-heading">
-        <div class="section-heading">
-          <span class="step-number">03</span>
-          <h2 id="projects-heading">Your projects</h2>
-          <button id="refreshButton" class="secondary" type="button">Refresh</button>
+      <section class="panel account-panel" aria-labelledby="account-heading">
+        <div class="panel-heading">
+          <div class="heading-icon">01</div>
+          <div><span class="eyebrow">GET STARTED</span><h2 id="account-heading">Your account</h2></div>
         </div>
-        <div id="projectList" class="project-list" aria-live="polite">
-          <p class="muted">Loading projects…</p>
+        <div id="authForm" class="auth-form">
+          <div class="field"><label for="email">Email address</label><input id="email" type="email" autocomplete="email" maxlength="254" required placeholder="name@example.com" dir="ltr"></div>
+          <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="At least 8 characters" dir="ltr"></div>
+          <div class="auth-actions">
+            <button id="loginButton" class="primary" type="button">Sign in</button>
+            <button id="signupButton" class="secondary" type="button">Create account</button>
+          </div>
         </div>
+        <div id="signedInPanel" class="signed-in" hidden>
+          <p id="signedInAs" class="status"></p>
+          <button id="logoutButton" class="secondary" type="button">Sign out</button>
+        </div>
+        <p id="authStatus" class="status" role="status" aria-live="polite">Create an account or sign in to access your private projects.</p>
       </section>
-
-      <section class="panel pipeline">
-        <div class="section-heading">
-          <span class="step-number">04</span>
-          <h2>Production pipeline</h2>
-        </div>
-        <ol>
-          <li><strong>Video analysis</strong><span>Understand the speech and sample the visual progression of the source video.</span></li>
-          <li><strong>Plan and approval</strong><span>Create a script and storyboard for your approval.</span></li>
-          <li><strong>Original scenes</strong><span>Create a new original shot for each source-scene reference, preserving its subject, action, setting and mood without copying the original frame.</span></li>
-          <li><strong>Voice and editing</strong><span>Create English narration and render the final MP4.</span></li>
-        </ol>
-        <p class="notice">Source-video upload is available for MP4, WebM, MOV and 3GP files up to 50 MB. Topic analysis, AI scene generation, narration and final rendering are still under development.</p>
-      </section>
-    </div>
-
-    <footer>Private workspace · No automatic publishing · Development build</footer>
-  </main>
+      <div id="workspace" hidden>
+        <section class="panel create-panel" aria-labelledby="create-heading">
+          <div class="panel-heading">
+            <div class="heading-icon">02</div>
+            <div><span class="eyebrow">NEW PROJECT</span><h2 id="create-heading">Create a video project</h2></div>
+          </div>
+          <form id="projectForm" class="create-form">
+            <div class="field"><label for="projectTitle">Project name</label><input id="projectTitle" name="title" maxlength="120" required placeholder="e.g. Secrets of the Deep Ocean"></div>
+            <div class="field"><label for="duration">Target duration</label><select id="duration" name="durationSeconds"><option value="30">30 seconds</option><option value="60" selected>1 minute</option><option value="180">3 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option></select></div>
+            <button id="createButton" class="primary create-submit" type="submit">＋ Create a project</button>
+          </form>
+          <p id="formStatus" class="status" role="status" aria-live="polite">Your projects are private to your account. Reference video formats: MP4, WebM, MOV or 3GP.</p>
+        </section>
+        <section class="panel projects-panel" aria-labelledby="projects-heading">
+          <div class="panel-heading projects-heading">
+            <div class="heading-icon">03</div>
+            <div><span class="eyebrow">WORKSPACE</span><h2 id="projects-heading">My projects</h2></div>
+            <button id="refreshButton" class="secondary refresh-button" type="button">Refresh list</button>
+          </div>
+          <div id="projectList" class="project-list" aria-live="polite"><p class="muted">Loading projects…</p></div>
+        </section>
+        <section class="panel pipeline" aria-labelledby="pipeline-heading">
+          <div class="panel-heading"><div class="heading-icon">04</div><div><span class="eyebrow">WORKFLOW</span><h2 id="pipeline-heading">Video creation stages</h2></div></div>
+          <ol>
+            <li><strong>Analyse reference video</strong><span>Understand the dialogue, topic and scene sequence.</span></li>
+            <li><strong>Write script and storyboard</strong><span>Prepare a script and scenes for review and approval.</span></li>
+            <li><strong>Generate original scenes</strong><span>Create new shots that follow the source topic and meaning without copying its footage.</span></li>
+            <li><strong>Voiceover and editing</strong><span>Generate narration and assemble the final MP4.</span></li>
+          </ol>
+          <p class="notice">Important: Some analysis, generation and production stages are still under development. The original video is used for understanding only and will not appear as footage in the final video.</p>
+        </section>
+      </div>
+    </main>
+    <footer><span>Slimani AI Videos Factory</span><span>Private workspace · No automatic publishing</span></footer>
+  </div>
 </body>
 </html>

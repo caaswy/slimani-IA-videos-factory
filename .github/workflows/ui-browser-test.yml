@@ -1,0 +1,43 @@
+name: UI browser verification
+
+on:
+  push:
+    branches: ["rebuild/ui-arabic-mobile"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: Mobile and desktop browser checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install browser test dependency
+        run: npm install --no-save --package-lock=false playwright
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Start local development server
+        run: |
+          DATA_DIR="$(mktemp -d)" PORT=8080 node services/api/src/server.js > /tmp/slimani-api.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8080/api/health > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/slimani-api.log
+          exit 1
+      - name: Test responsive UI in Chromium
+        run: node --test services/api/browser-tests/ui-browser-check.mjs
