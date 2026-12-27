@@ -124,10 +124,13 @@ export function createFfmpegRenderer({
       return { bytes: mediaBytes(item, "dialogue_audio"), startSeconds: item.startSeconds,
         endSeconds: item.endSeconds, speakerId: item.speakerId, index };
     });
-    const audioBytes = mediaBytes(audio, "narration_audio");
-    const audioExtension = audio.mimeType === "audio/mpeg" ? "mp3" :
-      audio.mimeType === "audio/wav" ? "wav" :
-      audio.mimeType === "audio/ogg" ? "ogg" : "audio";
+    const audioBytes = audio ? mediaBytes(audio, "narration_audio") : null;
+    if (!audioBytes && dialogueFiles.length === 0) {
+      throw new Error("RENDER_AUDIO_TRACK_REQUIRED");
+    }
+    const audioExtension = audio?.mimeType === "audio/mpeg" ? "mp3" :
+      audio?.mimeType === "audio/wav" ? "wav" :
+      audio?.mimeType === "audio/ogg" ? "ogg" : "audio";
     const directory = await mkdtemp(join(tmpdir(), "slimani-render-"));
     try {
       const args = ["-hide_banner", "-loglevel", "error", "-y"];
@@ -137,9 +140,11 @@ export function createFfmpegRenderer({
         await writeFile(path, item.bytes, { flag: "wx" });
         args.push("-loop", "1", "-t", String(item.duration), "-i", path);
       }
-      const audioPath = join(directory, `narration.${audioExtension}`);
-      await writeFile(audioPath, audioBytes, { flag: "wx" });
-      args.push("-i", audioPath);
+      if (audioBytes) {
+        const audioPath = join(directory, `narration.${audioExtension}`);
+        await writeFile(audioPath, audioBytes, { flag: "wx" });
+        args.push("-i", audioPath);
+      }
       for (const item of dialogueFiles) {
         const clipPath = join(directory, "dialogue-" + item.index + ".mp3");
         await writeFile(clipPath, item.bytes, { flag: "wx" });
@@ -172,12 +177,15 @@ export function createFfmpegRenderer({
       }
       filters.push(`[${videoLabel}]null[outv]`);
       const fadeOutStart = Math.max(0, durationSeconds - 0.8);
-      filters.push(`[${imageFiles.length}:a]loudnorm=I=-16:TP=-1.5:LRA=11,` +
-        "afade=t=in:st=0:d=0.25," +
-        `afade=t=out:st=${fadeOutStart}:d=0.8[narration]`);
+      if (audioBytes) {
+        const narrationInputIndex = imageFiles.length;
+        filters.push(`[${narrationInputIndex}:a]loudnorm=I=-16:TP=-1.5:LRA=11,` +
+          "afade=t=in:st=0:d=0.25," +
+          `afade=t=out:st=${fadeOutStart}:d=0.8[narration]`);
+      }
       const dialogueLabels = [];
       for (const item of dialogueFiles) {
-        const inputIndex = imageFiles.length + 1 + item.index;
+        const inputIndex = imageFiles.length + (audioBytes ? 1 : 0) + item.index;
         const label = "dialogue" + item.index;
         const delayMs = Math.round(item.startSeconds * 1000);
         const slotDuration = item.endSeconds - item.startSeconds;
@@ -185,13 +193,13 @@ export function createFfmpegRenderer({
           join(directory, "dialogue-" + item.index + ".mp3"));
         const speedRatio = clipDuration / slotDuration;
         if (speedRatio > 1.5) throw new Error("DIALOGUE_AUDIO_EXCEEDS_SOURCE_TIMESLOT");
-        const atempo = speedRatio > 1.02 ? "atempo=" + speedRatio.toFixed(3) + "," : "";
+        const atempo = speedRatio > 1.001 ? "atempo=" + speedRatio.toFixed(3) + "," : "";
         filters.push(`[${inputIndex}:a]${atempo}atrim=duration=${slotDuration.toFixed(3)},` +
           `adelay=${delayMs}|${delayMs},apad,atrim=duration=${durationSeconds},volume=1.0[${label}]`);
         dialogueLabels.push(`[${label}]`);
       }
-      const mixInputs = `[narration]${dialogueLabels.join("")}`;
-      filters.push(`${mixInputs}amix=inputs=${dialogueFiles.length + 1}:duration=longest:` +
+      const mixLabels = [...(audioBytes ? ["[narration]"] : []), ...dialogueLabels];
+      filters.push(`${mixLabels.join("")}amix=inputs=${mixLabels.length}:duration=longest:` +
         `dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]`);
       const outputPath = join(directory, "final.mp4");
       args.push(
