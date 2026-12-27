@@ -22,13 +22,12 @@ jobs:
       - name: Install Edge TTS and list available voices
         run: |
           python -m pip install --disable-pip-version-check edge-tts
-          edge-tts --list-voices > voices.txt
+          edge-tts --list-voices | tee voices.txt
           python - <<'PY'
           from pathlib import Path
-          import csv
+          import re
 
-          rows = list(csv.DictReader(Path("voices.txt").open(encoding="utf-8"), delimiter="\t"))
-          names = {row.get("ShortName", "") for row in rows}
+          output = Path("voices.txt").read_text(encoding="utf-8")
           required = [
               "en-US-ChristopherNeural",
               "en-US-AriaNeural",
@@ -38,14 +37,12 @@ jobs:
               "ar-EG-ShakirNeural",
               "ar-EG-SalmaNeural",
           ]
-          print("Verified voice IDs:")
+          print("\nVoice ID presence audit:")
           for name in required:
-              print(f"{name}: {'AVAILABLE' if name in names else 'NOT FOUND'}")
-          missing = [name for name in required if name not in names]
+              found = name in output
+              print(f"{name}: {'AVAILABLE' if found else 'NOT FOUND'}")
+          missing = [name for name in required if name not in output]
           if missing:
               raise SystemExit("Missing expected voice IDs: " + ", ".join(missing))
-          print("\nEnglish voices (for manual child-voice assessment):")
-          for row in rows:
-              if row.get("Locale") == "en-US":
-                  print(f"{row.get('ShortName')} | {row.get('Gender')} | {row.get('FriendlyName')}")
+          print("\nAll configured candidate IDs are present in the Edge TTS voice list.")
           PY
