@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Live, credential-free smoke test for both supported Argos translation directions."""
+"""Live, credential-free smoke test for both supported Google translation directions."""
 from pathlib import Path
 import sys
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 from translate_source_transcript import (  # noqa: E402
-    install_translation_model,
     translate_dialogue_segments,
 )
 
@@ -33,9 +32,9 @@ def main():
         "text": "A short source sentence.",
         "segmentIndex": 1,
     }
-    unknown_result = translate_dialogue_segments(
-        FakeTranslator(), [unknown_speaker_segment]
-    )[0]
+    from unittest.mock import patch
+    with patch("translate_source_transcript.translate_chunk_with_retry", return_value="ترجمة تجريبية"):
+        unknown_result = translate_dialogue_segments("en", "ar", [unknown_speaker_segment])[0]
     assert unknown_result["speakerId"] is None, "UNKNOWN_SPEAKER_ID_WAS_CHANGED"
     assert unknown_result["startSeconds"] == 0.5, "UNKNOWN_SPEAKER_START_CHANGED"
     assert unknown_result["endSeconds"] == 2.0, "UNKNOWN_SPEAKER_END_CHANGED"
@@ -43,8 +42,7 @@ def main():
     print("UNKNOWN_SPEAKER_SEGMENT_CONTRACT_PASSED", flush=True)
 
     for source, target, sentence in CASES:
-        print(f"ARGOS_MODEL_CHECK {source}->{target}", flush=True)
-        translator = install_translation_model(source, target)
+        print(f"GOOGLE_TRANSLATION_CHECK {source}->{target}", flush=True)
         segments = [{
             "speakerId": "speaker_1",
             "startSeconds": 1.25,
@@ -52,7 +50,7 @@ def main():
             "text": sentence,
             "segmentIndex": 0,
         }]
-        result = translate_dialogue_segments(translator, segments)
+        result = translate_dialogue_segments(source, target, segments)
         translated = result[0]["translatedText"]
         assert translated and translated.strip(), f"EMPTY_TRANSLATION_{source}_{target}"
         assert result[0]["speakerId"] == segments[0]["speakerId"], "SPEAKER_ID_CHANGED"
@@ -60,8 +58,8 @@ def main():
         assert result[0]["endSeconds"] == segments[0]["endSeconds"], "END_TIME_CHANGED"
         assert result[0]["segmentIndex"] == segments[0]["segmentIndex"], "SEGMENT_INDEX_CHANGED"
         assert translated.strip() != sentence.strip(), f"UNTRANSLATED_TEXT_{source}_{target}"
-        print(f"ARGOS_TRANSLATION_OK {source}->{target}: {translated}", flush=True)
-    print("ARGOS_BIDIRECTIONAL_SMOKE_TEST_PASSED", flush=True)
+        print(f"GOOGLE_TRANSLATION_OK {source}->{target}: {translated}", flush=True)
+    print("GOOGLE_BIDIRECTIONAL_SMOKE_TEST_PASSED", flush=True)
 
 
 if __name__ == "__main__":
