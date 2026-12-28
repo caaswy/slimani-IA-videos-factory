@@ -17,6 +17,31 @@ CASES = (
 
 
 def main():
+    class FakeTranslator:
+        def translate(self, text):
+            return "Translated: " + text
+
+    # A source-analysis segment may legitimately have no speaker assignment
+    # when diarization is unavailable or ambiguous. Translation must retain
+    # null and must not invent a speaker identity.
+    unknown_speaker_segment = {
+        "speakerId": None,
+        "speakerType": "unknown",
+        "reviewRequired": True,
+        "startSeconds": 0.5,
+        "endSeconds": 2.0,
+        "text": "A short source sentence.",
+        "segmentIndex": 1,
+    }
+    unknown_result = translate_dialogue_segments(
+        FakeTranslator(), [unknown_speaker_segment]
+    )[0]
+    assert unknown_result["speakerId"] is None, "UNKNOWN_SPEAKER_ID_WAS_CHANGED"
+    assert unknown_result["startSeconds"] == 0.5, "UNKNOWN_SPEAKER_START_CHANGED"
+    assert unknown_result["endSeconds"] == 2.0, "UNKNOWN_SPEAKER_END_CHANGED"
+    assert unknown_result["translatedText"], "UNKNOWN_SPEAKER_TRANSLATION_EMPTY"
+    print("UNKNOWN_SPEAKER_SEGMENT_CONTRACT_PASSED", flush=True)
+
     for source, target, sentence in CASES:
         print(f"ARGOS_MODEL_CHECK {source}->{target}", flush=True)
         translator = install_translation_model(source, target)
