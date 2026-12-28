@@ -16,6 +16,10 @@ on:
         description: "Exact project title (required for analysis, e.g. Hhh)"
         required: false
         type: string
+      translation_request_id:
+        description: "Exact queued video_translations ID (required for translation)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -33,9 +37,8 @@ jobs:
       - name: Check out worker code
         uses: actions/checkout@v4
         with:
-          # Use the test branch for analysis only. Production and legacy translation
-          # remain pinned to the stable production branch.
-          ref: ${{ inputs.task == 'analysis' && 'feature/speaker-aware-dubbing-integration' || 'rebuild/clean-foundation' }}
+          # Analysis and translation use the isolated test branch. Production stays pinned.
+          ref: ${{ inputs.task == 'analysis' && 'feature/speaker-aware-dubbing-integration' || inputs.task == 'translation' && 'feature/speaker-aware-dubbing-integration' || 'rebuild/clean-foundation' }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -78,17 +81,18 @@ jobs:
         if: inputs.task == 'translation'
         run: |
           python -m pip install --upgrade pip
-          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
-          pip install requests argostranslate
+          pip install requests
 
-      - name: Run Arabic-to-English translation once
+      - name: Run bidirectional Arabic-English translation once
         if: inputs.task == 'translation'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TRANSLATION_REQUEST_ID: ${{ inputs.translation_request_id }}
         run: |
           test -n "$SUPABASE_URL" || (echo "Missing SUPABASE_URL repository secret" && exit 1)
           test -n "$SUPABASE_SERVICE_ROLE_KEY" || (echo "Missing SUPABASE_SERVICE_ROLE_KEY repository secret" && exit 1)
+          test -n "$TRANSLATION_REQUEST_ID" || (echo "Enter the exact translation request ID; refusing to consume an arbitrary queued job" && exit 1)
           python services/worker/src/scripts/translate_source_transcript.py
 
       - name: Run production worker once
