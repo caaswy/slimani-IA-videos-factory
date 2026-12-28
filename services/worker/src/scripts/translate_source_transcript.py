@@ -109,7 +109,12 @@ def translate_dialogue_segments(translator, source_segments):
     for segment in source_segments:
         if (not isinstance(segment, dict) or not isinstance(segment.get("text"), str)
                 or not segment["text"].strip() or len(segment["text"]) > 20000
-                or not isinstance(segment.get("speakerId"), str)
+                # Analysis deliberately stores null when diarization cannot assign
+                # a speaker. Translation must preserve that unknown value rather
+                # than inventing an identity; speaker-aware dubbing can still
+                # require a human-confirmed speaker before voice assignment.
+                or (segment.get("speakerId") is not None and
+                    (not isinstance(segment.get("speakerId"), str) or not segment["speakerId"].strip()))
                 or not isinstance(segment.get("startSeconds"), (int, float))
                 or not isinstance(segment.get("endSeconds"), (int, float))
                 or segment["startSeconds"] < previous_start
