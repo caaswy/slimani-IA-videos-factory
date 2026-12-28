@@ -128,3 +128,53 @@ test("processor refuses missing provider functions at startup", () => {
   delete deps.renderMp4;
   assert.throws(() => createProductionProcessor(deps), /PRODUCTION_PROVIDER_MISSING_RENDERMP4/);
 });
+
+
+test("processor creates one stable speaker voice clip per translated dialogue segment and passes timing to renderer", async () => {
+  const speakerPlan = {
+    ...plan,
+    analysisId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    speakers: [{ id: "speaker-1", type: "man", reviewRequired: false }],
+    dialogueSegments: [
+      { speakerId: "speaker-1", text: "First translated line.", startSeconds: 1, endSeconds: 2 },
+      { speakerId: "speaker-1", text: "Second translated line.", startSeconds: 4, endSeconds: 5 }
+    ]
+  };
+  const clips = [];
+  const deps = dependencies({
+    loadApprovedPlan: async () => speakerPlan,
+    speakerVoiceProfiles: { en: { man: { voiceId: "en-US-ChristopherNeural" } } },
+    generateDialogueAudio: async args => {
+      clips.push(args);
+      return { bytes: new Uint8Array(16), mimeType: "audio/mpeg" };
+    }
+  });
+  const processJob = createProductionProcessor(deps);
+  await processJob(job, { reportProgress: async () => {}, heartbeat: async () => {} });
+  assert.equal(clips.length, 2);
+  assert.equal(clips[0].voiceId, clips[1].voiceId);
+  const rendered = deps.calls.find(call => call[0] === "render")[1];
+  assert.equal(rendered.audio, null);
+  assert.equal(deps.calls.some(call => call[0] === "audio"), false);
+  assert.deepEqual(rendered.dialogueAudio.map(item => [item.startSeconds, item.endSeconds]), [[1, 2], [4, 5]]);
+});
+
+test("processor blocks speaker dubbing when voice classification still requires review", async () => {
+  const speakerPlan = {
+    ...plan,
+    analysisId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    speakers: [{ id: "speaker-1", type: "unknown", reviewRequired: true }],
+    dialogueSegments: [{ speakerId: "speaker-1", text: "Unclear line.", startSeconds: 1, endSeconds: 2 }]
+  };
+  const deps = dependencies({
+    loadApprovedPlan: async () => speakerPlan,
+    speakerVoiceProfiles: { en: {} },
+    generateDialogueAudio: async () => ({ bytes: new Uint8Array(16), mimeType: "audio/mpeg" })
+  });
+  const processJob = createProductionProcessor(deps);
+  await assert.rejects(
+    processJob(job, { reportProgress: async () => {}, heartbeat: async () => {} }),
+    /SPEAKER_CLASSIFICATION_REVIEW_REQUIRED/
+  );
+  assert.equal(deps.calls.some(call => call[0] === "visual"), false);
+});

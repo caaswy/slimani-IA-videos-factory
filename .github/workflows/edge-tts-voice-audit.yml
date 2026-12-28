@@ -1,0 +1,68 @@
+name: Edge TTS voice audit
+
+on:
+  pull_request:
+    branches:
+      - feature/cloudflare-workers-ai-dialect-test
+    paths:
+      - ".github/workflows/edge-tts-voice-audit.yml"
+      - "services/worker/Dockerfile"
+      - "services/worker/src/**"
+  workflow_dispatch:
+
+jobs:
+  audit-voices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Edge TTS and list available voices
+        run: |
+          python -m pip install --disable-pip-version-check edge-tts
+          edge-tts --list-voices | tee voices.txt
+          python - <<'PY'
+          from pathlib import Path
+
+          output = Path("voices.txt").read_text(encoding="utf-8")
+          required = [
+              "en-US-ChristopherNeural",
+              "en-US-AriaNeural",
+              "en-US-AnaNeural",
+              "ar-MA-JamalNeural",
+              "ar-MA-MounaNeural",
+              "ar-EG-ShakirNeural",
+              "ar-EG-SalmaNeural",
+          ]
+          print("\nVoice ID presence audit:")
+          for name in required:
+              found = name in output
+              print(f"{name}: {'AVAILABLE' if found else 'NOT FOUND'}")
+          missing = [name for name in required if name not in output]
+          if missing:
+              raise SystemExit("Missing expected voice IDs: " + ", ".join(missing))
+          print("\nAll configured candidate IDs are present in the Edge TTS voice list.")
+          PY
+      - name: Synthesize real audio samples and validate output
+        run: |
+          set -euo pipefail
+          mkdir -p voice-smoke-test
+          while IFS='|' read -r voice text; do
+            [ -n "$voice" ] || continue
+            echo "Synthesizing $voice"
+            edge-tts --voice "$voice" --text "$text" --write-media "voice-smoke-test/$voice.mp3"
+            test -s "voice-smoke-test/$voice.mp3"
+            size=$(wc -c < "voice-smoke-test/$voice.mp3")
+            echo "$voice: synthesis OK ($size bytes)"
+          done <<'VOICES'
+          en-US-ChristopherNeural|Hello, this is an adult male English voice sample.
+          en-US-AriaNeural|Hello, this is an adult female English voice sample.
+          en-US-AnaNeural|Hello, this is a young female character voice sample.
+          ar-MA-JamalNeural|السلام عليكم، هذه عينة صوتية باللغة العربية المغربية.
+          ar-MA-MounaNeural|السلام عليكم، هذه عينة صوتية باللغة العربية المغربية.
+          ar-EG-ShakirNeural|أهلاً بكم، هذه عينة صوتية باللهجة المصرية.
+          ar-EG-SalmaNeural|أهلاً بكم، هذه عينة صوتية باللهجة المصرية.
+          VOICES
+          echo "All configured voice synthesis smoke tests passed."

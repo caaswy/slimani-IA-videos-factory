@@ -62,8 +62,59 @@ export function createFreeProductionProviders({
   }
 
   let lastImageStartedAt = 0;
+  // Child voices stay unavailable until a genuine child-voice model is verified.
+  // Never let an environment variable map a child speaker to an adult voice.
+  const speakerVoiceProfiles = Object.freeze({
+    en: Object.freeze({
+      man: { voiceId: process.env.EDGE_TTS_VOICE_MAN || process.env.EDGE_TTS_VOICE || voice },
+      woman: { voiceId: process.env.EDGE_TTS_VOICE_WOMAN || "en-US-AriaNeural" }
+    }),
+    "ar-MA": Object.freeze({
+      man: { voiceId: "ar-MA-JamalNeural" },
+      woman: { voiceId: "ar-MA-MounaNeural" }
+    }),
+    "ar-EG": Object.freeze({
+      man: { voiceId: "ar-EG-ShakirNeural" },
+      woman: { voiceId: "ar-EG-SalmaNeural" }
+    })
+  });
+  for (const localeProfiles of Object.values(speakerVoiceProfiles)) {
+    for (const profile of Object.values(localeProfiles)) {
+      if (!/^[a-z]{2}-[A-Z]{2}-[A-Za-z0-9]+Neural$/.test(profile.voiceId)) {
+        throw new Error("INVALID_SPEAKER_VOICE_CONFIGURATION");
+      }
+    }
+  }
+
+  async function synthesizeSpeech({ text, voiceId, label }) {
+    if (typeof text !== "string" || !text.trim() || text.length > MAX_NARRATION_CHARS ||
+        typeof voiceId !== "string" || !/^[a-z]{2}-[A-Z]{2}-[A-Za-z0-9]+Neural$/.test(voiceId)) {
+      throw new Error("INVALID_DIALOGUE_AUDIO_REQUEST");
+    }
+    const directory = await mkdtemp(join(tmpdir(), "slimani-dialogue-"));
+    const outputPath = join(directory, label + ".mp3");
+    try {
+      await runTts(pythonExecutable, ttsScript, outputPath, voiceId, text.trim());
+      const bytes = await readFile(outputPath);
+      if (bytes.byteLength < 12 || bytes.byteLength > MAX_AUDIO_BYTES ||
+          (bytes.toString("ascii", 0, 3) !== "ID3" &&
+           !(bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0))) {
+        throw new Error("EDGE_TTS_INVALID_AUDIO");
+      }
+      return { bytes: new Uint8Array(bytes), mimeType: "audio/mpeg" };
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  }
 
   return Object.freeze({
+    speakerVoiceProfiles,
+    async generateDialogueAudio({ text, voiceId, segmentIndex }) {
+      if (!Number.isInteger(segmentIndex) || segmentIndex < 0 || segmentIndex > 1999) {
+        throw new Error("INVALID_DIALOGUE_SEGMENT_INDEX");
+      }
+      return synthesizeSpeech({ text, voiceId, label: "segment-" + segmentIndex });
+    },
     async generateSceneVisual({ prompt, aspectRatio = "16:9" }) {
       if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000 ||
           aspectRatio !== "16:9") {
@@ -115,20 +166,7 @@ export function createFreeProductionProviders({
           voiceStyle !== "engaging") {
         throw new Error("INVALID_ENGLISH_NARRATION_REQUEST");
       }
-      const directory = await mkdtemp(join(tmpdir(), "slimani-tts-"));
-      const outputPath = join(directory, "narration.mp3");
-      try {
-        await runTts(pythonExecutable, ttsScript, outputPath, voice, text.trim());
-        const bytes = await readFile(outputPath);
-        if (bytes.byteLength < 12 || bytes.byteLength > MAX_AUDIO_BYTES ||
-            bytes.toString("ascii", 0, 3) !== "ID3" &&
-            !(bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)) {
-          throw new Error("EDGE_TTS_INVALID_AUDIO");
-        }
-        return { bytes: new Uint8Array(bytes), mimeType: "audio/mpeg" };
-      } finally {
-        await rm(directory, { recursive: true, force: true });
-      }
+      return synthesizeSpeech({ text, voiceId: voice, label: "narration" });
     }
   });
 }

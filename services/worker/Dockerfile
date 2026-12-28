@@ -14,5 +14,5 @@ COPY public ./public
 
 ENV NODE_ENV=production
 ENV EDGE_TTS_PYTHON=/opt/edge-tts-venv/bin/python
-ENV EDGE_TTS_VOICE=en-US-AriaNeural
+ENV EDGE_TTS_VOICE=en-US-ChristopherNeural
 CMD ["npm", "run", "worker"]

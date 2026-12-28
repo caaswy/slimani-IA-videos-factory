@@ -16,7 +16,7 @@ on:
           - groq-dialect-test
           - bing-dialect-test
           - bing-smoke-test
-        default: safe-check
+        default: translation
       source_video_id:
         description: "Optional: analyze only the queued job for this exact source video UUID."
         required: false

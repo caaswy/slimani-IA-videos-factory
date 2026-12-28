@@ -1,3 +1,4 @@
+import { buildSpeakerDubbingPlan } from "./speaker-dubbing.js";
 const REQUIRED_FUNCTIONS = [
   "loadApprovedPlan",
   "generateSceneVisual",
@@ -61,6 +62,30 @@ export function createProductionProcessor(dependencies) {
     });
     validatePlan(plan, job);
 
+    let speakerDubbingPlan = null;
+    if (Array.isArray(plan.dialogueSegments) && plan.dialogueSegments.length > 0) {
+      if (typeof plan.analysisId !== "string" || !Array.isArray(plan.speakers) ||
+          typeof dependencies.generateDialogueAudio !== "function" ||
+          !dependencies.speakerVoiceProfiles) {
+        throw new Error("SPEAKER_DUBBING_CONFIGURATION_REQUIRED");
+      }
+      const localeProfiles = dependencies.speakerVoiceProfiles[plan.language];
+      if (!localeProfiles) throw new Error("DUBBING_LANGUAGE_VOICE_PROFILE_UNAVAILABLE");
+      speakerDubbingPlan = buildSpeakerDubbingPlan({
+        segments: plan.dialogueSegments,
+        speakers: plan.speakers.map(speaker => ({
+          id: speaker.id,
+          type: speaker.type || "unknown",
+          reviewRequired: speaker.reviewRequired === true
+        })),
+        durationSeconds: plan.durationSeconds,
+        voiceProfiles: localeProfiles
+      });
+      if (speakerDubbingPlan.requiresReview) {
+        throw new Error("SPEAKER_CLASSIFICATION_REVIEW_REQUIRED");
+      }
+    }
+
     const visuals = [];
     for (let index = 0; index < plan.scenes.length; index += 1) {
       const scene = plan.scenes[index];
@@ -77,17 +102,40 @@ export function createProductionProcessor(dependencies) {
       if (index % 2 === 1) await heartbeat();
     }
 
-    const audio = await dependencies.generateNarrationAudio({
+    // Dialogue segments already contain the spoken transcript. Generating a second
+    // full narration track here would duplicate every spoken line in the final mix.
+    const audio = speakerDubbingPlan ? null : await dependencies.generateNarrationAudio({
       text: plan.narration,
       language: plan.language || "en",
       voiceStyle: "engaging"
     });
-    if (!audio) throw new Error("NARRATION_AUDIO_GENERATION_FAILED");
+    if (!speakerDubbingPlan && !audio) throw new Error("NARRATION_AUDIO_GENERATION_FAILED");
+    let dialogueAudio = [];
+    if (speakerDubbingPlan) {
+      for (let index = 0; index < speakerDubbingPlan.segments.length; index += 1) {
+        const segment = speakerDubbingPlan.segments[index];
+        const clip = await dependencies.generateDialogueAudio({
+          text: segment.text,
+          voiceId: segment.voiceId,
+          segmentIndex: index,
+          speakerId: segment.speakerId
+        });
+        if (!clip || !(clip.bytes instanceof Uint8Array) || typeof clip.mimeType !== "string") {
+          throw new Error("DIALOGUE_AUDIO_GENERATION_FAILED");
+        }
+        dialogueAudio.push({
+          ...clip, speakerId: segment.speakerId,
+          startSeconds: segment.startSeconds, endSeconds: segment.endSeconds
+        });
+        if (index % 5 === 4) await heartbeat();
+      }
+    }
     await reportProgress({ currentStep: "audio", progress: 65 });
 
     const rendered = await dependencies.renderMp4({
       visuals,
       audio,
+      dialogueAudio,
       scenes: plan.scenes,
       durationSeconds: plan.durationSeconds,
       width: 1920,

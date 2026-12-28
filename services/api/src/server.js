@@ -165,10 +165,12 @@ export const server = createServer(async (request, response) => {
       const identity = await supabaseAuth.authenticate(request);
       const projectId = sourceVideoTranslationRoute[1];
       if (request.method === "POST") {
+        const body = await readJson(request);
         const translation = await supabaseProjects.createSourceVideoTranslation({
-          userId: identity.id, accessToken: identity.accessToken, projectId
+          userId: identity.id, accessToken: identity.accessToken, projectId,
+          targetLanguage: body.targetLanguage
         });
-        return json(response, 202, { translation, notice: "Arabic-to-English translation queued. Run the free translation worker in GitHub Actions to process it." });
+        return json(response, 202, { translation, notice: "English/Arabic transcript translation queued. Run the free translation worker in GitHub Actions to process it." });
       }
       const translation = await supabaseProjects.getSourceVideoTranslation({
         userId: identity.id, accessToken: identity.accessToken, projectId
@@ -192,6 +194,7 @@ export const server = createServer(async (request, response) => {
           notice: "Complete speech and visual analysis before creating the storyboard." });
       }
       let narration = analysis.transcript;
+      let dialogueSegments = analysis.dialogueSegments;
       const detectedLanguage = String(analysis.detectedLanguage || "").toLowerCase();
       if (detectedLanguage.startsWith("ar")) {
         const translation = await supabaseProjects.getSourceVideoTranslation({
@@ -201,6 +204,19 @@ export const server = createServer(async (request, response) => {
           return json(response, 409, { error: "ENGLISH_TRANSLATION_NOT_READY", translationStatus: translation?.status || "not_started",
             notice: "Complete Arabic-to-English translation before creating an English narration storyboard." });
         }
+        if (!Array.isArray(translation.translatedSegments) ||
+            translation.translatedSegments.length !== analysis.dialogueSegments.length ||
+            translation.translatedSegments.some((segment, index) =>
+              !segment || segment.speakerId !== analysis.dialogueSegments[index]?.speakerId ||
+              segment.startSeconds !== analysis.dialogueSegments[index]?.startSeconds ||
+              segment.endSeconds !== analysis.dialogueSegments[index]?.endSeconds ||
+              typeof segment.translatedText !== "string" || !segment.translatedText.trim())) {
+          return json(response, 409, { error: "SEGMENT_TRANSLATION_ALIGNMENT_INVALID",
+            notice: "Every dialogue segment must have a translation with the original speaker and exact timing before storyboard creation." });
+        }
+        dialogueSegments = translation.translatedSegments.map(segment => ({
+          ...segment, text: segment.translatedText, sourceText: segment.text
+        }));
         narration = translation.translatedText;
       } else if (!detectedLanguage.startsWith("en")) {
         return json(response, 409, { error: "SOURCE_LANGUAGE_NOT_SUPPORTED_FOR_ENGLISH_STORYBOARD", detectedLanguage,
@@ -208,7 +224,7 @@ export const server = createServer(async (request, response) => {
       }
       const plan = buildGroundedStoryboard({ title: project.title, durationSeconds: project.durationSeconds, narration, frames: analysis.frames });
       const savedPlan = await supabaseProjects.saveProductionPlan({
-        userId: identity.id, accessToken: identity.accessToken, projectId: project.id, plan
+        userId: identity.id, accessToken: identity.accessToken, projectId: project.id, plan, analysis, dialogueSegments
       });
       return json(response, 201, { plan: savedPlan,
         notice: "Grounded storyboard draft created from the source transcript and every available scene reference. Review it before approval; no images or video have been generated yet." });

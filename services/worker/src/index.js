@@ -44,6 +44,8 @@ export async function startWorker() {
     uploadOutput: productionStore.uploadOutput,
     generateSceneVisual: providers.generateSceneVisual,
     generateNarrationAudio: providers.generateNarrationAudio,
+    generateDialogueAudio: providers.generateDialogueAudio,
+    speakerVoiceProfiles: providers.speakerVoiceProfiles,
     renderMp4: providers.renderMp4 || createFfmpegRenderer()
   });
   const queue = createSupabaseJobQueue({ supabaseUrl, serviceRoleKey });

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/cloudflare-workers-ai-dialect-test
+      - feature/speaker-aware-dubbing-integration
   pull_request:
     branches:
       - feature/cloudflare-workers-ai-dialect-test
@@ -27,7 +28,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Check Python analysis script syntax
-        run: python -m py_compile services/worker/src/scripts/analyse_source_video.py
+      - name: Check Python worker script syntax
+        run: python -m py_compile services/worker/src/scripts/analyse_source_video.py services/worker/src/scripts/translate_source_transcript.py
+      - name: Install Argos Translate for live bidirectional model test
+        run: python -m pip install --disable-pip-version-check argostranslate
+      - name: Run credential-free live English-Arabic translation smoke test
+        run: python services/worker/src/scripts/test_argos_bidirectional_translation.py
       - name: Check JavaScript syntax and run all tests
         run: npm run check

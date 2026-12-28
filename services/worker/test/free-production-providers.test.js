@@ -111,3 +111,46 @@ test("free providers reject non-English or oversized narration", async () => {
     { message: "INVALID_ENGLISH_NARRATION_REQUEST" }
   );
 });
+
+test("free provider synthesizes dialogue with the requested stable speaker voice", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "slimani-speaker-tts-test-"));
+  try {
+    const script = join(directory, "fake-tts.mjs");
+    await writeFile(script,
+      'import { writeFile } from "node:fs/promises";\n' +
+      'if (process.argv.at(-1) !== "en-US-AriaNeural") process.exit(9);\n' +
+      'await writeFile(process.argv[2], Buffer.from([0x49,0x44,0x33,0x04,0x00,0x00,0x00,0x00,0x00,0x00,0xff,0xfb,0x90,0x64]));\n'
+    );
+    const providers = createFreeProductionProviders({
+      pythonExecutable: process.execPath, ttsScript: script, imageIntervalMs: 0
+    });
+    const audio = await providers.generateDialogueAudio({
+      text: "Welcome back.", voiceId: "en-US-AriaNeural", segmentIndex: 2
+    });
+    assert.equal(audio.mimeType, "audio/mpeg");
+    assert.equal(providers.speakerVoiceProfiles.en.woman.voiceId, "en-US-AriaNeural");
+    assert.equal(providers.speakerVoiceProfiles["ar-MA"].man.voiceId, "ar-MA-JamalNeural");
+    assert.equal(providers.speakerVoiceProfiles["ar-MA"].woman.voiceId, "ar-MA-MounaNeural");
+    assert.equal(providers.speakerVoiceProfiles["ar-EG"].man.voiceId, "ar-EG-ShakirNeural");
+    assert.equal(providers.speakerVoiceProfiles["ar-EG"].woman.voiceId, "ar-EG-SalmaNeural");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("unverified child voice environment variables are ignored", () => {
+  const oldBoy = process.env.EDGE_TTS_VOICE_BOY;
+  const oldGirl = process.env.EDGE_TTS_VOICE_GIRL;
+  try {
+    process.env.EDGE_TTS_VOICE_BOY = "en-US-ChristopherNeural";
+    process.env.EDGE_TTS_VOICE_GIRL = "en-US-AriaNeural";
+    const providers = createFreeProductionProviders({ imageIntervalMs: 0 });
+    assert.equal(Object.values(providers.speakerVoiceProfiles).some(locale => "boy" in locale), false);
+    assert.equal(Object.values(providers.speakerVoiceProfiles).some(locale => "girl" in locale), false);
+  } finally {
+    if (oldBoy === undefined) delete process.env.EDGE_TTS_VOICE_BOY;
+    else process.env.EDGE_TTS_VOICE_BOY = oldBoy;
+    if (oldGirl === undefined) delete process.env.EDGE_TTS_VOICE_GIRL;
+    else process.env.EDGE_TTS_VOICE_GIRL = oldGirl;
+  }
+});
