@@ -249,7 +249,7 @@ function renderProjects(projects) {
       finally { analysisRefreshButton.disabled = false; }
     });
     const analysisOutput = element("div", "plan-preview");
-    const textReviewStatus = element("p", "status", "Upload both text files and select each language. The system will review the files you provide; it will not translate or rewrite them.");
+    const textReviewStatus = element("p", "status", "Your two TXT files are uploaded separately with independent language selections. No automatic translation is performed.");
     const textReviewPanel = element("section", "text-review-panel");
     textReviewPanel.append(element("h4", "", "Review uploaded texts"), textReviewStatus);
     const refreshAnalysis = async () => {
@@ -388,7 +388,7 @@ function renderProjects(projects) {
     const planButton = element("button", "secondary upload-button", "Create scene-by-scene storyboard");
     planButton.type = "button";
     planButton.disabled = true;
-    const planStatus = element("p", "status", "Complete source analysis first. Arabic speech also needs a completed English translation.");
+    const planStatus = element("p", "status", "Complete source video analysis and provide your original and translated TXT files first.");
     const planOutput = element("div", "plan-preview");
     const approvePlanButton = element("button", "primary upload-button", "Approve this production plan");
     approvePlanButton.type = "button";
@@ -446,7 +446,7 @@ function renderProjects(projects) {
       stageRows[key] = { state, button };
     };
     addStage("upload", "1. Upload source video and both TXT files", "Waiting for your files", "Upload files", false);
-    addStage("analysis", "2. Analyse video and compare supplied texts", "Waiting for uploads", "Analyse video");
+    addStage("analysis", "2. Analyse the source video", "Waiting for video upload", "Analyse video");
     addStage("review", "3. Review original and translated texts", "Waiting for uploaded TXT files", "Review texts");
     addStage("script", "4. Create script and scene-by-scene storyboard", "Requires analysis and text review", "Create storyboard");
     addStage("approval", "5. Review and approve the production plan", "Requires a generated plan", "Review plan");
