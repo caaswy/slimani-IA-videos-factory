@@ -216,7 +216,10 @@ function renderProjects(projects) {
       finally { analysisRefreshButton.disabled = false; }
     });
     const analysisOutput = element("div", "plan-preview");
-    const translationButton = element("button", "secondary upload-button", "Translate Arabic transcript to English");
+    const translationTarget = element("select", "secondary upload-button");
+    translationTarget.setAttribute("aria-label", "Translation target language");
+    translationTarget.hidden = true;
+    const translationButton = element("button", "secondary upload-button", "Translate transcript");
     translationButton.type = "button";
     translationButton.hidden = true;
     const translationStatus = element("p", "status", "Translation will be available after Arabic speech analysis is complete.");
@@ -251,10 +254,10 @@ function renderProjects(projects) {
         translationButton.hidden = true;
         translationRunLink.hidden = true;
         translationRefreshButton.hidden = true;
-        updateStage("translation", "Arabic transcript translated into English", false, "Completed");
-        translationOutput.replaceChildren(element("h4", "", "English translation"));
+        updateStage("translation", "Transcript translated into " + (translation.targetLanguage === "ar" ? "Arabic" : "English"), false, "Completed");
+        translationOutput.replaceChildren(element("h4", "", translation.targetLanguage === "ar" ? "Modern Standard Arabic translation" : "English translation"));
         translationOutput.append(element("p", "plan-narration", translation.translatedText || ""));
-        translationStatus.textContent = "English translation is ready. You can now create the source-grounded storyboard.";
+        translationStatus.textContent = translation.targetLanguage === "en" ? "English translation is ready. You can now create the source-grounded storyboard." : "Arabic translation is ready for review. The storyboard and production output still use English at this stage.";
         planButton.disabled = false;
         planButton.textContent = "Create scene-by-scene storyboard";
       }
@@ -267,9 +270,9 @@ function renderProjects(projects) {
     });
     translationButton.addEventListener("click", async () => {
       translationButton.disabled = true;
-      translationStatus.textContent = "Queueing Arabic-to-English translation…";
+      translationStatus.textContent = "Queueing transcript translation…";
       try {
-        const result = await api(`/api/projects/${project.id}/source-video/translation`, { method: "POST" });
+        const result = await api(`/api/projects/${project.id}/source-video/translation`, { method: "POST", body: JSON.stringify({ targetLanguage: translationTarget.value }) });
         translationStatus.textContent = `Translation request ${result.translation.id} queued. Open the free worker below.`;
         translationButton.hidden = true;
         translationRunLink.hidden = false;
@@ -292,14 +295,23 @@ function renderProjects(projects) {
       if (analysis.status === "completed") {
         updateStage("analysis", "Analysis completed successfully", false, "Completed");
         const detectedLanguage = (analysis.detectedLanguage || "").toLowerCase();
-        if (detectedLanguage.startsWith("ar")) {
-          updateStage("translation", "Arabic transcript ready to translate", true, "Translate to English", () => translationButton.click());
+        const sourceCode = detectedLanguage.startsWith("ar") ? "ar" : detectedLanguage.startsWith("en") ? "en" : null;
+        if (sourceCode) {
+          const targetCode = sourceCode === "ar" ? "en" : "ar";
+          translationTarget.replaceChildren();
+          const targetOption = element("option", "", targetCode === "en" ? "English" : "Modern Standard Arabic");
+          targetOption.value = targetCode;
+          translationTarget.append(targetOption);
+          translationTarget.hidden = false;
+          translationButton.textContent = sourceCode === "ar" ? "Translate Arabic to English" : "Translate English to Arabic";
+          updateStage("translation", (sourceCode === "ar" ? "Arabic" : "English") + " transcript ready to translate", true, "Translate to " + (targetCode === "en" ? "English" : "Arabic"), () => translationButton.click());
           translationButton.hidden = false;
           refreshTranslation().catch(error => { translationStatus.textContent = "Could not load translation status: " + error.message; });
         } else {
-          updateStage("translation", "Detected language is not Arabic (" + (analysis.detectedLanguage || "unknown") + ")", false, "Not applicable");
+          updateStage("translation", "Detected language is not supported (" + (analysis.detectedLanguage || "unknown") + ")", false, "Not applicable");
+          translationTarget.hidden = true;
           translationButton.hidden = true;
-          translationStatus.textContent = "This stage currently accepts Arabic speech transcripts only.";
+          translationStatus.textContent = "The first translation stage supports English and Modern Standard Arabic only.";
         }
         analysisRunLink.hidden = true;
         analysisRefreshButton.hidden = true;
@@ -618,7 +630,7 @@ function renderProjects(projects) {
         planButton.disabled = false;
       }
     });
-    card.append(heading, meta, note, stagePanel, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, analysisButton, analysisStatus, analysisRunLink, analysisRefreshButton, analysisOutput, translationButton, translationStatus, translationRunLink, translationRefreshButton, translationOutput, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, productionRunLink, productionRefreshButton, jobStatus, outputPanel);
+    card.append(heading, meta, note, stagePanel, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, analysisButton, analysisStatus, analysisRunLink, analysisRefreshButton, analysisOutput, translationTarget, translationButton, translationStatus, translationRunLink, translationRefreshButton, translationOutput, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, productionRunLink, productionRefreshButton, jobStatus, outputPanel);
     projectList.append(card);
     loadJobs();
     api(`/api/projects/${project.id}/source-videos`).then(data => {
