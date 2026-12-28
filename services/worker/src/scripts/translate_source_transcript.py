@@ -52,6 +52,60 @@ def normalize_language_code(value):
     return code
 
 
+# Curated London place-name glossary; names are protected from literal translation.
+ARABIC_PLACE_NAMES = {
+    "Guardian Travel": "غارديان ترافل",
+    "Tower Bridge": "جسر البرج",
+    "Tower of London": "برج لندن",
+    "The Shard": "ذا شارد",
+    "Borough Market": "سوق بورو",
+    "Leadenhall Market": "سوق ليدنهول",
+    "St Paul's Cathedral": "كاتدرائية سانت بول",
+    "St. Paul's Cathedral": "كاتدرائية سانت بول",
+    "Brick Lane": "بريك لين",
+    "Trafalgar Square": "ميدان ترافالغار",
+    "Big Ben": "بيغ بن",
+    "Houses of Parliament": "مبنى البرلمان البريطاني",
+    "Palace of Westminster": "قصر وستمنستر",
+    "London Eye": "عين لندن",
+    "Westminster Abbey": "دير وستمنستر",
+    "Jubilee Gardens": "حدائق اليوبيل",
+    "Piccadilly Circus": "سيرك بيكاديللي",
+    "Buckingham Palace": "قصر باكنغهام",
+    "Hyde Park": "هايد بارك",
+    "Natural History Museum": "متحف التاريخ الطبيعي",
+    "Portobello Road Market": "سوق طريق بورتوبيللو",
+    "Finsbury Park": "فينسبري بارك",
+    "Hampstead Heath": "هامستيد هيث",
+    "Old Church Street": "شارع أولد تشيرش",
+    "Central London": "وسط لندن",
+    "London skyline": "أفق لندن",
+    "Thames River Cruises": "رحلات نهر التايمز",
+    "River Thames": "نهر التايمز",
+}
+
+def protect_place_names(text):
+    """Replace known English place names with stable tokens before translation."""
+    protected = {}
+    output = text
+    terms = sorted(ARABIC_PLACE_NAMES, key=len, reverse=True)
+    for index, term in enumerate(terms):
+        token = f"ZXQSLIMANI{index:03d}QXZ"
+        pattern = re.compile(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", re.IGNORECASE)
+        output, count = pattern.subn(token, output)
+        if count:
+            protected[token] = ARABIC_PLACE_NAMES[term]
+    return output, protected
+
+def restore_place_names(translated_text, protected):
+    """Restore every protected name; fail closed if the translator drops a token."""
+    output = translated_text
+    for token, arabic_name in protected.items():
+        if output.count(token) != 1:
+            raise RuntimeError("TRANSLATION_PLACE_NAME_TOKEN_LOST")
+        output = output.replace(token, arabic_name)
+    return output
+
 def translate_google_chunk(source_code, target_code, chunk):
     if (source_code, target_code) not in {("ar", "en"), ("en", "ar")}:
         raise RuntimeError("UNSUPPORTED_TRANSLATION_LANGUAGE")
@@ -111,7 +165,13 @@ def translate_dialogue_segments(source_code, target_code, source_segments):
         ):
             raise RuntimeError("TRANSLATION_SOURCE_SEGMENT_INVALID")
         previous_start = segment["startSeconds"]
-        translated_text = translate_chunk_with_retry(source_code, target_code, segment["text"].strip())
+        source_text = segment["text"].strip()
+        if target_code == "ar":
+            protected_text, protected_names = protect_place_names(source_text)
+            translated_text = translate_chunk_with_retry(source_code, target_code, protected_text)
+            translated_text = restore_place_names(translated_text, protected_names)
+        else:
+            translated_text = translate_chunk_with_retry(source_code, target_code, source_text)
         translated_segments.append({**segment, "translatedText": translated_text})
     return translated_segments
 
