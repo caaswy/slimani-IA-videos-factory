@@ -7,8 +7,8 @@ import requests
 import argostranslate.package
 import argostranslate.translate
 
-BASE = os.environ["SUPABASE_URL"].rstrip("/")
-KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+BASE = os.environ.get("SUPABASE_URL", "").rstrip("/")
+KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
 HEADERS = {
     "apikey": KEY,
     "Authorization": f"Bearer {KEY}",
@@ -20,6 +20,8 @@ TRANSIENT_HTTP_STATUSES = {429, 500, 502, 503, 504}
 
 
 def api(method, path, **kwargs):
+    if not BASE or not KEY:
+        raise RuntimeError("SUPABASE_CONFIGURATION_REQUIRED")
     response = requests.request(method, BASE + path, headers=HEADERS, timeout=TIMEOUT, **kwargs)
     response.raise_for_status()
     return response
@@ -93,6 +95,29 @@ def translate_in_chunks(translator, text):
     return result
 
 
+def translate_dialogue_segments(translator, source_segments):
+    """Translate dialogue independently while retaining speaker identity and timing."""
+    if not isinstance(source_segments, list) or not source_segments or len(source_segments) > 2000:
+        raise RuntimeError("TRANSLATION_SOURCE_SEGMENTS_INVALID")
+    translated_segments = []
+    previous_start = -1.0
+    for segment in source_segments:
+        if (not isinstance(segment, dict) or not isinstance(segment.get("text"), str)
+                or not segment["text"].strip() or len(segment["text"]) > 20000
+                or not isinstance(segment.get("speakerId"), str)
+                or not isinstance(segment.get("startSeconds"), (int, float))
+                or not isinstance(segment.get("endSeconds"), (int, float))
+                or segment["startSeconds"] < previous_start
+                or segment["endSeconds"] <= segment["startSeconds"]):
+            raise RuntimeError("TRANSLATION_SOURCE_SEGMENT_INVALID")
+        previous_start = segment["startSeconds"]
+        translated_text = translate_chunk_with_retry(translator, segment["text"].strip())
+        if not translated_text:
+            raise RuntimeError("TRANSLATION_SEGMENT_EMPTY")
+        translated_segments.append({**segment, "translatedText": translated_text})
+    return translated_segments
+
+
 def main():
     jobs = api(
         "GET",
@@ -125,25 +150,8 @@ def main():
         if len(analysis_rows) != 1 or not isinstance(analysis_rows[0].get("dialogue_segments"), list):
             raise RuntimeError("TRANSLATION_SOURCE_SEGMENTS_NOT_FOUND")
         source_segments = analysis_rows[0]["dialogue_segments"]
-        if not source_segments or len(source_segments) > 2000:
-            raise RuntimeError("TRANSLATION_SOURCE_SEGMENTS_INVALID")
         translator = install_translation_model(source_language, target_language)
-        translated_segments = []
-        previous_start = -1.0
-        for segment in source_segments:
-            if (not isinstance(segment, dict) or not isinstance(segment.get("text"), str)
-                    or not segment["text"].strip() or len(segment["text"]) > 20000
-                    or not isinstance(segment.get("speakerId"), str)
-                    or not isinstance(segment.get("startSeconds"), (int, float))
-                    or not isinstance(segment.get("endSeconds"), (int, float))
-                    or segment["startSeconds"] < previous_start
-                    or segment["endSeconds"] <= segment["startSeconds"]):
-                raise RuntimeError("TRANSLATION_SOURCE_SEGMENT_INVALID")
-            previous_start = segment["startSeconds"]
-            translated_text = translate_chunk_with_retry(translator, segment["text"].strip())
-            if not translated_text:
-                raise RuntimeError("TRANSLATION_SEGMENT_EMPTY")
-            translated_segments.append({**segment, "translatedText": translated_text})
+        translated_segments = translate_dialogue_segments(translator, source_segments)
         translated = "\n".join(item["translatedText"] for item in translated_segments)
         if len(translated) > 50000:
             raise RuntimeError("TRANSLATION_OUTPUT_TOO_LARGE")
