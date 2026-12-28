@@ -40,28 +40,58 @@ def api(method, path, **kwargs):
     return response
 
 def main():
+    # Never consume an arbitrary queued item: require the exact project title
+    # supplied by the manual test workflow, and refuse ambiguous matches.
+    project_title = os.environ.get("ANALYSIS_PROJECT_TITLE", "").strip()
+    if not project_title or len(project_title) > 120:
+        raise RuntimeError("ANALYSIS_PROJECT_TITLE_REQUIRED")
+    encoded_title = requests.utils.quote(project_title, safe="")
+    projects = api(
+        "GET",
+        f"/rest/v1/projects?select=id,title,owner_id&title=eq.{encoded_title}&limit=2"
+    ).json()
+    if len(projects) != 1:
+        raise RuntimeError(
+            "ANALYSIS_PROJECT_NOT_FOUND" if not projects else "ANALYSIS_PROJECT_TITLE_AMBIGUOUS"
+        )
+    project = projects[0]
+    project_id = project["id"]
+    print(
+        "ANALYSIS_TARGET_PROJECT "
+        + json.dumps({"title": project_title, "project_id": project_id}, sort_keys=True)
+    )
+
     target_source_video_id = os.environ.get("ANALYSIS_SOURCE_VIDEO_ID", "").strip()
     if target_source_video_id:
         try:
             target_source_video_id = str(UUID(target_source_video_id))
         except ValueError:
             raise RuntimeError("ANALYSIS_SOURCE_VIDEO_ID_INVALID")
-        queue_path = (
-            "/rest/v1/video_analyses?select=*&status=eq.queued"
-            f"&source_video_id=eq.{target_source_video_id}&order=created_at.asc&limit=1"
-        )
-        print(f"ANALYSIS_TARGET_SOURCE_VIDEO_ID {target_source_video_id}")
+        queue_filter = f"&source_video_id=eq.{target_source_video_id}"
     else:
-        queue_path = "/rest/v1/video_analyses?select=*&status=eq.queued&order=created_at.asc&limit=1"
-        print("ANALYSIS_TARGET_SOURCE_VIDEO_ID not supplied; using oldest queued job")
+        queue_filter = ""
+    queue_path = (
+        "/rest/v1/video_analyses?select=*&status=eq.queued"
+        f"&project_id=eq.{project_id}{queue_filter}&order=created_at.asc&limit=1"
+    )
 
     jobs = api("GET", queue_path).json()
     if not jobs:
-        print("ANALYSIS_QUEUE_EMPTY_FOR_TARGET" if target_source_video_id else "ANALYSIS_QUEUE_EMPTY")
+        print("ANALYSIS_QUEUE_EMPTY_FOR_PROJECT")
         return
     job = jobs[0]
+    if job.get("project_id") != project_id:
+        raise RuntimeError("ANALYSIS_TARGET_PROJECT_MISMATCH")
     if target_source_video_id and job.get("source_video_id") != target_source_video_id:
         raise RuntimeError("ANALYSIS_TARGET_SOURCE_VIDEO_MISMATCH")
+    print(
+        "ANALYSIS_SELECTED_JOB "
+        + json.dumps({
+            "analysis_id": job["id"],
+            "source_video_id": job["source_video_id"],
+            "project_id": job["project_id"]
+        }, sort_keys=True)
+    )
     job_id = job["id"]
     claimed = api("PATCH", f"/rest/v1/video_analyses?id=eq.{job_id}&status=eq.queued",
                   json={"status":"processing","started_at":datetime.now(timezone.utc).isoformat()}).json()
