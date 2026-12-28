@@ -241,7 +241,7 @@ function renderProjects(projects) {
         translationRunLink.hidden = false;
         translationRefreshButton.hidden = false;
         translationButton.hidden = true;
-        updateStage("translation", "English translation " + translation.status, false, "In progress");
+        updateStage("translation", "Transcript translation " + translation.status, false, "In progress");
       }
       if (translation.status === "failed") {
         translationButton.disabled = false;
@@ -258,7 +258,7 @@ function renderProjects(projects) {
         translationOutput.replaceChildren(element("h4", "", translation.targetLanguage === "ar" ? "Modern Standard Arabic translation" : "English translation"));
         translationOutput.append(element("p", "plan-narration", translation.translatedText || ""));
         translationStatus.textContent = translation.targetLanguage === "en" ? "English translation is ready. You can now create the source-grounded storyboard." : "Arabic translation is ready for review. The storyboard and production output still use English at this stage.";
-        planButton.disabled = false;
+        planButton.disabled = translation.targetLanguage !== "en";
         planButton.textContent = "Create scene-by-scene storyboard";
       }
     };
