@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
-"""Translate one completed English/Arabic transcript in either supported direction with Google Translate."""
+"""Translate completed English/Arabic transcript segments using Google's public web endpoint."""
 import os
 import time
 from datetime import datetime, timezone
+
 import requests
-
-# Avoid loading packaged Stanza/PyTorch tokenizers: Argos supports MiniSBD,
-# which uses lightweight ONNX models and avoids incompatible legacy checkpoints.
-os.environ.setdefault("ARGOS_CHUNK_TYPE", "MINISBD")
-
 
 BASE = os.environ.get("SUPABASE_URL", "").rstrip("/")
 KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -31,18 +27,11 @@ def api(method, path, **kwargs):
 
 
 def translate_google_chunk(source_code, target_code, chunk):
-    """Use Google's public web translation endpoint; no API key or paid account required."""
     if (source_code, target_code) not in {("ar", "en"), ("en", "ar")}:
         raise RuntimeError("UNSUPPORTED_TRANSLATION_LANGUAGE")
     response = requests.get(
         "https://translate.googleapis.com/translate_a/single",
-        params={
-            "client": "gtx",
-            "sl": source_code,
-            "tl": target_code,
-            "dt": "t",
-            "q": chunk,
-        },
+        params={"client": "gtx", "sl": source_code, "tl": target_code, "dt": "t", "q": chunk},
         headers={"User-Agent": "Mozilla/5.0 SlimaniAIVideosFactory/1.0"},
         timeout=TIMEOUT,
     )
@@ -60,7 +49,6 @@ def translate_google_chunk(source_code, target_code, chunk):
 
 
 def translate_chunk_with_retry(source_code, target_code, chunk):
-    """Retry transient provider failures without silently falling back to low-quality output."""
     for attempt in range(4):
         try:
             return translate_google_chunk(source_code, target_code, chunk)
@@ -69,11 +57,7 @@ def translate_chunk_with_retry(source_code, target_code, chunk):
             if status not in TRANSIENT_HTTP_STATUSES or attempt == 3:
                 raise
             delay = min(3 * (2 ** attempt), 20)
-            print(
-                f"GOOGLE_TRANSLATION_RETRY status={status} "
-                f"attempt={attempt + 1}/4 wait_seconds={delay}",
-                flush=True,
-            )
+            print(f"GOOGLE_TRANSLATION_RETRY status={status} attempt={attempt + 1}/4 wait_seconds={delay}", flush=True)
             time.sleep(delay)
         except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
             if attempt == 3:
@@ -82,99 +66,26 @@ def translate_chunk_with_retry(source_code, target_code, chunk):
 
 
 def translate_dialogue_segments(source_code, target_code, source_segments):
-    """Translate dialogue independently while retaining speaker identity and timing."""
     if not isinstance(source_segments, list) or not source_segments or len(source_segments) > 2000:
         raise RuntimeError("TRANSLATION_SOURCE_SEGMENTS_INVALID")
     translated_segments = []
     previous_start = -1.0
     for segment in source_segments:
-        if (not isinstance(segment, dict) or not isinstance(segment.get("text"), str)
-                or not segment["text"].strip() or len(segment["text"]) > 20000
-                or (segment.get("speakerId") is not None and
-                    (not isinstance(segment.get("speakerId"), str) or not segment.get("speakerId").strip()))
-                or not isinstance(segment.get("startSeconds"), (int, float))
-                or not isinstance(segment.get("endSeconds"), (int, float))
-                or segment["startSeconds"] < previous_start
-                or segment["endSeconds"] <= segment["startSeconds"]):
+        if (
+            not isinstance(segment, dict)
+            or not isinstance(segment.get("text"), str)
+            or not segment["text"].strip()
+            or len(segment["text"]) > 20000
+            or (segment.get("speakerId") is not None and
+                (not isinstance(segment.get("speakerId"), str) or not segment["speakerId"].strip()))
+            or not isinstance(segment.get("startSeconds"), (int, float))
+            or not isinstance(segment.get("endSeconds"), (int, float))
+            or segment["startSeconds"] < previous_start
+            or segment["endSeconds"] <= segment["startSeconds"]
+        ):
             raise RuntimeError("TRANSLATION_SOURCE_SEGMENT_INVALID")
         previous_start = segment["startSeconds"]
         translated_text = translate_chunk_with_retry(source_code, target_code, segment["text"].strip())
-        if not translated_text:
-            raise RuntimeError("TRANSLATION_SEGMENT_EMPTY")
-        translated_segments.append({**segment, "translatedText": translated_text})
-    return translated_segments
-
-def translate_chunk_with_retry(translator, chunk):
-    """Retry transient Stanza resource-server errors during Argos' lazy initialization."""
-    for attempt in range(5):
-        try:
-            return translator.translate(chunk).strip()
-        except requests.exceptions.HTTPError as error:
-            status = error.response.status_code if error.response is not None else None
-            if status not in TRANSIENT_HTTP_STATUSES or attempt == 4:
-                raise
-            delay = min(5 * (2 ** attempt), 30)
-            print(
-                f"ARGOS_RESOURCE_DOWNLOAD_RETRY status={status} "
-                f"attempt={attempt + 1}/5 wait_seconds={delay}",
-                flush=True,
-            )
-            time.sleep(delay)
-
-
-def translate_in_chunks(translator, text):
-    # Keep chunks modest for the local neural model; preserve paragraph boundaries.
-    paragraphs = [p.strip() for p in text.splitlines() if p.strip()]
-    if not paragraphs:
-        paragraphs = [text.strip()]
-    chunks = []
-    current = ""
-    for paragraph in paragraphs:
-        while len(paragraph) > 3000:
-            if current:
-                chunks.append(current)
-                current = ""
-            chunks.append(paragraph[:3000])
-            paragraph = paragraph[3000:]
-        candidate = f"{current}\n{paragraph}".strip() if current else paragraph
-        if len(candidate) > 3000 and current:
-            chunks.append(current)
-            current = paragraph
-        else:
-            current = candidate
-    if current:
-        chunks.append(current)
-    translated = [translate_chunk_with_retry(translator, chunk) for chunk in chunks]
-    result = "\n\n".join(part for part in translated if part)
-    if len(result) < 20:
-        raise RuntimeError("TRANSLATION_OUTPUT_TOO_SHORT")
-    return result
-
-
-def translate_dialogue_segments(translator, source_segments):
-    """Translate dialogue independently while retaining speaker identity and timing."""
-    if not isinstance(source_segments, list) or not source_segments or len(source_segments) > 2000:
-        raise RuntimeError("TRANSLATION_SOURCE_SEGMENTS_INVALID")
-    translated_segments = []
-    previous_start = -1.0
-    for segment in source_segments:
-        if (not isinstance(segment, dict) or not isinstance(segment.get("text"), str)
-                or not segment["text"].strip() or len(segment["text"]) > 20000
-                # Analysis deliberately stores null when diarization cannot assign
-                # a speaker. Translation must preserve that unknown value rather
-                # than inventing an identity; speaker-aware dubbing can still
-                # require a human-confirmed speaker before voice assignment.
-                or (segment.get("speakerId") is not None and
-                    (not isinstance(segment.get("speakerId"), str) or not segment["speakerId"].strip()))
-                or not isinstance(segment.get("startSeconds"), (int, float))
-                or not isinstance(segment.get("endSeconds"), (int, float))
-                or segment["startSeconds"] < previous_start
-                or segment["endSeconds"] <= segment["startSeconds"]):
-            raise RuntimeError("TRANSLATION_SOURCE_SEGMENT_INVALID")
-        previous_start = segment["startSeconds"]
-        translated_text = translate_chunk_with_retry(translator, segment["text"].strip())
-        if not translated_text:
-            raise RuntimeError("TRANSLATION_SEGMENT_EMPTY")
         translated_segments.append({**segment, "translatedText": translated_text})
     return translated_segments
 
@@ -227,7 +138,7 @@ def main():
                 "completed_at": datetime.now(timezone.utc).isoformat(),
             },
         )
-        print(f"TRANSLATION_COMPLETED id={job_id} segments={len(translated_segments)} source_chars={len(original)} translated_chars={len(translated)}")
+        print(f"TRANSLATION_COMPLETED id={job_id} segments={len(translated_segments)} source_chars={len(original)} translated_chars={len(translated)}", flush=True)
     except Exception as error:
         raw = str(error)
         code = raw if raw.isupper() and len(raw) <= 100 else "BIDIRECTIONAL_TRANSLATION_FAILED"
@@ -236,7 +147,7 @@ def main():
             f"/rest/v1/video_translations?id=eq.{job_id}&status=eq.processing",
             json={"status": "failed", "error_code": code, "completed_at": datetime.now(timezone.utc).isoformat()},
         )
-        print(code)
+        print(code, flush=True)
         raise
 
 
