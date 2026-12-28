@@ -311,3 +311,65 @@ footer { color: #817b6d; }
   .panel { padding: 16px; }
   .intro h2 { font-size: clamp(28px, 8vw, 38px); }
 }
+
+
+/* Slimani deep navy & yellow theme refinement */
+:root {
+  color-scheme: dark;
+  --panel: #102747;
+  --line: #29476b;
+  --muted: #b7c6d9;
+  --accent: #ffd21f;
+  --surface: #102747;
+  --surface-muted: #153253;
+  --border: #29476b;
+  background: #061426;
+  color: #f5f8ff;
+}
+html, body {
+  background: #061426;
+  color: #f5f8ff;
+}
+body {
+  background:
+    radial-gradient(ellipse at 50% -12%, rgba(255,210,31,.12), transparent 42%),
+    linear-gradient(180deg, #0b2342 0%, #061426 76%);
+}
+.panel, .input-stage-panel, .analysis-stage-panel, .script-stage-panel,
+.production-stage-panel, .text-review-panel, .stage-panel {
+  background: linear-gradient(155deg, #123052, #0b1d35);
+  border-color: #29476b;
+}
+.section-heading h2, .input-stage-panel > h4, .analysis-stage-panel > h4,
+.script-stage-panel > h4, .production-stage-panel > h4,
+.text-review-panel h4, .stage-panel h4 { color: #fff9e8; }
+.project-card, .text-upload-card, .stage-row, .plan-preview {
+  background: #0a1d35;
+  border-color: #29476b;
+}
+input, select {
+  background: #07182d;
+  border-color: #36577d;
+  color: #f5f8ff;
+}
+.secondary {
+  color: #fff3c4;
+  background: #17385d;
+  border-color: #45658a;
+}
+.step-number {
+  color: #071426;
+  background: #ffd21f;
+}
+.brand-mark {
+  background: linear-gradient(145deg, #ffe36a, #f4bd00);
+  color: #071426;
+}
+.status-tag {
+  color: #ffd21f;
+  background: rgba(255,210,31,.12);
+}
+.production-output {
+  background: #0a1d35;
+  border-color: #8a711d;
+}
