@@ -128,7 +128,11 @@ test("free provider synthesizes dialogue with the requested stable speaker voice
       text: "Welcome back.", voiceId: "en-US-AriaNeural", segmentIndex: 2
     });
     assert.equal(audio.mimeType, "audio/mpeg");
-    assert.equal(providers.speakerVoiceProfiles.woman.voiceId, "en-US-AriaNeural");
+    assert.equal(providers.speakerVoiceProfiles.en.woman.voiceId, "en-US-AriaNeural");
+    assert.equal(providers.speakerVoiceProfiles["ar-MA"].man.voiceId, "ar-MA-JamalNeural");
+    assert.equal(providers.speakerVoiceProfiles["ar-MA"].woman.voiceId, "ar-MA-MounaNeural");
+    assert.equal(providers.speakerVoiceProfiles["ar-EG"].man.voiceId, "ar-EG-ShakirNeural");
+    assert.equal(providers.speakerVoiceProfiles["ar-EG"].woman.voiceId, "ar-EG-SalmaNeural");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -141,8 +145,8 @@ test("unverified child voice environment variables are ignored", () => {
     process.env.EDGE_TTS_VOICE_BOY = "en-US-ChristopherNeural";
     process.env.EDGE_TTS_VOICE_GIRL = "en-US-AriaNeural";
     const providers = createFreeProductionProviders({ imageIntervalMs: 0 });
-    assert.equal("boy" in providers.speakerVoiceProfiles, false);
-    assert.equal("girl" in providers.speakerVoiceProfiles, false);
+    assert.equal(Object.values(providers.speakerVoiceProfiles).some(locale => "boy" in locale), false);
+    assert.equal(Object.values(providers.speakerVoiceProfiles).some(locale => "girl" in locale), false);
   } finally {
     if (oldBoy === undefined) delete process.env.EDGE_TTS_VOICE_BOY;
     else process.env.EDGE_TTS_VOICE_BOY = oldBoy;
