@@ -28,6 +28,27 @@ def api(method, path, **kwargs):
     return response
 
 
+def normalize_language_code(value):
+    """Map UI/database language labels to the supported ISO-639-1 codes."""
+    normalized = re.sub(r"[^a-z0-9]+", " ", str(value or "").strip().lower()).strip()
+    aliases = {
+        "en": "en",
+        "eng": "en",
+        "english": "en",
+        "ar": "ar",
+        "ara": "ar",
+        "arabic": "ar",
+        "modern standard arabic": "ar",
+        "msa": "ar",
+        "العربية": "ar",
+        "العربية الفصحى": "ar",
+    }
+    code = aliases.get(normalized)
+    if not code:
+        raise RuntimeError("UNSUPPORTED_TRANSLATION_LANGUAGE")
+    return code
+
+
 def translate_google_chunk(source_code, target_code, chunk):
     if (source_code, target_code) not in {("ar", "en"), ("en", "ar")}:
         raise RuntimeError("UNSUPPORTED_TRANSLATION_LANGUAGE")
@@ -111,8 +132,8 @@ def main():
     if len(claimed) != 1:
         raise RuntimeError("TRANSLATION_JOB_CLAIM_FAILED")
     try:
-        source_language = str(job.get("source_language", "")).lower()
-        target_language = str(job.get("target_language", "")).lower()
+        source_language = normalize_language_code(job.get("source_language"))
+        target_language = normalize_language_code(job.get("target_language"))
         if (source_language, target_language) not in {("ar", "en"), ("en", "ar")}:
             raise RuntimeError("UNSUPPORTED_TRANSLATION_LANGUAGE")
         original = job.get("original_text", "").strip()
