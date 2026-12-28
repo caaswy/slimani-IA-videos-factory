@@ -143,7 +143,7 @@ test("processor creates one stable speaker voice clip per translated dialogue se
   const clips = [];
   const deps = dependencies({
     loadApprovedPlan: async () => speakerPlan,
-    speakerVoiceProfiles: { man: { voiceId: "en-US-ChristopherNeural" } },
+    speakerVoiceProfiles: { en: { man: { voiceId: "en-US-ChristopherNeural" } } },
     generateDialogueAudio: async args => {
       clips.push(args);
       return { bytes: new Uint8Array(16), mimeType: "audio/mpeg" };
