@@ -165,10 +165,12 @@ export const server = createServer(async (request, response) => {
       const identity = await supabaseAuth.authenticate(request);
       const projectId = sourceVideoTranslationRoute[1];
       if (request.method === "POST") {
+        const body = await readJson(request);
         const translation = await supabaseProjects.createSourceVideoTranslation({
-          userId: identity.id, accessToken: identity.accessToken, projectId
+          userId: identity.id, accessToken: identity.accessToken, projectId,
+          targetLanguage: body.targetLanguage
         });
-        return json(response, 202, { translation, notice: "Arabic-to-English translation queued. Run the free translation worker in GitHub Actions to process it." });
+        return json(response, 202, { translation, notice: "English/Arabic transcript translation queued. Run the free translation worker in GitHub Actions to process it." });
       }
       const translation = await supabaseProjects.getSourceVideoTranslation({
         userId: identity.id, accessToken: identity.accessToken, projectId
