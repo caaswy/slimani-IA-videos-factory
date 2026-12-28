@@ -156,3 +156,5 @@ footer { padding: 20px 4px; color: #718198; text-align: center; font-size: 11px;
   .stage-row { align-items: flex-start; flex-direction: column; }
   .stage-button { width: 100%; }
 }
+
+.text-upload-grid{display:grid;gap:12px;margin:16px 0}.text-upload-card{min-width:0;padding:12px;border:1px solid #30435b;border-radius:12px;background:#111e30}.text-upload-card h4{margin:0 0 8px;font-size:14px}.text-language-select,.text-file-input{width:100%;min-height:44px;margin-top:6px}.text-file-input{padding:8px;font-size:12px}@media(min-width:600px){.text-upload-grid{grid-template-columns:1fr 1fr}}
