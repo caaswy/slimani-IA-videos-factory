@@ -1,49 +1,36 @@
-Slimani IA Videos Factory
+# Slimani IA Videos Factory
 
-AI-Powered Video Production Platform
+A free-first prototype for creating a new video from a source video's subject. The source video is used for understanding only; the final render must use newly generated visuals and must never reuse the source footage. The application does not publish automatically.
 
-Slimani IA Videos Factory is a mobile-first AI video production platform designed to transform source videos into completely new video productions.
+## Two independent products
 
-Main Features
+### Android
+- Native Kotlin and Jetpack Compose application.
+- Imports a video into private app storage and reads basic media metadata.
+- Saves a local production-plan JSON file.
+- Can create a template English narration with the phone's installed text-to-speech engine.
+- Can export a simple MP4 made from original graphic title cards and that narration.
+- The Android build does **not** yet run semantic AI analysis, AI image generation, or cinematic motion generation. Its narration is a template, not an AI-written script.
 
-- Upload source videos directly from Android.
-- Analyse the original video to understand its subject.
-- Generate completely new images and video scenes.
-- Create engaging English voiceovers.
-- Automatically assemble and edit the final video.
-- Watch completed videos directly inside the platform.
-- Download finished videos to your phone.
-- Store completed projects in a video library.
-- No automatic publishing to YouTube or other platforms.
+Build instructions: [platforms/android/README.md](platforms/android/README.md).
 
-AI Production Team
+### Windows
+- Standalone Electron desktop shell with a local Node/Express service bound to loopback.
+- Uploads and technically analyzes source videos using FFmpeg/FFprobe.
+- Optional Ollama vision analysis can produce an English script and original scene prompts.
+- Optional ComfyUI, Kokoro TTS, and FFmpeg adapters can generate new still images, narration, and an MP4.
+- The Windows pipeline requires those local engines and a valid ComfyUI API workflow to be installed and configured. It currently renders still-image scenes; it is not an AI motion-video generator.
 
-The platform is designed around specialised AI agents:
+Build instructions: [platforms/windows/README.md](platforms/windows/README.md).
 
-1. Project Manager
-2. Video Analyst
-3. Research Agent
-4. Script Writer
-5. English Adaptation Agent
-6. Storyboard Director
-7. Image Generation Agent
-8. Video Animation Agent
-9. Voiceover Agent
-10. Editing and Quality Control Agent
+## Free-first setup
 
-Technology
+Paid engines remain locked unless explicitly enabled by server configuration. See [docs/FREE_LOCAL_AI_SETUP.md](docs/FREE_LOCAL_AI_SETUP.md) for local setup and hardware requirements. Open-source software is free to use, but compute, storage, electricity, and suitable hardware may still have costs.
 
-- Mobile-first web application
-- Cloud-based processing
-- AI-powered production pipeline
-- Secure video storage
+## Current project status
 
-Project Status
+This repository is a development prototype, not a finished commercial release. CI builds the Windows installer and Android debug APK and runs automated checks. Passing CI does not replace real-device acceptance testing, a verified real AI render, release signing, or storage/recovery work.
 
-Initial development version.
+- [Independent product architecture](docs/INDEPENDENT_ANDROID_WINDOWS_ARCHITECTURE.md)
+- [Quality audit and known limitations](docs/QUALITY_AUDIT.md)
 
-Important: AI generation, voiceover, cloud rendering and video storage integrations are planned development stages and are not yet operational.
-
-Copyright Principle
-
-The original video is used only to understand the topic. The final production is intended to use newly generated scenes rather than reused original footage.

@@ -3,15 +3,22 @@
   "version": "0.1.0",
   "private": true,
   "description": "AI-powered video production platform",
-  "main": "server.js",
+  "main": "platforms/windows/main.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test",
+    "desktop:dev": "electron platforms/windows/main.js",
+    "desktop:dist:win": "electron-builder --win nsis --config platforms/windows/electron-builder.yml"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
     "express": "^4.21.2",
-    "multer": "^2.5.0"
+    "multer": "^2.0.2"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.12"
   }
 }

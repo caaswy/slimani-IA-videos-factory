@@ -49,7 +49,7 @@
   <h3>2. AI production team</h3>
 
   <div class="steps">
-    <div class="step active">
+    <div class="step active" id="stepAnalysis">
       <span>1</span>
       <div>
         <b>Video analysis</b>
@@ -57,7 +57,7 @@
       </div>
     </div>
 
-    <div class="step">
+    <div class="step" id="stepScript">
       <span>2</span>
       <div>
         <b>Script and storyboard</b>
@@ -65,7 +65,7 @@
       </div>
     </div>
 
-    <div class="step">
+    <div class="step" id="stepScenes">
       <span>3</span>
       <div>
         <b>Generate new scenes</b>
@@ -73,7 +73,7 @@
       </div>
     </div>
 
-    <div class="step">
+    <div class="step" id="stepVoice">
       <span>4</span>
       <div>
         <b>English voiceover and editing</b>
@@ -83,12 +83,21 @@
   </div>
 
   <p class="notice">
-    AI production services will be connected in the next development stage.
+    The project status below is updated from the server. Uploading a video does not start generation until the analysis and storyboard are ready.
   </p>
 </section>
 
 <section class="panel">
-  <h3>3. Watch and download</h3>
+  <h3>3. AI engine manager</h3>
+  <p class="engine-mode" id="engineMode">Checking engine policy…</p>
+  <div id="engineList" class="engine-list">
+    <p>Loading engine catalog…</p>
+  </div>
+  <p class="notice">Free-first setup. Paid engines remain locked unless explicitly enabled by the server owner. Listed engines are not connected until their adapters and credentials are configured.</p>
+</section>
+
+<section class="panel">
+  <h3>4. Watch and download</h3>
 
   <div class="player-empty" id="playerArea">
     Your completed video will appear here.

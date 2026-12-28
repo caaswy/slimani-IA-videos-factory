@@ -4,14 +4,24 @@ const path = require('path');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const crypto = require('crypto');
+const { getEnginePolicy } = require('./src/engines/config');
 
 const app = express();
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = process.env.PORT === undefined ? 3000 : Number(process.env.PORT);
+const HOST = process.env.HOST || '127.0.0.1';
 const MAX_FILE_SIZE = 500 * 1024 * 1024;
 
-const DATA_DIR = path.join(__dirname, 'data');
-const UPLOAD_DIR = path.join(__dirname, 'uploads');
-const OUTPUT_DIR = path.join(__dirname, 'outputs');
+// Tests and hosted deployments can isolate persistent files outside the source tree.
+const ISOLATED_DATA_DIR = process.env.FACTORY_DATA_DIR
+  ? path.resolve(process.env.FACTORY_DATA_DIR)
+  : null;
+const DATA_DIR = ISOLATED_DATA_DIR || path.join(__dirname, 'data');
+const UPLOAD_DIR = ISOLATED_DATA_DIR
+  ? path.join(DATA_DIR, 'uploads')
+  : path.join(__dirname, 'uploads');
+const OUTPUT_DIR = ISOLATED_DATA_DIR
+  ? path.join(DATA_DIR, 'outputs')
+  : path.join(__dirname, 'outputs');
 const JOBS_FILE = path.join(DATA_DIR, 'jobs.json');
 
 for (const dir of [DATA_DIR, UPLOAD_DIR, OUTPUT_DIR]) {
@@ -250,6 +260,42 @@ app.post(
   }
 );
 
+
+// Extract technical metadata and representative frames from an uploaded source video.
+app.post('/api/jobs/:id/analyze', async (req, res) => {
+  const job = jobs.get(req.params.id);
+  if (!job) return res.status(404).json({ error: 'Job not found.' });
+  if (job.status !== 'uploaded') return res.status(409).json({ error: 'Only uploaded jobs can be analyzed.' });
+  try {
+    const { analyzeVideo } = require('./src/engines/video-analyzer');
+    const analysisDirectory = path.join(DATA_DIR, 'analysis', job.id);
+    const analysis = await analyzeVideo({ inputPath: path.join(UPLOAD_DIR, path.basename(job.sourceFile)), outputDirectory: analysisDirectory, maxFrames: 6 });
+    if (process.env.OLLAMA_URL) {
+      const { analyzeFramesWithOllama } = require('./src/engines/ollama-vision-client');
+      const vision = await analyzeFramesWithOllama({
+        frames: analysis.frames.map(frame => ({ ...frame, path: path.join(analysisDirectory, path.basename(frame.file)) })),
+        model: process.env.OLLAMA_VISION_MODEL || 'moondream',
+        baseUrl: process.env.OLLAMA_URL
+      });
+      analysis.semanticAnalysis = 'completed';
+      analysis.ai = vision;
+    }
+    job.analysis = analysis;
+    if (analysis.semanticAnalysis === 'completed' && analysis.ai) {
+      const { buildProductionScript } = require('./src/engines/script-builder');
+      job.productionScript = buildProductionScript(analysis.ai);
+    }
+    job.message = job.productionScript
+      ? 'Video analysis and English storyboard are ready for review.'
+      : 'Technical analysis completed. Configure a local vision model to create the English script.';
+    job.updatedAt = new Date().toISOString();
+    await saveJobs();
+    res.json({ id: job.id, analysis, productionScript: job.productionScript || null });
+  } catch (error) {
+    res.status(503).json({ error: 'Video analysis unavailable: ' + (error.message || 'unknown error') });
+  }
+});
+
 app.get('/api/jobs/:id', (req, res) => {
   const job = jobs.get(req.params.id);
 
@@ -266,7 +312,96 @@ app.get('/api/jobs/:id', (req, res) => {
     sourceSize: job.sourceSize,
     message: job.message,
     createdAt: job.createdAt,
-    resultUrl: job.resultUrl
+    resultUrl: job.resultUrl,
+    analysis: job.analysis || null,
+    productionScript: job.productionScript || null
+  });
+});
+
+// Start the local free-engine production pipeline for an uploaded job.
+// Requires a trusted caller token and a server-side ComfyUI workflow JSON file.
+app.post('/api/jobs/:id/produce', async (req, res) => {
+  const configuredToken = process.env.FACTORY_WORKER_TOKEN;
+  const suppliedToken = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  const expected = Buffer.from(configuredToken || '');
+  const supplied = Buffer.from(suppliedToken || '');
+  const validWorkerToken = Boolean(configuredToken && suppliedToken &&
+    expected.length === supplied.length && crypto.timingSafeEqual(expected, supplied));
+  const remoteAddress = String(req.ip || req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  const isLoopback = remoteAddress === '127.0.0.1' || remoteAddress === '::1';
+  let sameOriginLocal = false;
+  const origin = req.get('origin');
+  if (origin) {
+    try {
+      const originUrl = new URL(origin);
+      sameOriginLocal = ['127.0.0.1', 'localhost', '[::1]'].includes(originUrl.hostname) &&
+        originUrl.host === req.get('host');
+    } catch { /* malformed Origin is not trusted */ }
+  }
+  const trustedLocalApproval = isLoopback && sameOriginLocal;
+  if (!validWorkerToken && !trustedLocalApproval) {
+    return res.status(401).json({ error: 'Production requires a worker token or same-origin local desktop approval.' });
+  }
+
+  const job = jobs.get(req.params.id);
+  if (!job) return res.status(404).json({ error: 'Job not found.' });
+  if (job.status !== 'uploaded') {
+    return res.status(409).json({ error: 'Only uploaded jobs can start production.' });
+  }
+
+  const approvedScript = trustedLocalApproval ? job.productionScript : null;
+  const requestBody = req.body || {};
+  const storyboard = approvedScript ? approvedScript.storyboard : requestBody.storyboard;
+  const narrationText = approvedScript ? approvedScript.narrationText : requestBody.narrationText;
+  const voice = requestBody.voice;
+  if (!Array.isArray(storyboard) || storyboard.length < 1 || storyboard.length > 12 ||
+      typeof narrationText !== 'string' || !narrationText.trim()) {
+    return res.status(400).json({ error: 'An approved AI storyboard and English narration are required.' });
+  }
+
+  const workflowPath = process.env.COMFYUI_WORKFLOW_FILE;
+  if (!workflowPath) {
+    return res.status(503).json({ error: 'ComfyUI is not configured. Set COMFYUI_WORKFLOW_FILE on the server.' });
+  }
+
+  let workflow;
+  try {
+    workflow = JSON.parse(await fsp.readFile(path.resolve(workflowPath), 'utf8'));
+  } catch (error) {
+    return res.status(503).json({ error: 'Could not load the ComfyUI workflow: ' + error.message });
+  }
+
+  job.status = 'processing';
+  job.message = 'Generating original scenes, English narration and final MP4.';
+  job.updatedAt = new Date().toISOString();
+  await saveJobs();
+  res.status(202).json({ id: job.id, status: job.status, message: job.message });
+
+  setImmediate(async () => {
+    try {
+      const { produceFromStoryboard } = require('./src/engines/production-pipeline');
+      const outputPath = path.join(OUTPUT_DIR, job.id + '.mp4');
+      const result = await produceFromStoryboard({
+        jobDirectory: path.join(DATA_DIR, 'work', job.id),
+        storyboard,
+        narrationText,
+        comfyWorkflow: workflow,
+        outputPath,
+        ...(typeof voice === 'string' && voice ? { voice } : {})
+      });
+      job.status = 'completed';
+      job.resultFile = path.basename(result.outputPath);
+      job.resultUrl = '/api/jobs/' + job.id + '/video';
+      job.message = 'Video production completed.';
+      job.updatedAt = new Date().toISOString();
+      await saveJobs();
+    } catch (error) {
+      job.status = 'failed';
+      job.message = (error.message || 'Video production failed.').slice(0, 500);
+      job.updatedAt = new Date().toISOString();
+      await saveJobs().catch(saveError => console.error('Could not save failed job:', saveError.message));
+      console.error('Production failed for job ' + job.id + ':', error.message);
+    }
   });
 });
 
@@ -275,7 +410,7 @@ app.get('/api/jobs/:id', (req, res) => {
 app.post('/api/jobs/:id/worker-update', async (req, res, next) => {
   try {
     const configuredToken = process.env.FACTORY_WORKER_TOKEN;
-    const suppliedToken = (req.get('authorization') || '').replace(/^Bearer\\s+/i, '');
+    const suppliedToken = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
 
     if (!configuredToken || !suppliedToken) {
       return res.status(401).json({ error: 'Worker authentication required.' });
@@ -391,6 +526,35 @@ app.get('/api/jobs/:id/download', async (req, res) => {
     });
   }
 });
+app.get('/api/engines/health', async (_req, res) => {
+  const checks = {};
+  const { checkFfmpeg, checkFfprobe } = require('./src/engines/ffmpeg-renderer');
+  checks.ffmpeg = await checkFfmpeg();
+  checks.ffprobe = await checkFfprobe();
+  const ollamaBaseUrl = (process.env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/+$/, '');
+  const probes = [
+    ['ollama', ollamaBaseUrl + '/api/tags'],
+    ['comfyui', process.env.COMFYUI_URL || 'http://127.0.0.1:8188/system_stats'],
+    ['kokoro', process.env.KOKORO_URL || 'http://127.0.0.1:7860/health']
+  ];
+  for (const [name, url] of probes) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(2500) });
+      checks[name] = { available: response.ok, status: response.status, endpoint: new URL(url).origin };
+    } catch (error) {
+      checks[name] = { available: false, reason: error.name === 'TimeoutError' ? 'Connection timed out' : 'Service unavailable', endpoint: new URL(url).origin };
+    }
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ mode: 'free', checks });
+});
+
+app.get('/api/engines', (_req, res) => {
+  const policy = getEnginePolicy();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ mode: policy.mode, allowPaidEngines: policy.allowPaidEngines, engines: policy.engines });
+});
+
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
@@ -418,10 +582,8 @@ app.use((err, _req, res, _next) => {
 
 loadJobs()
   .then(() => {
-    app.listen(PORT, () => {
-      console.log(
-        'Slimani IA Videos Factory running on port ' + PORT
-      );
+    const server = app.listen(PORT, HOST, () => {
+      console.log('Slimani IA Videos Factory running on port ' + server.address().port);
     });
   })
   .catch(error => {
