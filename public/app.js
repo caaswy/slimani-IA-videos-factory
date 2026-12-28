@@ -104,6 +104,22 @@ async function authenticate(mode) {
   }
 }
 
+const TEXT_LANGUAGES = [["en","English"],["ar","Arabic (Modern Standard)"],["ary","Moroccan Darija"],["arz","Egyptian Arabic"],["fr","French"],["es","Spanish"],["de","German"],["zh","Chinese"],["ja","Japanese"],["ko","Korean"],["other","Other"]];
+async function uploadProjectText(project,file,language,kind,status){
+ if(!accessToken||!userId)throw new Error("Please sign in again.");
+ if(!file||!file.name.toLowerCase().endsWith(".txt")||(file.type&&file.type!=="text/plain"))throw new Error("Please choose a TXT text file.");
+ if(!file.size||file.size>5242880)throw new Error("Each TXT file must be 5 MB or smaller.");
+ if(!language)throw new Error("Choose the language for this text.");
+ const config=await getUploadConfig(), name=kind+"-"+crypto.randomUUID()+".txt", path=userId+"/"+project.id+"/"+name;
+ const url=config.supabaseUrl+"/storage/v1/object/source-texts/"+path.split("/").map(encodeURIComponent).join("/");
+ status.textContent="Uploading your TXT file securely…";
+ const uploaded=await fetch(url,{method:"POST",headers:{apikey:config.supabaseAnonKey,authorization:"Bearer "+accessToken,"content-type":"text/plain","x-upsert":"false"},body:file});
+ if(!uploaded.ok){const e=await uploaded.json().catch(()=>({}));throw new Error(e.message||e.error||"Text upload failed ("+uploaded.status+").");}
+ const saved=await fetch(config.supabaseUrl+"/rest/v1/source_texts",{method:"POST",headers:{apikey:config.supabaseAnonKey,authorization:"Bearer "+accessToken,"content-type":"application/json",Prefer:"return=representation"},body:JSON.stringify({owner_id:userId,project_id:project.id,kind,language,storage_path:path,file_name:file.name,size_bytes:file.size})});
+ if(!saved.ok){const e=await saved.json().catch(()=>({}));await fetch(config.supabaseUrl+"/storage/v1/object/source-texts",{method:"DELETE",headers:{apikey:config.supabaseAnonKey,authorization:"Bearer "+accessToken,"content-type":"application/json"},body:JSON.stringify({prefixes:[path]})});throw new Error(e.message||e.code||"Could not save text details ("+saved.status+").");}
+ status.textContent=(kind==="original"?"Original Text":"Translated Text")+" uploaded successfully ("+(TEXT_LANGUAGES.find(x=>x[0]===language)?.[1]||language)+").";
+}
+
 async function uploadSourceVideo(project, file, status) {
   if (!accessToken || !userId) throw new Error("Please sign in again.");
   const config = await getUploadConfig();
@@ -185,6 +201,23 @@ function renderProjects(projects) {
     const meta = element("p", "project-meta",
       `${Math.round(project.durationSeconds / 60 * 10) / 10} min · English narration · Created ${new Date(project.createdAt).toLocaleString()}`);
     const note = element("p", "project-note", "The original video is used only to understand its topic. It will not be used as footage in the final video.");
+    const textUploads = element("div", "text-upload-grid");
+    function addTextUpload(kind,title){
+      const group=element("section","text-upload-card");group.append(element("h4","",title));
+      const languageLabel=element("label","upload-label","Text language"),language=element("select","text-language-select");
+      language.setAttribute("aria-label",title+" language");
+      for(const [value,label] of TEXT_LANGUAGES){const option=element("option","",label);option.value=value;language.append(option);}
+      const fileLabel=element("label","upload-label","Choose TXT file"),input=element("input","text-file-input");
+      input.type="file";input.accept=".txt,text/plain";input.setAttribute("aria-label",title+" TXT file");
+      const button=element("button","secondary upload-button","Upload "+title);button.type="button";button.disabled=true;
+      const status=element("p","status upload-status","Choose a TXT file and its language.");
+      input.addEventListener("change",()=>{button.disabled=!input.files?.[0];status.textContent=input.files?.[0]?.name||"Choose a TXT file and its language.";});
+      button.addEventListener("click",async()=>{const file=input.files?.[0];if(!file)return;button.disabled=true;input.disabled=true;language.disabled=true;
+       try{await uploadProjectText(project,file,language.value,kind,status);}catch(error){status.textContent="Upload failed: "+error.message;status.classList.add("error");}
+       finally{button.disabled=!input.files?.[0];input.disabled=false;language.disabled=false;}});
+      group.append(languageLabel,language,fileLabel,input,button,status);textUploads.append(group);
+    }
+    addTextUpload("original","Original Text");addTextUpload("translated","Translated Text");
     const uploadLabel = element("label", "upload-label", "Choose source video (MP4, WebM, MOV or 3GP · max 50 MB)");
     const fileInput = element("input", "source-video-input");
     fileInput.type = "file";
@@ -632,7 +665,7 @@ function renderProjects(projects) {
         planButton.disabled = false;
       }
     });
-    card.append(heading, meta, note, stagePanel, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, analysisButton, analysisStatus, analysisRunLink, analysisRefreshButton, analysisOutput, translationTarget, translationButton, translationStatus, translationRunLink, translationRefreshButton, translationOutput, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, productionRunLink, productionRefreshButton, jobStatus, outputPanel);
+    card.append(heading, meta, note, stagePanel, textUploads, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, analysisButton, analysisStatus, analysisRunLink, analysisRefreshButton, analysisOutput, translationTarget, translationButton, translationStatus, translationRunLink, translationRefreshButton, translationOutput, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, productionRunLink, productionRefreshButton, jobStatus, outputPanel);
     projectList.append(card);
     loadJobs();
     api(`/api/projects/${project.id}/source-videos`).then(data => {
