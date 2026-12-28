@@ -4,6 +4,11 @@ import os
 import time
 from datetime import datetime, timezone
 import requests
+
+# Avoid loading packaged Stanza/PyTorch tokenizers: Argos supports MiniSBD,
+# which uses lightweight ONNX models and avoids incompatible legacy checkpoints.
+os.environ.setdefault("ARGOS_CHUNK_TYPE", "MINISBD")
+
 import argostranslate.package
 import argostranslate.translate
 
