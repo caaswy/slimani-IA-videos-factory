@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Translate one completed Arabic source transcript to English with the free Argos model."""
+"""Translate one completed English/Arabic transcript in either supported direction with Argos."""
 import os
 import time
 from datetime import datetime, timezone
@@ -25,22 +25,24 @@ def api(method, path, **kwargs):
     return response
 
 
-def install_arabic_english_model():
+def install_translation_model(source_code, target_code):
+    if (source_code, target_code) not in {("ar", "en"), ("en", "ar")}:
+        raise RuntimeError("UNSUPPORTED_TRANSLATION_LANGUAGE")
     argostranslate.package.update_package_index()
     packages = argostranslate.package.get_available_packages()
-    match = next((p for p in packages if p.from_code == "ar" and p.to_code == "en"), None)
+    match = next((p for p in packages if p.from_code == source_code and p.to_code == target_code), None)
     if match is None:
-        raise RuntimeError("ARGOS_AR_EN_PACKAGE_NOT_FOUND")
+        raise RuntimeError("ARGOS_TRANSLATION_PACKAGE_NOT_FOUND")
     package_path = match.download()
     argostranslate.package.install_from_path(package_path)
     argostranslate.translate.load_installed_languages()
-    source = argostranslate.translate.get_language_from_code("ar")
-    target = argostranslate.translate.get_language_from_code("en")
+    source = argostranslate.translate.get_language_from_code(source_code)
+    target = argostranslate.translate.get_language_from_code(target_code)
     if source is None or target is None:
         raise RuntimeError("ARGOS_LANGUAGE_MODEL_NOT_INSTALLED")
     translator = source.get_translation(target)
     if translator is None:
-        raise RuntimeError("ARGOS_AR_EN_TRANSLATOR_NOT_AVAILABLE")
+        raise RuntimeError("ARGOS_TRANSLATOR_NOT_AVAILABLE")
     return translator
 
 
@@ -109,7 +111,9 @@ def main():
     if len(claimed) != 1:
         raise RuntimeError("TRANSLATION_JOB_CLAIM_FAILED")
     try:
-        if job.get("source_language") != "ar" or job.get("target_language") != "en":
+        source_language = str(job.get("source_language", "")).lower()
+        target_language = str(job.get("target_language", "")).lower()
+        if (source_language, target_language) not in {("ar", "en"), ("en", "ar")}:
             raise RuntimeError("UNSUPPORTED_TRANSLATION_LANGUAGE")
         original = job.get("original_text", "").strip()
         if len(original) < 20 or len(original) > 50000:
@@ -123,7 +127,7 @@ def main():
         source_segments = analysis_rows[0]["dialogue_segments"]
         if not source_segments or len(source_segments) > 2000:
             raise RuntimeError("TRANSLATION_SOURCE_SEGMENTS_INVALID")
-        translator = install_arabic_english_model()
+        translator = install_translation_model(source_language, target_language)
         translated_segments = []
         previous_start = -1.0
         for segment in source_segments:
@@ -150,7 +154,7 @@ def main():
                 "status": "completed",
                 "translated_text": translated,
                 "translated_segments": translated_segments,
-                "engine": "argos-translate-segmented",
+                "engine": f"argos-translate-segmented-{source_language}-{target_language}",
                 "error_code": None,
                 "completed_at": datetime.now(timezone.utc).isoformat(),
             },
@@ -158,7 +162,7 @@ def main():
         print(f"TRANSLATION_COMPLETED id={job_id} segments={len(translated_segments)} source_chars={len(original)} translated_chars={len(translated)}")
     except Exception as error:
         raw = str(error)
-        code = raw if raw.isupper() and len(raw) <= 100 else "ARABIC_TO_ENGLISH_TRANSLATION_FAILED"
+        code = raw if raw.isupper() and len(raw) <= 100 else "BIDIRECTIONAL_TRANSLATION_FAILED"
         api(
             "PATCH",
             f"/rest/v1/video_translations?id=eq.{job_id}&status=eq.processing",
