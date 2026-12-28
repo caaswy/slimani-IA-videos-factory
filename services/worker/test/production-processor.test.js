@@ -168,7 +168,7 @@ test("processor blocks speaker dubbing when voice classification still requires 
   };
   const deps = dependencies({
     loadApprovedPlan: async () => speakerPlan,
-    speakerVoiceProfiles: {},
+    speakerVoiceProfiles: { en: {} },
     generateDialogueAudio: async () => ({ bytes: new Uint8Array(16), mimeType: "audio/mpeg" })
   });
   const processJob = createProductionProcessor(deps);
