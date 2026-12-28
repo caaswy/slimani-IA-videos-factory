@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Translate completed English/Arabic transcript segments using Google's public web endpoint."""
+"""Translate one explicitly selected queued English/Arabic transcript job."""
 import os
+import re
 import time
 from datetime import datetime, timezone
 
@@ -8,6 +9,7 @@ import requests
 
 BASE = os.environ.get("SUPABASE_URL", "").rstrip("/")
 KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+REQUEST_ID = os.environ.get("TRANSLATION_REQUEST_ID", "").strip()
 HEADERS = {
     "apikey": KEY,
     "Authorization": f"Bearer {KEY}",
@@ -91,13 +93,14 @@ def translate_dialogue_segments(source_code, target_code, source_segments):
 
 
 def main():
+    if not re.fullmatch(r"[0-9a-fA-F-]{36}", REQUEST_ID):
+        raise RuntimeError("EXACT_TRANSLATION_REQUEST_ID_REQUIRED")
     jobs = api(
         "GET",
-        "/rest/v1/video_translations?select=*&status=eq.queued&order=created_at.asc&limit=1",
+        f"/rest/v1/video_translations?select=*&id=eq.{REQUEST_ID}&status=eq.queued&limit=1",
     ).json()
-    if not jobs:
-        print("TRANSLATION_QUEUE_EMPTY")
-        return
+    if len(jobs) != 1:
+        raise RuntimeError("SELECTED_TRANSLATION_JOB_NOT_QUEUED")
     job = jobs[0]
     job_id = job["id"]
     claimed = api(
