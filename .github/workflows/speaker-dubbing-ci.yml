@@ -5,6 +5,7 @@ on:
     branches:
       - feature/cloudflare-workers-ai-dialect-test
       - feature/speaker-aware-dubbing-integration
+      - fix/london-place-name-translation-qa
   pull_request:
     branches:
       - feature/cloudflare-workers-ai-dialect-test
