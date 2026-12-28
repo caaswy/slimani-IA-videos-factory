@@ -30,7 +30,10 @@ def api(method, path, **kwargs):
 
 def normalize_language_code(value):
     """Map UI/database language labels to the supported ISO-639-1 codes."""
-    normalized = re.sub(r"[^a-z0-9]+", " ", str(value or "").strip().lower()).strip()
+    raw = str(value or "").strip().lower()
+    if raw in {"العربية", "العربية الفصحى"}:
+        return "ar"
+    normalized = re.sub(r"[^a-z0-9]+", " ", raw).strip()
     aliases = {
         "en": "en",
         "eng": "en",
