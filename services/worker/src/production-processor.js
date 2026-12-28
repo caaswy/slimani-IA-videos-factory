@@ -69,6 +69,8 @@ export function createProductionProcessor(dependencies) {
           !dependencies.speakerVoiceProfiles) {
         throw new Error("SPEAKER_DUBBING_CONFIGURATION_REQUIRED");
       }
+      const localeProfiles = dependencies.speakerVoiceProfiles[plan.language];
+      if (!localeProfiles) throw new Error("DUBBING_LANGUAGE_VOICE_PROFILE_UNAVAILABLE");
       speakerDubbingPlan = buildSpeakerDubbingPlan({
         segments: plan.dialogueSegments,
         speakers: plan.speakers.map(speaker => ({
@@ -77,7 +79,7 @@ export function createProductionProcessor(dependencies) {
           reviewRequired: speaker.reviewRequired === true
         })),
         durationSeconds: plan.durationSeconds,
-        voiceProfiles: dependencies.speakerVoiceProfiles
+        voiceProfiles: localeProfiles
       });
       if (speakerDubbingPlan.requiresReview) {
         throw new Error("SPEAKER_CLASSIFICATION_REVIEW_REQUIRED");
