@@ -12,6 +12,10 @@ on:
           - analysis
           - translation
         default: production
+      project_title:
+        description: "Exact project title (required for analysis, e.g. Hhh)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -29,7 +33,9 @@ jobs:
       - name: Check out worker code
         uses: actions/checkout@v4
         with:
-          ref: rebuild/clean-foundation
+          # Use the test branch for analysis only. Production and legacy translation
+          # remain pinned to the stable production branch.
+          ref: ${{ inputs.task == 'analysis' && 'feature/speaker-aware-dubbing-integration' || 'rebuild/clean-foundation' }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -55,9 +61,11 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ANALYSIS_PROJECT_TITLE: ${{ inputs.project_title }}
         run: |
           test -n "$SUPABASE_URL" || (echo "Missing SUPABASE_URL repository secret" && exit 1)
           test -n "$SUPABASE_SERVICE_ROLE_KEY" || (echo "Missing SUPABASE_SERVICE_ROLE_KEY repository secret" && exit 1)
+          test -n "$ANALYSIS_PROJECT_TITLE" || (echo "Enter the exact project title for analysis" && exit 1)
           python services/worker/src/scripts/analyse_source_video.py
 
       - name: Set up Python for translation
