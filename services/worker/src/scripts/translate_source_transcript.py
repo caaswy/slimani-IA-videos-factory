@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Translate one completed English/Arabic transcript in either supported direction with Argos."""
+"""Translate one completed English/Arabic transcript in either supported direction with Google Translate."""
 import os
 import time
 from datetime import datetime, timezone
@@ -9,8 +9,6 @@ import requests
 # which uses lightweight ONNX models and avoids incompatible legacy checkpoints.
 os.environ.setdefault("ARGOS_CHUNK_TYPE", "MINISBD")
 
-import argostranslate.package
-import argostranslate.translate
 
 BASE = os.environ.get("SUPABASE_URL", "").rstrip("/")
 KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -32,26 +30,79 @@ def api(method, path, **kwargs):
     return response
 
 
-def install_translation_model(source_code, target_code):
+def translate_google_chunk(source_code, target_code, chunk):
+    """Use Google's public web translation endpoint; no API key or paid account required."""
     if (source_code, target_code) not in {("ar", "en"), ("en", "ar")}:
         raise RuntimeError("UNSUPPORTED_TRANSLATION_LANGUAGE")
-    argostranslate.package.update_package_index()
-    packages = argostranslate.package.get_available_packages()
-    match = next((p for p in packages if p.from_code == source_code and p.to_code == target_code), None)
-    if match is None:
-        raise RuntimeError("ARGOS_TRANSLATION_PACKAGE_NOT_FOUND")
-    package_path = match.download()
-    argostranslate.package.install_from_path(package_path)
-    argostranslate.translate.load_installed_languages()
-    source = argostranslate.translate.get_language_from_code(source_code)
-    target = argostranslate.translate.get_language_from_code(target_code)
-    if source is None or target is None:
-        raise RuntimeError("ARGOS_LANGUAGE_MODEL_NOT_INSTALLED")
-    translator = source.get_translation(target)
-    if translator is None:
-        raise RuntimeError("ARGOS_TRANSLATOR_NOT_AVAILABLE")
-    return translator
+    response = requests.get(
+        "https://translate.googleapis.com/translate_a/single",
+        params={
+            "client": "gtx",
+            "sl": source_code,
+            "tl": target_code,
+            "dt": "t",
+            "q": chunk,
+        },
+        headers={"User-Agent": "Mozilla/5.0 SlimaniAIVideosFactory/1.0"},
+        timeout=TIMEOUT,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, list) or not payload or not isinstance(payload[0], list):
+        raise RuntimeError("GOOGLE_TRANSLATION_RESPONSE_INVALID")
+    translated = "".join(
+        part[0] for part in payload[0]
+        if isinstance(part, list) and part and isinstance(part[0], str)
+    ).strip()
+    if not translated:
+        raise RuntimeError("GOOGLE_TRANSLATION_OUTPUT_EMPTY")
+    return translated
 
+
+def translate_chunk_with_retry(source_code, target_code, chunk):
+    """Retry transient provider failures without silently falling back to low-quality output."""
+    for attempt in range(4):
+        try:
+            return translate_google_chunk(source_code, target_code, chunk)
+        except requests.exceptions.HTTPError as error:
+            status = error.response.status_code if error.response is not None else None
+            if status not in TRANSIENT_HTTP_STATUSES or attempt == 3:
+                raise
+            delay = min(3 * (2 ** attempt), 20)
+            print(
+                f"GOOGLE_TRANSLATION_RETRY status={status} "
+                f"attempt={attempt + 1}/4 wait_seconds={delay}",
+                flush=True,
+            )
+            time.sleep(delay)
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
+            if attempt == 3:
+                raise RuntimeError("GOOGLE_TRANSLATION_NETWORK_UNAVAILABLE")
+            time.sleep(min(3 * (2 ** attempt), 20))
+
+
+def translate_dialogue_segments(source_code, target_code, source_segments):
+    """Translate dialogue independently while retaining speaker identity and timing."""
+    if not isinstance(source_segments, list) or not source_segments or len(source_segments) > 2000:
+        raise RuntimeError("TRANSLATION_SOURCE_SEGMENTS_INVALID")
+    translated_segments = []
+    previous_start = -1.0
+    for segment in source_segments:
+        if (not isinstance(segment, dict) or not isinstance(segment.get("text"), str)
+                or not segment["text"].strip() or len(segment["text"]) > 20000
+                or (segment.get("speakerId") is not None and
+                    (not isinstance(segment.get("speakerId"), str) or not segment.get("speakerId").strip()))
+                or not isinstance(segment.get("startSeconds"), (int, float))
+                or not isinstance(segment.get("endSeconds"), (int, float))
+                or segment["startSeconds"] < previous_start
+                or segment["endSeconds"] <= segment["startSeconds"]):
+            raise RuntimeError("TRANSLATION_SOURCE_SEGMENT_INVALID")
+        previous_start = segment["startSeconds"]
+        translated_text = translate_chunk_with_retry(source_code, target_code, segment["text"].strip())
+        if not translated_text:
+            raise RuntimeError("TRANSLATION_SEGMENT_EMPTY")
+        translated_segments.append({**segment, "translatedText": translated_text})
+    return translated_segments
 
 def translate_chunk_with_retry(translator, chunk):
     """Retry transient Stanza resource-server errors during Argos' lazy initialization."""
@@ -160,8 +211,7 @@ def main():
         if len(analysis_rows) != 1 or not isinstance(analysis_rows[0].get("dialogue_segments"), list):
             raise RuntimeError("TRANSLATION_SOURCE_SEGMENTS_NOT_FOUND")
         source_segments = analysis_rows[0]["dialogue_segments"]
-        translator = install_translation_model(source_language, target_language)
-        translated_segments = translate_dialogue_segments(translator, source_segments)
+        translated_segments = translate_dialogue_segments(source_language, target_language, source_segments)
         translated = "\n".join(item["translatedText"] for item in translated_segments)
         if len(translated) > 50000:
             raise RuntimeError("TRANSLATION_OUTPUT_TOO_LARGE")
@@ -172,7 +222,7 @@ def main():
                 "status": "completed",
                 "translated_text": translated,
                 "translated_segments": translated_segments,
-                "engine": f"argos-translate-segmented-{source_language}-{target_language}",
+                "engine": f"google-translate-segmented-{source_language}-{target_language}",
                 "error_code": None,
                 "completed_at": datetime.now(timezone.utc).isoformat(),
             },
