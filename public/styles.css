@@ -215,3 +215,99 @@ footer { padding: 20px 4px; color: #718198; text-align: center; font-size: 11px;
     min-width: 0;
   }
 }
+
+
+/* Slimani premium black & yellow visual system */
+:root {
+  color-scheme: dark;
+  --panel: #151515;
+  --line: #34302a;
+  --muted: #b8b3a8;
+  --accent: #ffd21f;
+  --surface: #171717;
+  --surface-muted: #202020;
+  --border: #39352a;
+  background: #090909;
+  color: #f7f4e9;
+}
+html, body {
+  background: #090909;
+  color: #f7f4e9;
+}
+body {
+  background:
+    radial-gradient(ellipse at 50% -12%, rgba(255,210,31,.13), transparent 42%),
+    linear-gradient(180deg, #101010 0%, #080808 72%);
+}
+.shell { max-width: 900px; }
+.top { margin-bottom: 28px; }
+.brand-mark {
+  background: linear-gradient(145deg, #ffe36a, #f4bd00);
+  color: #111;
+  border: 1px solid rgba(255,255,255,.16);
+  box-shadow: 0 8px 28px rgba(255,210,31,.18);
+}
+.eyebrow, .pill { color: #ffd21f; }
+.pill { border-color: rgba(255,210,31,.45); background: rgba(255,210,31,.07); }
+.intro h2 { color: #fff9e6; }
+.panel, .input-stage-panel, .analysis-stage-panel, .script-stage-panel,
+.production-stage-panel, .text-review-panel, .stage-panel {
+  color: #f7f4e9;
+  background: linear-gradient(155deg, #1a1a1a, #111);
+  border: 1px solid #39342a;
+  border-radius: 18px;
+  box-shadow: 0 12px 34px rgba(0,0,0,.28);
+}
+.section-heading h2, .input-stage-panel > h4, .analysis-stage-panel > h4,
+.script-stage-panel > h4, .production-stage-panel > h4,
+.text-review-panel h4, .stage-panel h4 { color: #fff8df; }
+.step-number {
+  color: #111;
+  background: #ffd21f;
+  border-radius: 10px;
+}
+label { color: #f0e8cf; }
+input, select {
+  color: #fff9e8;
+  background: #0b0b0b;
+  border: 1px solid #49412b;
+  border-radius: 11px;
+}
+input::file-selector-button {
+  margin-right: 10px;
+  padding: 8px 11px;
+  color: #111;
+  background: #ffd21f;
+  border: 0;
+  border-radius: 8px;
+  font-weight: 750;
+}
+input:focus, select:focus, button:focus-visible {
+  outline: 2px solid #ffd21f;
+  outline-offset: 2px;
+}
+button.primary, .primary, .upload-button {
+  color: #111 !important;
+  background: linear-gradient(135deg, #ffe36a, #f5c400) !important;
+  box-shadow: 0 6px 18px rgba(255,210,31,.13);
+}
+button.primary:hover, .primary:hover, .upload-button:hover { filter: brightness(1.06); }
+.secondary { color: #f8edc8; background: #302b1c; border: 1px solid #5a4b1d; }
+.project-card, .text-upload-card, .stage-row, .plan-preview {
+  color: #f7f4e9;
+  background: #101010;
+  border-color: #39342a;
+}
+.project-card h3, .stage-copy strong, .pipeline li strong { color: #fff8e6; }
+.status-tag { color: #ffd21f; background: rgba(255,210,31,.1); }
+.pipeline li { color: #ffd21f; }
+.notice { border-left-color: #ffd21f; }
+.production-output { border-color: #75601b; background: #101010; }
+.danger-button { background: #3b1717; border-color: #8c3939; color: #ffdede; }
+footer { color: #817b6d; }
+.error { color: #ff9b9b; }
+@media (max-width: 600px) {
+  .shell { padding: 18px 13px 32px; }
+  .panel { padding: 16px; }
+  .intro h2 { font-size: clamp(28px, 8vw, 38px); }
+}
