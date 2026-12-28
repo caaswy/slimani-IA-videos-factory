@@ -6,6 +6,7 @@ import sys
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 from translate_source_transcript import (  # noqa: E402
+    normalize_language_code,
     translate_dialogue_segments,
 )
 
@@ -16,6 +17,18 @@ CASES = (
 
 
 def main():
+    aliases = {
+        "English": "en",
+        "en": "en",
+        "Modern Standard Arabic": "ar",
+        "Arabic": "ar",
+        "ar": "ar",
+        "العربية الفصحى": "ar",
+    }
+    for label, expected in aliases.items():
+        assert normalize_language_code(label) == expected, f"LANGUAGE_ALIAS_FAILED_{label}"
+    print("LANGUAGE_LABEL_NORMALIZATION_PASSED", flush=True)
+
     class FakeTranslator:
         def translate(self, text):
             return "Translated: " + text
