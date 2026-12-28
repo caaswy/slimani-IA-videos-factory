@@ -141,7 +141,7 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       return { speakerId, type, updatedSegments: dialogueSegments.filter(segment => segment?.speakerId === speakerId).length };
     },
 
-    async createSourceVideoTranslation({ userId, accessToken, projectId }) {
+    async createSourceVideoTranslation({ userId, accessToken, projectId, targetLanguage }) {
       if (typeof userId !== "string" || !UUID.test(userId) ||
           typeof projectId !== "string" || !UUID.test(projectId)) {
         const error = new Error("INVALID_SOURCE_VIDEO_TRANSLATION_REFERENCE"); error.statusCode = 400; throw error;
@@ -156,13 +156,19 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       if (!analysis || analysis.status !== "completed" || !analysis.transcript) {
         const error = new Error("SOURCE_VIDEO_ANALYSIS_NOT_READY"); error.statusCode = 409; throw error;
       }
-      if (typeof analysis.detected_language !== "string" || !analysis.detected_language.toLowerCase().startsWith("ar")) {
-        const error = new Error("ARABIC_SOURCE_TRANSCRIPT_REQUIRED"); error.statusCode = 409; throw error;
+      const detected = String(analysis.detected_language || "").toLowerCase();
+      const sourceLanguage = detected.startsWith("ar") ? "ar" : detected.startsWith("en") ? "en" : null;
+      const expectedTarget = sourceLanguage === "ar" ? "en" : sourceLanguage === "en" ? "ar" : null;
+      if (!sourceLanguage) {
+        const error = new Error("SOURCE_LANGUAGE_NOT_SUPPORTED_FOR_TRANSLATION"); error.statusCode = 409; throw error;
+      }
+      if (targetLanguage !== expectedTarget) {
+        const error = new Error("INVALID_TRANSLATION_DIRECTION"); error.statusCode = 400; throw error;
       }
       const rows = await request("video_translations", "", {
         accessToken, method: "POST",
         body: { owner_id: userId, project_id: projectId, analysis_id: analysis.id,
-          source_language: "ar", target_language: "en", status: "queued", original_text: analysis.transcript }
+          source_language: sourceLanguage, target_language: expectedTarget, status: "queued", original_text: analysis.transcript }
       });
       if (!Array.isArray(rows) || rows.length !== 1) throw new Error("DATABASE_INVALID_RESPONSE");
       return { id: rows[0].id, projectId: rows[0].project_id, analysisId: rows[0].analysis_id,
