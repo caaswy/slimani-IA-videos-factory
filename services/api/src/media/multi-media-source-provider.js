@@ -49,17 +49,23 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
       const types = mediaType === "any" ? ["image", "video"] : [mediaType];
       const responses = await Promise.all(types.map(async type => {
         const payload = await getJson(fetchImpl, queryUrl(NASA + "/search", {q: query, media_type: type, page_size: limit}));
-        return (payload.collection?.items || []).map(row => {
+        const rows = await Promise.all((payload.collection?.items || []).map(async row => {
           const data = row.data?.[0] || {};
-          const link = (row.links || []).find(entry => entry.rel === "preview")?.href;
-          const assetUrl = type === "image" ? link : row.href;
+          const preview = (row.links || []).find(entry => entry.rel === "preview")?.href;
+          let mediaUrl = preview;
+          if (type === "video") {
+            const manifest = await getJson(fetchImpl, row.href);
+            const assets = manifest.collection?.items || [];
+            mediaUrl = assets.map(asset => asset.href).find(href => /\\.mp4(?:$|\\?)/i.test(href || "")) || null;
+          }
           return item({
             id: data.nasa_id, provider: "nasa-images", mediaType: type, title: data.title,
-            url: assetUrl, pageUrl: "https://images.nasa.gov/details/" + encodeURIComponent(data.nasa_id || ""),
+            url: mediaUrl, pageUrl: "https://images.nasa.gov/details/" + encodeURIComponent(data.nasa_id || ""),
             licenseName: "NASA media usage policy - verify item restrictions", licenseUrl: "https://www.nasa.gov/nasa-brand-center/images-and-media/",
-            creator: data.photographer || data.center, thumbnail: link
+            creator: data.photographer || data.center, thumbnail: preview
           });
-        }).filter(Boolean);
+        }));
+        return rows.filter(Boolean);
       }));
       return responses.flat();
     },
