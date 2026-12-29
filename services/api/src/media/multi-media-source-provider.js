@@ -81,7 +81,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     internetArchive: async ({query, mediaType, limit}) => {
       const mediaTypes = mediaType === "any" ? ["image", "movies"] : [mediaType === "video" ? "movies" : "image"];
       const responses = await Promise.all(mediaTypes.map(async type => {
-        const searchQuery = "(" + query.replace(/[^\\p{L}\\p{N}\\s-]/gu, " ") + ") AND mediatype:" + type;
+        const searchQuery = "(" + query.replace(/[^\p{L}\p{N}\s-]/gu, " ") + ") AND mediatype:" + type;
         const payload = await getJson(fetchImpl, queryUrl(INTERNET_ARCHIVE + "/advancedsearch.php", {
           q: searchQuery, output: "json", rows: limit,
           "fl[]": "identifier,title,creator,licenseurl,mediatype"
@@ -94,12 +94,12 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
           const licenseValue = Array.isArray(meta.licenseurl) ? meta.licenseurl[0] : meta.licenseurl;
           const license = String(licenseValue || "");
           const normalized = license.toLowerCase();
-          const allowed = /creativecommons.org\\/(?:publicdomain\\/zero\\/1\\.0|licenses\\/by\\/4\\.0|licenses\\/by-sa\\/4\\.0)/.test(normalized);
+          const allowed = /^https?:\/\/creativecommons\.org\/(?:publicdomain\/zero\/1\.0|licenses\/by\/4\.0|licenses\/by-sa\/4\.0)\/?$/i.test(license);
           if (!allowed) return null;
           const files = (metadata.files || []).filter(file => !file.source || file.source === "original");
           const file = type === "movies"
-            ? files.find(candidate => /\\.mp4$/i.test(candidate.name || "") && !candidate.name.startsWith("__"))
-            : files.find(candidate => /\\.(?:jpe?g|png|webp)$/i.test(candidate.name || "") && !candidate.name.startsWith("__"));
+            ? files.find(candidate => /\.mp4$/i.test(candidate.name || "") && !candidate.name.startsWith("__"))
+            : files.find(candidate => /\.(?:jpe?g|png|webp)$/i.test(candidate.name || "") && !candidate.name.startsWith("__"));
           if (!file) return null;
           const video = type === "movies";
           const creator = Array.isArray(meta.creator) ? meta.creator.join(", ") : meta.creator;
