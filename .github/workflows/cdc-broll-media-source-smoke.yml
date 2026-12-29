@@ -44,7 +44,7 @@ jobs:
           }
           const provider = createMultiMediaSourceProvider();
           const result = await provider.searchAll({
-            query: "mosquito",
+            query: "Ebola",
             mediaType: "video",
             limit: 5,
             providers: ["cdcBroll"]
