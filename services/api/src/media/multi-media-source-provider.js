@@ -16,6 +16,7 @@ const NPS = "https://developer.nps.gov/api/v1";
 const DVIDS = "https://api.dvidshub.net";
 const USGS_NIMS = "https://api.waterdata.usgs.gov/nims/v0";
 const DPLA = "https://api.dp.la/v2";
+const RIJKSMUSEUM = "https://data.rijksmuseum.nl";
 
 function safeText(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
@@ -410,6 +411,40 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
       }));
       return rows.filter(Boolean);
     },
+    rijksmuseum: async ({query, mediaType, limit}) => {
+      if (mediaType === "video") return [];
+      const searchPayload = await getJson(fetchImpl, queryUrl(RIJKSMUSEUM + "/search/collection", {
+        description: query, imageAvailable: "true"
+      }));
+      const identifiers = (searchPayload.orderedItems || [])
+        .map(entry => entry.id)
+        .filter(uri => typeof uri === "string" && /^https:\/\/id\.rijksmuseum\.nl\//.test(uri))
+        .slice(0, limit);
+      const records = await Promise.all(identifiers.map(async uri => {
+        const record = await getJson(fetchImpl, uri + "?_profile=edm");
+        const rightsValue = Array.isArray(record.rights) ? record.rights[0] : record.rights;
+        const rights = String(rightsValue?.id || rightsValue || "");
+        const normalized = rights.toLowerCase();
+        const isCC0 = normalized.includes("creativecommons.org/publicdomain/zero/") || normalized === "cc0";
+        const isCCBY = normalized.includes("creativecommons.org/licenses/by/4.0") || normalized === "cc-by";
+        const isCCBYSA = normalized.includes("creativecommons.org/licenses/by-sa/4.0") || normalized === "cc-by-sa";
+        if (!isCC0 && !isCCBY && !isCCBYSA) return null;
+        const shownBy = Array.isArray(record.isShownBy) ? record.isShownBy[0] : record.isShownBy;
+        const mediaUrl = shownBy?.id || shownBy;
+        const titleValue = Array.isArray(record.title) ? record.title[0] : record.title;
+        const creatorValue = Array.isArray(record.creator) ? record.creator[0] : record.creator;
+        const title = titleValue?.value || titleValue?.id || titleValue;
+        const creator = creatorValue?.value || creatorValue?.id || creatorValue;
+        return item({
+          id: uri, provider: "rijksmuseum", mediaType: "image", title: title || query,
+          url: mediaUrl, pageUrl: uri.replace("https://id.rijksmuseum.nl/", "https://www.rijksmuseum.nl/en/collection/"),
+          licenseName: isCC0 ? "CC0" : isCCBYSA ? "CC BY-SA 4.0" : "CC BY 4.0",
+          licenseUrl: rights.startsWith("http") ? rights : (isCC0 ? "https://creativecommons.org/publicdomain/zero/1.0/" : isCCBYSA ? "https://creativecommons.org/licenses/by-sa/4.0/" : "https://creativecommons.org/licenses/by/4.0/"),
+          creator, thumbnail: mediaUrl, attributionRequired: !isCC0
+        });
+      }));
+      return records.filter(Boolean);
+    },
     dpla: async ({query, mediaType, limit}) => {
       if (!dplaApiKey) throw new Error("DPLA_API_KEY_REQUIRED");
       const payload = await getJson(fetchImpl, queryUrl(DPLA + "/items", {
@@ -448,7 +483,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
         !Array.isArray(providers) || providers.length > 20) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
