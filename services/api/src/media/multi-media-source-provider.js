@@ -727,27 +727,28 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
       const searchHtml = await getText(fetchImpl, queryUrl(OPEN_IMAGES + "/media.en", {
         q: query, max: Math.min(limit * 5, 30), sf: "date", so: "down"
       }));
-      const ids = [...new Set([...searchHtml.matchAll(/href=["'](?:https?:\\/\\/openimages\\.eu)?\\/media\\/(\\d+)(?:\\/[^"'#]*)?["']/gi)]
+      const ids = [...new Set([...searchHtml.matchAll(/href=["'](?:https?:\/\/openimages\.eu)?\/media\/(\d+)(?:\/[^"'#]*)?["']/gi)]
         .map(match => match[1]))].slice(0, Math.min(limit * 5, 30));
       const results = [];
       for (const id of ids) {
         const pageUrl = OPEN_IMAGES + "/media/" + id;
         const html = await getText(fetchImpl, pageUrl);
-        const titleMatch = html.match(/<h[1-4][^>]*>([\\s\\S]*?)<\\/h[1-4]>/i);
-        const licenseMatch = html.match(/<a[^>]*href=["'](https?:\\/\\/creativecommons\\.org\\/[^"']+)["'][^>]*rel=["']license["'][^>]*>/i) ||
-          html.match(/<a[^>]*rel=["']license["'][^>]*href=["'](https?:\\/\\/creativecommons\\.org\\/[^"']+)["'][^>]*>/i);
+        const titleMatch = html.match(/<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/i);
+        const licenseMatch = html.match(/<a[^>]*href=["'](https?:\/\/creativecommons\.org\/[^"']+)["'][^>]*rel=["']license["'][^>]*>/i) ||
+          html.match(/<a[^>]*rel=["']license["'][^>]*href=["'](https?:\/\/creativecommons\.org\/[^"']+)["'][^>]*>/i);
         const license = openImagesLicense(licenseMatch?.[1]);
         if (!license) continue;
-        const sources = [...html.matchAll(/<source\\b([^>]*)>/gi)].map(match => {
+        const sources = [...html.matchAll(/<source\b([^>]*)>/gi)].map(match => {
           const attrs = match[1];
-          const src = attrs.match(/\\bsrc=["']([^"']+)["']/i)?.[1];
-          const type = attrs.match(/\\btype=["']([^"']+)["']/i)?.[1] || "";
+          const src = attrs.match(/\bsrc=["']([^"']+)["']/i)?.[1];
+          const type = attrs.match(/\btype=["']([^"']+)["']/i)?.[1] || "";
           return {src: decodeHtml(src), type};
-        }).filter(entry => entry.src && /^https:\\/\\//i.test(entry.src) && /video\\//i.test(entry.type));
+        }).filter(entry => entry.src && /^https:\/\//i.test(entry.src) && /video\//i.test(entry.type));
         const video = sources.find(entry => /webm/i.test(entry.type)) || sources[0];
         if (!video) continue;
-        const creatorMatch = html.match(/<a[^>]*property=["']cc:attributionName["'][^>]*>([\\s\\S]*?)<\\/a>/i);
-        const attributionUrlMatch = html.match(/<a[^>]*rel=["']cc:attributionURL["'][^>]*href=["']([^"']+)["']/i);
+        const creatorMatch = html.match(/<a[^>]*property=["']cc:attributionName["'][^>]*>([\s\S]*?)<\/a>/i);
+        const attributionUrlMatch = html.match(/<a[^>]*href=["']([^"']+)["'][^>]*rel=["']cc:attributionURL["']/i) ||
+          html.match(/<a[^>]*rel=["']cc:attributionURL["'][^>]*href=["']([^"']+)["']/i);
         const creator = htmlText(creatorMatch?.[1]) || "Creator not identified";
         const asset = item({
           id: "open-images:" + id, provider: "open-images",
