@@ -185,7 +185,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
             url: type === "video" ? file?.url : row.largeImageURL || row.webformatURL,
             pageUrl: row.pageURL, licenseName: "Pixabay Content License - verify current terms",
             licenseUrl: "https://pixabay.com/service/license-summary/", creator: row.user,
-            thumbnail: type === "video" ? row.picture_id ? "https://i.vimeocdn.com/video/" + row.picture_id + "_640x360.jpg" : null : row.previewURL,
+            thumbnail: type === "video" ? null : row.previewURL,
             durationSeconds: row.duration
           });
         }).filter(Boolean);
