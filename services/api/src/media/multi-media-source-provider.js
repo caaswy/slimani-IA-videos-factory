@@ -25,6 +25,17 @@ async function getJson(fetchImpl, url, headers = {}) {
   if (!response.ok) throw new Error("UPSTREAM_HTTP_" + response.status);
   return response.json();
 }
+function scoreResult(query, result) {
+  const tokens = value => new Set((String(value || "").toLocaleLowerCase().match(/[\\p{L}\\p{N}]+/gu) || []).filter(token => token.length > 2));
+  const wanted = tokens(query);
+  const title = tokens(result.title);
+  const shared = [...wanted].filter(token => title.has(token)).length;
+  const relevance = wanted.size ? shared / wanted.size : 0;
+  const rights = result.licenseName && result.licenseUrl ? 1 : result.licenseName ? 0.65 : 0;
+  const provenance = result.filePageUrl && result.provider ? 1 : 0;
+  const score = Math.round((relevance * 0.75 + rights * 0.15 + provenance * 0.10) * 100);
+  return {...result, relevanceScore: Math.round(relevance * 100), rightsMetadataScore: Math.round(rights * 100), rankingScore: score};
+}
 function queryUrl(base, params) {
   const url = new URL(base);
   for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
@@ -163,10 +174,10 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
       }
     });
     const statuses = await Promise.all(tasks);
-    const results = statuses.flatMap(row => row.results).slice(0, limit * 6);
+    const results = statuses.flatMap(row => row.results).map(result => scoreResult(query.trim(), result))\n      .sort((a, b) => b.rankingScore - a.rankingScore).slice(0, limit * 6);
     return {
       query: query.trim(), requestedMediaType: mediaType, providers: statuses.map(({provider, status, reason}) => ({provider, status, ...(reason ? {reason} : {})})),
-      results, reviewRequired: true, automaticAssetSelection: false,
+      results, reviewRequired: true, automaticAssetSelection: false,\n      rankingPolicy: "Scene-query relevance first, then item-level rights metadata and source provenance. Ranking is advisory; no asset is auto-selected.",
       notice: "Discovery only. Verify each asset's item-level licence, attribution, privacy, trademark and other restrictions before production. No paid fallback is enabled."
     };
   }
