@@ -727,6 +727,9 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
       const xml = await getText(fetchImpl, queryUrl("https://www.tib.eu/oai/public/repository/open", {
         verb: "ListRecords", metadataPrefix: "oai_dc"
       }));
+      if (!/<(?:[\w.-]+:)?OAI-PMH\b/i.test(xml) || /<!doctype\s+html|<html\b/i.test(xml)) {
+        throw new Error("TIB_OAI_ACCESS_BLOCKED_OR_NON_XML");
+      }
       if (/<(?:\w+:)?error\b/i.test(xml)) throw new Error("TIB_OAI_HARVEST_ERROR");
       const readFields = (record, field) => [...record.matchAll(new RegExp("<(?:[\\w.-]+:)?" + field + "(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?" + field + "\\s*>", "gi"))]
         .map(match => htmlText(match[1]));
