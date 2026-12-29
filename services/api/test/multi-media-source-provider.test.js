@@ -131,3 +131,65 @@ test("keeps only commercially reusable GBIF and iNaturalist media licences", asy
   assert.ok(result.results.some(row => row.provider === "gbif"));
   assert.ok(result.results.some(row => row.provider === "inaturalist"));
 });
+
+
+test("integrates Smithsonian CC0 image search and rejects non-CC0 media", async () => {
+  const provider = createMultiMediaSourceProvider({
+    smithsonianApiKey: "test-key",
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      assert.equal(parsed.hostname, "api.si.edu");
+      return response({response: {rows: [{
+        id: "edanmdm:nmnh_123",
+        content: {
+          descriptiveNonRepeating: {
+            record_link: "https://www.si.edu/object/nmnh_123",
+            usage: {access: "CC0"},
+            online_media: {media: [
+              {content: "https://ids.si.edu/openaccess/media/123.jpg", thumbnail: "https://ids.si.edu/thumb/123.jpg", usage: {access: "CC0"}},
+              {content: "https://ids.si.edu/restricted/456.jpg", usage: {access: "Usage conditions apply"}}
+            ]}
+          },
+          freetext: {title: [{content: "Wildlife specimen"}], name: [{content: "Museum photographer"}]}
+        }
+      }]}}); 
+    }
+  });
+  const result = await provider.searchAll({query:"wildlife",mediaType:"image",limit:2,providers:["smithsonian"]});
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"smithsonian-open-access");
+  assert.equal(result.results[0].licenseName.startsWith("CC0"),true);
+});
+
+test("requires Smithsonian API key without attempting paid or anonymous fallback", async () => {
+  const provider = createMultiMediaSourceProvider({fetchImpl: async () => { throw new Error("should not call"); }});
+  const result = await provider.searchAll({query:"science",mediaType:"image",limit:2,providers:["smithsonian"]});
+  assert.equal(result.providers[0].status,"unavailable");
+  assert.equal(result.providers[0].reason,"SMITHSONIAN_API_KEY_REQUIRED");
+});
+
+test("Internet Archive verifies item licence before returning a matching media file", async () => {
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      if (parsed.pathname === "/advancedsearch.php") return response({response:{docs:[
+        {identifier:"public-ocean",title:"Ocean footage",mediatype:"movies"},
+        {identifier:"restricted-ocean",title:"Restricted ocean footage",mediatype:"movies"}
+      ]}});
+      if (parsed.pathname === "/metadata/public-ocean") return response({
+        metadata:{identifier:"public-ocean",licenseurl:"https://creativecommons.org/licenses/by/4.0/",creator:"Archive creator"},
+        files:[{name:"ocean.mp4",source:"original",format:"MPEG4"}]
+      });
+      if (parsed.pathname === "/metadata/restricted-ocean") return response({
+        metadata:{identifier:"restricted-ocean",licenseurl:"https://rights.example/restricted"},
+        files:[{name:"restricted.mp4",source:"original",format:"MPEG4"}]
+      });
+      throw new Error("unexpected endpoint " + parsed.pathname);
+    }
+  });
+  const result = await provider.searchAll({query:"ocean",mediaType:"video",limit:3,providers:["internetArchive"]});
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"internet-archive");
+  assert.equal(result.results[0].licenseName,"https://creativecommons.org/licenses/by/4.0/");
+  assert.match(result.results[0].downloadUrl,/ocean\.mp4$/);
+});
