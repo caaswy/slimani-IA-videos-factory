@@ -419,7 +419,6 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
       return (payload.docs || []).map(record => {
         const source = record.sourceResource || {};
         const rights = String(record.rights || "");
-        const normalized = rights.toLowerCase();
         const normalizedRights = rights.toLowerCase();
         const isOpen = normalizedRights.includes("public domain") || normalizedRights.includes("cc0") || normalizedRights.includes("creativecommons.org/publicdomain/zero/") || normalizedRights.includes("creativecommons.org/licenses/by/") || normalizedRights.includes("creativecommons.org/licenses/by-sa/");
         if (!isOpen) return null;
@@ -432,6 +431,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         return item({
           id: record.id, provider: "digital-public-library-of-america", mediaType: inferredType,
           title: title || query, url: objectUrl, pageUrl: record.isShownAt || ("https://dp.la/item/" + record.id),
+          licenseName: rights,
           licenseUrl: rights.startsWith("https://") || rights.startsWith("http://") ? rights : null,
           creator, thumbnail: inferredType === "image" ? objectUrl : null
         });
