@@ -61,7 +61,6 @@ function alignSourceClauses(sourceText, translatedParts) {
   const groups = Array.from({ length: groupCount }, () => []);
   let clauseIndex = 0;
   let consumedSourceWeight = 0;
-  let consumedTargetWeight = 0;
 
   for (let groupIndex = 0; groupIndex < groupCount; groupIndex += 1) {
     const remainingGroups = groupCount - groupIndex;
@@ -75,7 +74,6 @@ function alignSourceClauses(sourceText, translatedParts) {
       consumedSourceWeight += clauseWeight;
       clauseIndex += 1;
     }
-    consumedTargetWeight += targetWeights[groupIndex];
   }
 
   while (clauseIndex < clauses.length) {
