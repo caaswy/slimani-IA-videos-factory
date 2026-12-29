@@ -722,6 +722,57 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         attributionRequired: false
       })).filter(Boolean);
     },
+    zenodo: async ({query, mediaType, limit}) => {
+      const payload = await getJson(fetchImpl, queryUrl("https://zenodo.org/api/records/", {
+        q: query, size: Math.min(limit * 4, 25), sort: "mostrecent"
+      }), {"user-agent": "SlimaniAIVideosFactory/1.0 (media discovery)"});
+      const hits = payload.hits?.hits || [];
+      const results = [];
+      const allowedLicenses = new Map([
+        ["cc0-1.0", {name:"CC0 1.0", url:"https://creativecommons.org/publicdomain/zero/1.0/"}],
+        ["cc-by-4.0", {name:"CC BY 4.0", url:"https://creativecommons.org/licenses/by/4.0/"}],
+        ["cc-by-sa-4.0", {name:"CC BY-SA 4.0", url:"https://creativecommons.org/licenses/by-sa/4.0/"}],
+        ["public-domain-mark", {name:"Public Domain Mark 1.0", url:"https://creativecommons.org/publicdomain/mark/1.0/"}]
+      ]);
+      for (const hit of hits) {
+        const metadata = hit.metadata || {};
+        if (metadata.access?.right !== "open") continue;
+        const licenseId = String(metadata.license?.id || "").toLowerCase();
+        const license = allowedLicenses.get(licenseId);
+        if (!license) continue;
+        const recordId = hit.id || hit.recid;
+        if (!recordId) continue;
+        const pageUrl = hit.links?.html || "https://zenodo.org/records/" + encodeURIComponent(recordId);
+        const creators = (metadata.creators || []).map(creator => creator.name).filter(Boolean).join(", ");
+        const files = hit.files || [];
+        for (const file of files) {
+          const key = String(file.key || file.filename || "");
+          const mime = String(file.type || file.mimetype || "").toLowerCase();
+          const isVideo = /^video\//.test(mime) || /\.(?:mp4|webm|mov|m4v|ogv)$/i.test(key);
+          const isImage = /^image\//.test(mime) || /\.(?:jpe?g|png|webp|tiff?|gif)$/i.test(key);
+          if (!isVideo && !isImage) continue;
+          if (mediaType !== "any" && mediaType !== (isVideo ? "video" : "image")) continue;
+          const downloadUrl = file.links?.download || file.links?.self;
+          if (!downloadUrl || !/^https:\/\//i.test(downloadUrl)) continue;
+          const asset = item({
+            id: "zenodo:" + recordId + ":" + key,
+            provider: "zenodo",
+            mediaType: isVideo ? "video" : "image",
+            title: metadata.title || key || query,
+            url: downloadUrl,
+            pageUrl,
+            licenseName: license.name,
+            licenseUrl: license.url,
+            creator: creators || "Creator not identified",
+            thumbnail: isImage ? downloadUrl : null,
+            attributionRequired: licenseId !== "cc0-1.0" && licenseId !== "public-domain-mark"
+          });
+          if (asset) results.push({...asset, attributionText: creators + " — " + pageUrl + " — " + license.name});
+          if (results.length >= limit) return results;
+        }
+      }
+      return results;
+    },
     openImages: async ({query, mediaType, limit}) => {
       if (mediaType === "image") return [];
       const searchHtml = await getText(fetchImpl, queryUrl(OPEN_IMAGES + "/media.en", {
