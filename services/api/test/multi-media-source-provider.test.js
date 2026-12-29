@@ -190,6 +190,7 @@ test("Internet Archive verifies item licence before returning a matching media f
   const result = await provider.searchAll({query:"ocean",mediaType:"video",limit:3,providers:["internetArchive"]});
   assert.equal(result.results.length,1);
   assert.equal(result.results[0].provider,"internet-archive");
-  assert.equal(result.results[0].licenseName,"https://creativecommons.org/licenses/by/4.0/");
+  assert.equal(result.results[0].licenseName,"CC BY 4.0");
+  assert.equal(result.results[0].licenseUrl,"https://creativecommons.org/licenses/by/4.0/");
   assert.match(result.results[0].downloadUrl,/ocean\.mp4$/);
 });
