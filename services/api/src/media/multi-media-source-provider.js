@@ -420,7 +420,8 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         const source = record.sourceResource || {};
         const rights = String(record.rights || "");
         const normalized = rights.toLowerCase();
-        const isOpen = /public domain|cc0|creativecommons\\.org\\/(?:publicdomain\\/zero|licenses\\/(?:by|by-sa)\\/)/i.test(rights);
+        const normalizedRights = rights.toLowerCase();
+        const isOpen = normalizedRights.includes("public domain") || normalizedRights.includes("cc0") || normalizedRights.includes("creativecommons.org/publicdomain/zero/") || normalizedRights.includes("creativecommons.org/licenses/by/") || normalizedRights.includes("creativecommons.org/licenses/by-sa/");
         if (!isOpen) return null;
         const objectUrl = typeof record.object === "string" ? record.object : record.object?.url;
         const format = String(source.type || "").toLowerCase() + " " + String(source.format || "").toLowerCase();
@@ -431,7 +432,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         return item({
           id: record.id, provider: "digital-public-library-of-america", mediaType: inferredType,
           title: title || query, url: objectUrl, pageUrl: record.isShownAt || ("https://dp.la/item/" + record.id),
-          licenseName: rights, licenseUrl: /^https?:\\/\\//i.test(rights) ? rights : null,
+          licenseUrl: rights.startsWith("https://") || rights.startsWith("http://") ? rights : null,
           creator, thumbnail: inferredType === "image" ? objectUrl : null
         });
       }).filter(Boolean);
