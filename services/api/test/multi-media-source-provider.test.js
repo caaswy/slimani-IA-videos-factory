@@ -330,3 +330,35 @@ test("accepts 21 provider requests after expanding the bounded fan-out to 25", a
     /INVALID_MEDIA_SEARCH_REQUEST/
   );
 });
+
+test("NASA GIBS searches its official layer catalogue and returns a WMS image with NASA attribution", async () => {
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      assert.equal(parsed.hostname, "gibs.earthdata.nasa.gov");
+      if (parsed.searchParams.get("REQUEST") === "GetCapabilities") {
+        return {ok:true, text:async()=>`<?xml version="1.0"?>
+          <WMS_Capabilities><Capability><Layer>
+            <Layer><Name>MODIS_Terra_CorrectedReflectance_TrueColor</Name><Title>True Color Earth Satellite Imagery</Title><Abstract>Daily earth observation imagery</Abstract></Layer>
+            <Layer><Name>VIIRS_NOAA20_Thermal_Anomalies_375m_All</Name><Title>Thermal Anomalies</Title><Abstract>Fire and heat observations</Abstract></Layer>
+          </Layer></Capability></WMS_Capabilities>`};
+      }
+      assert.equal(parsed.searchParams.get("REQUEST"),"GetMap");
+      return {ok:true, text:async()=>""};
+    }
+  });
+  const result = await provider.searchAll({query:"earth satellite imagery",mediaType:"image",limit:2,providers:["nasaGibs"]});
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"nasa-gibs");
+  assert.equal(result.results[0].mediaType,"image");
+  assert.match(result.results[0].downloadUrl,/REQUEST=GetMap/);
+  assert.equal(result.results[0].attributionRequired,true);
+  assert.match(result.results[0].licenseName,/NASA GIBS/);
+});
+
+test("NASA GIBS does not pretend to provide video footage", async () => {
+  const provider = createMultiMediaSourceProvider({fetchImpl:async()=>{throw new Error("must not fetch");}});
+  const result = await provider.searchAll({query:"earth satellite",mediaType:"video",limit:2,providers:["nasaGibs"]});
+  assert.equal(result.results.length,0);
+  assert.equal(result.providers[0].status,"ok");
+});
