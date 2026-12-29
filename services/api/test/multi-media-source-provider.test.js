@@ -61,7 +61,7 @@ test("isolates unavailable providers without losing successful source results", 
 test("rejects invalid requests and prevents unbounded provider fan-out", async () => {
   const provider = createMultiMediaSourceProvider();
   await assert.rejects(provider.searchAll({query: "x", limit: 3}), /INVALID_MEDIA_SEARCH_REQUEST/);
-  await assert.rejects(provider.searchAll({query: "valid query", limit: 3, providers: Array(19).fill("openverse")}), /INVALID_MEDIA_SEARCH_REQUEST/);
+  await assert.rejects(provider.searchAll({query: "valid query", limit: 3, providers: Array(21).fill("openverse")}), /INVALID_MEDIA_SEARCH_REQUEST/);
 });
 
 test("supports public-domain Art Institute records and Europeana open-reuse records", async () => {
@@ -238,4 +238,50 @@ test("NPS and DVIDS remain unavailable without keys and never use paid fallback"
   const provider = createMultiMediaSourceProvider({fetchImpl:async()=>{throw new Error("must not call");}});
   const result = await provider.searchAll({query:"nature",mediaType:"image",limit:2,providers:["nps","dvids"]});
   assert.deepEqual(result.providers.map(row=>row.reason),["NPS_API_KEY_REQUIRED","DVIDS_API_KEY_REQUIRED"]);
+});
+
+
+test("USGS NIMS discovers matching camera images and time-lapse videos", async () => {
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith("/cameras")) return response([{
+        camId:"river_cam",camName:"Chippewa River",siteId:"05366800",
+        smallDir:"https://images.example/720/",thumbDir:"https://images.example/thumb/",
+        tlDir:"https://images.example/timelapse/"
+      }]);
+      if (parsed.pathname.endsWith("/listFiles")) return response(["river_cam_latest.jpg"]);
+      throw new Error("unexpected NIMS endpoint");
+    }
+  });
+  const images = await provider.searchAll({query:"Chippewa River",mediaType:"image",limit:2,providers:["usgsNims"]});
+  assert.equal(images.results[0].downloadUrl,"https://images.example/720/river_cam_latest.jpg");
+  const videos = await provider.searchAll({query:"Chippewa River",mediaType:"video",limit:2,providers:["usgsNims"]});
+  assert.equal(videos.results[0].downloadUrl,"https://images.example/timelapse/river_cam_720.mp4");
+  assert.equal(videos.results[0].reviewRequired,true);
+});
+
+test("DPLA adapter requires a key and filters item-level open rights", async () => {
+  const provider = createMultiMediaSourceProvider({
+    dplaApiKey:"test-dpla-key",
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      assert.equal(parsed.hostname,"api.dp.la");
+      assert.equal(parsed.searchParams.get("api_key"),"test-dpla-key");
+      return response({docs:[
+        {id:"open-1",object:"https://media.example/photo.jpg",isShownAt:"https://library.example/item/1",rights:"http://creativecommons.org/publicdomain/zero/1.0/",sourceResource:{title:["Open archive photo"],type:"image"}},
+        {id:"closed-2",object:"https://media.example/closed.jpg",rights:"All rights reserved",sourceResource:{title:["Closed"],type:"image"}}
+      ]});
+    }
+  });
+  const result = await provider.searchAll({query:"archive photo",mediaType:"image",limit:2,providers:["dpla"]});
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"digital-public-library-of-america");
+  assert.equal(result.results[0].licenseName,"http://creativecommons.org/publicdomain/zero/1.0/");
+});
+
+test("DPLA remains unavailable without a key", async () => {
+  const provider = createMultiMediaSourceProvider({fetchImpl:async()=>{throw new Error("must not call");}});
+  const result = await provider.searchAll({query:"library",mediaType:"image",limit:2,providers:["dpla"]});
+  assert.equal(result.providers[0].reason,"DPLA_API_KEY_REQUIRED");
 });
