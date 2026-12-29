@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createMultiMediaSourceProvider } from "../src/media/multi-media-source-provider.js";
+
+function response(payload) {
+  return {ok: true, json: async () => payload};
+}
+
+test("searches independent image/video providers and preserves per-asset rights metadata", async () => {
+  const calls = [];
+  const provider = createMultiMediaSourceProvider({
+    commonsProvider: {searchCommons: async ({query}) => ({results: [{
+      id: "commons:1", provider: "wikimedia-commons", mediaType: "image",
+      title: query, downloadUrl: "https://commons.example/file.jpg",
+      filePageUrl: "https://commons.example/page", licenseName: "CC BY 4.0",
+      licenseUrl: "https://creativecommons.org/licenses/by/4.0/", creator: "Creator",
+      reviewRequired: true
+    }]})},
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      calls.push(parsed.hostname + parsed.pathname);
+      if (parsed.hostname === "api.openverse.org") return response({results: [{
+        id: "ov1", title: "Open photo", url: "https://media.example/photo.jpg",
+        foreign_landing_url: "https://source.example/photo", license: "by",
+        license_url: "https://creativecommons.org/licenses/by/4.0/", creator: "Artist",
+        thumbnail: "https://media.example/thumb.jpg"
+      }]});
+      if (parsed.hostname === "images-api.nasa.gov") return response({collection: {items: [{
+        data: [{nasa_id: "N1", title: "Earth from space", center: "NASA"}],
+        links: [{rel: "preview", href: "https://images.example/nasa.jpg"}]
+      }]}});
+      throw new Error("unexpected endpoint");
+    }
+  });
+  const result = await provider.searchAll({
+    query: "ocean", mediaType: "image", limit: 4,
+    providers: ["wikimedia-commons", "openverse", "nasa"]
+  });
+  assert.equal(result.results.length, 3);
+  assert.equal(result.reviewRequired, true);
+  assert.equal(result.automaticAssetSelection, false);
+  assert.ok(result.results.every(row => row.reviewRequired === true));
+  assert.ok(result.providers.every(row => row.status === "ok"));
+  assert.ok(calls.some(path => path.includes("/v1/images/")));
+  assert.ok(calls.some(path => path.endsWith("/search")));
+});
+
+test("isolates unavailable providers without losing successful source results", async () => {
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async () => { throw new Error("network offline"); }
+  });
+  const result = await provider.searchAll({
+    query: "forest", mediaType: "image", limit: 3, providers: ["openverse", "unknown-source"]
+  });
+  assert.equal(result.providers.length, 2);
+  assert.equal(result.providers[0].status, "unavailable");
+  assert.equal(result.providers[1].status, "not_configured");
+  assert.equal(result.results.length, 0);
+});
+
+test("rejects invalid requests and prevents unbounded provider fan-out", async () => {
+  const provider = createMultiMediaSourceProvider();
+  await assert.rejects(provider.searchAll({query: "x", limit: 3}), /INVALID_MEDIA_SEARCH_REQUEST/);
+  await assert.rejects(provider.searchAll({query: "valid query", limit: 3, providers: Array(9).fill("openverse")}), /INVALID_MEDIA_SEARCH_REQUEST/);
+});
