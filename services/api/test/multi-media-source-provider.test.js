@@ -607,3 +607,57 @@ test("PeerTube federation returns no images and rejects instances with no reusab
   assert.equal(result.providers[0].status,"ok");
   assert.equal(result.results.length,0);
 });
+
+
+test("BHL adapter returns only illustration pages from items explicitly marked public domain", async () => {
+  const calls = [];
+  const provider = createMultiMediaSourceProvider({
+    bhlApiKey: "test-key",
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      calls.push(parsed);
+      assert.equal(parsed.hostname, "www.biodiversitylibrary.org");
+      assert.equal(parsed.searchParams.get("format"), "json");
+      assert.equal(parsed.searchParams.get("apikey"), "test-key");
+      if (parsed.searchParams.get("op") === "PublicationSearch") {
+        assert.equal(parsed.searchParams.get("searchtype"), "F");
+        return response({Status:"ok",Result:[
+          {ItemID:"100",Title:"Birds of the World"},
+          {ItemID:"200",Title:"Restricted Bird Atlas"},
+          {ItemID:"300",Title:"Unclear Rights Birds"}
+        ]});
+      }
+      if (parsed.searchParams.get("op") === "GetItemMetadata") {
+        const id = parsed.searchParams.get("id");
+        const rights = id === "100" ? "NOT_IN_COPYRIGHT" : id === "200"
+          ? "In copyright. Digitized with permission" : "No known copyright restrictions";
+        return response({Status:"ok",Result:[{
+          ItemID:id, CopyrightStatus:rights, HoldingInstitution:"Natural History Library",
+          Pages:[
+            {PageID:id+"-1",PageUrl:"https://www.biodiversitylibrary.org/page/"+id+"-1",FullSizeImageUrl:"https://www.biodiversitylibrary.org/pageimage/"+id+"-1",ThumbnailUrl:"https://www.biodiversitylibrary.org/pagethumb/"+id+"-1",PageTypes:[{PageTypeName:"Illustration"}]},
+            {PageID:id+"-2",PageUrl:"https://www.biodiversitylibrary.org/page/"+id+"-2",FullSizeImageUrl:"https://www.biodiversitylibrary.org/pageimage/"+id+"-2",PageTypes:[{PageTypeName:"Text"}]}
+          ]
+        }]});
+      }
+      throw new Error("UNEXPECTED_BHL_ENDPOINT");
+    }
+  });
+  const result = await provider.searchAll({query:"birds",mediaType:"image",limit:5,providers:["bhl"]});
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"biodiversity-heritage-library");
+  assert.match(result.results[0].licenseName,/NOT_IN_COPYRIGHT/);
+  assert.equal(result.results[0].attributionRequired,true);
+  assert.match(result.results[0].downloadUrl,/pageimage/);
+  assert.equal(calls.length,4);
+});
+
+test("BHL adapter requires its free API key and never returns video", async () => {
+  const provider = createMultiMediaSourceProvider({fetchImpl:async()=>{throw new Error("must not fetch");}});
+  const missingKey = await provider.searchAll({query:"birds",mediaType:"image",limit:2,providers:["bhl"]});
+  assert.equal(missingKey.providers[0].status,"unavailable");
+  assert.equal(missingKey.providers[0].reason,"BHL_API_KEY_REQUIRED");
+  const video = await provider.searchAll({query:"birds",mediaType:"video",limit:2,providers:["bhl"]});
+  assert.equal(video.providers[0].status,"ok");
+  assert.equal(video.results.length,0);
+});
