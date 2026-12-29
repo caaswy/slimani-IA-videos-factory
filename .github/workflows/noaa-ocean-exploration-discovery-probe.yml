@@ -51,6 +51,12 @@ jobs:
           const mediaUrls = [...page.matchAll(/https?:\/\/[^"'\s<>]+?\.(?:mp4|mov)(?:\?[^"'\s<>]*)?/gi)].map(m=>m[0].replace(/&amp;/g,'&'));
           console.log('NOAA_OER_LANDING_MEDIA_URLS=' + JSON.stringify([...new Set(mediaUrls)].slice(0,30)));
           console.log('NOAA_OER_LANDING_SNIPPET=' + page.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').slice(0,3000));
+          for (const name of ['js/config.js','js/search/queryString.js','js/display/callapi.js','js/placeorder/fulfillorder.js']) {
+            const endpoint = new URL(name, pageResponse.url).href;
+            const sr = await fetch(endpoint);
+            const js = await sr.text();
+            console.log('NOAA_OER_CORE_SCRIPT=' + JSON.stringify({name,status:sr.status,content:js.slice(0,18000)}));
+          }
           const scripts = [...page.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)].map(m=>new URL(m[1], pageResponse.url).href);
           const interesting = page.split(/\r?\n/).filter(line=>/download|order|media|video|granule|rest api|api\/search/i.test(line)).slice(0,100);
           console.log('NOAA_OER_SCRIPT_URLS=' + JSON.stringify(scripts));
