@@ -101,3 +101,33 @@ test("requires explicit API keys for quota-managed free media APIs", async () =>
     "PEXELS_API_KEY_REQUIRED", "PIXABAY_API_KEY_REQUIRED", "FLICKR_API_KEY_REQUIRED"
   ]);
 });
+
+test("keeps only commercially reusable GBIF and iNaturalist media licences", async () => {
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      if (parsed.hostname === "api.gbif.org") return response({results: [{
+        key: 123, scientificName: "Panthera leo",
+        media: [
+          {identifier: "https://media.example/lion.jpg", type: "StillImage", license: "http://creativecommons.org/licenses/by/4.0/", creator: "Photographer"},
+          {identifier: "https://media.example/restricted.jpg", type: "StillImage", license: "http://creativecommons.org/licenses/by-nc/4.0/"}
+        ]
+      }]});
+      if (parsed.hostname === "api.inaturalist.org") return response({results: [{
+        id: 7, taxon: {name: "Panthera leo"}, user: {login: "observer"},
+        photos: [
+          {id: 1, url: "https://media.example/lion-inat.jpg", license_code: "cc-by"},
+          {id: 2, url: "https://media.example/nc.jpg", license_code: "cc-by-nc"}
+        ]
+      }]});
+      throw new Error("unexpected endpoint");
+    }
+  });
+  const result = await provider.searchAll({
+    query: "lion", mediaType: "image", limit: 4, providers: ["gbif", "inaturalist"]
+  });
+  assert.equal(result.results.length, 2);
+  assert.ok(result.results.every(row => !String(row.licenseName).includes("NC")));
+  assert.ok(result.results.some(row => row.provider === "gbif"));
+  assert.ok(result.results.some(row => row.provider === "inaturalist"));
+});
