@@ -532,3 +532,29 @@ test("Wellcome Collection adapter skips video requests and never infers missing 
   assert.equal(video.providers[0].status,"ok");
   assert.equal(video.results.length,0);
 });
+
+
+test("NGA Open Access adapter searches only pre-indexed item-level Open Access images", async () => {
+  const provider = createMultiMediaSourceProvider({
+    ngaIndex: [
+      {objectID:"123",uuid:"img-123",title:"The Great Wave",attribution:"Katsushika Hokusai",medium:"woodblock print",classification:"Print",displayDate:"1831",imageUrl:"https://media.nga.gov/iiif/example/full/1600,/0/default.jpg",thumbnailUrl:"https://media.nga.gov/iiif/example/full/200,/0/default.jpg",pageUrl:"https://www.nga.gov/content/ngaweb/collection/art-object-page.123.html"},
+      {objectID:"456",uuid:"img-456",title:"Unrelated portrait",attribution:"Unknown",imageUrl:"https://media.nga.gov/iiif/restricted/full/1600,/0/default.jpg",pageUrl:"https://www.nga.gov/content/ngaweb/collection/art-object-page.456.html"}
+    ],
+    fetchImpl: async () => { throw new Error("NGA search must use the locally refreshed index"); }
+  });
+  const result = await provider.searchAll({query:"Great Wave",mediaType:"image",limit:3,providers:["ngaOpenAccess"]});
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"national-gallery-of-art-open-access");
+  assert.equal(result.results[0].licenseUrl,"https://www.nga.gov/artworks/free-images-and-open-access");
+  assert.equal(result.results[0].attributionRequired,false);
+  assert.equal(result.results[0].reviewRequired,true);
+  assert.match(result.results[0].downloadUrl,/iiif\\/example/);
+});
+
+test("NGA Open Access adapter does not claim to provide video", async () => {
+  const provider = createMultiMediaSourceProvider({ngaIndex:[],fetchImpl:async()=>{throw new Error("must not fetch");}});
+  const result = await provider.searchAll({query:"painting",mediaType:"video",limit:2,providers:["ngaOpenAccess"]});
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,0);
+});
