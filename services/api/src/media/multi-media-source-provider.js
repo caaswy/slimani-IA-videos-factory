@@ -532,7 +532,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     },
     getty: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
-      const escapedQuery = query.replace(/\\/g, " ").replace(/"/g, "\\\"").slice(0, 160);
+      const escapedQuery = query.replace(/\\/g, " ").replace(/"/g, '\\"').slice(0, 160);
       const sparql = [
         "PREFIX crm: <http://www.cidoc-crm.org/cidoc-crm/>",
         "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>",
@@ -549,7 +549,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
       const assets = await Promise.all(candidates.map(async binding => {
         const objectUrl = binding.obj?.value;
         const imageUrl = binding.img?.value;
-        if (!objectUrl || !imageUrl || !/^https:\/\/media\\.getty\\.edu\/iiif\/image\//i.test(imageUrl)) return null;
+        if (!objectUrl || !imageUrl || !/^https:\/\/media\.getty\.edu\/iiif\/image\//i.test(imageUrl)) return null;
         const record = await getJson(fetchImpl, objectUrl, {accept: "application/ld+json, application/json"});
         const nodes = [];
         const visit = (value, depth = 0) => {
@@ -563,7 +563,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         const rights = imageRecord?.subject_to || imageRecord?.subjectTo || [];
         const isCC0 = rights.some(right =>
           (right.classified_as || right.classifiedAs || []).some(type =>
-            String(type.id || type["@id"] || "").replace(/\\/$/, "") === "https://creativecommons.org/publicdomain/zero/1.0"
+            String(type.id || type["@id"] || "").replace(/\/$/, "") === "https://creativecommons.org/publicdomain/zero/1.0"
           )
         );
         if (!isCC0) return null;
