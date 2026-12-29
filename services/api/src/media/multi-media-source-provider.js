@@ -8,6 +8,8 @@ const EUROPEANA = "https://api.europeana.eu/record/v2";
 const PEXELS = "https://api.pexels.com";
 const PIXABAY = "https://pixabay.com/api";
 const FLICKR = "https://www.flickr.com/services/rest/";
+const GBIF = "https://api.gbif.org/v1";
+const INAT = "https://api.inaturalist.org/v1";
 
 function safeText(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
@@ -216,6 +218,49 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         });
       }).filter(Boolean);
     },
+    gbif: async ({query, mediaType, limit}) => {
+      const types = mediaType === "any" ? ["StillImage", "MovingImage"] : [mediaType === "video" ? "MovingImage" : "StillImage"];
+      const responses = await Promise.all(types.map(async type => {
+        const payload = await getJson(fetchImpl, queryUrl(GBIF + "/occurrence/search", {
+          q: query, mediaType: type, limit
+        }), {"User-Agent": "SlimaniAIVideosFactory/0.1"});
+        return (payload.results || []).flatMap(row => (row.media || []).map(media => {
+          const license = String(media.license || "");
+          if (!/creativecommons.org\/(?:publicdomain\/zero|licenses\/by\/4\.0|licenses\/by-sa\/4\.0)/i.test(license)) return null;
+          const video = media.type === "MovingImage";
+          if (video !== (type === "MovingImage")) return null;
+          return item({
+            id: row.key + ":" + media.identifier, provider: "gbif", mediaType: video ? "video" : "image",
+            title: media.title || row.scientificName || query, url: media.identifier,
+            pageUrl: "https://www.gbif.org/occurrence/" + row.key,
+            licenseName: license.includes("publicdomain/zero") ? "CC0" : license.includes("by-sa") ? "CC BY-SA 4.0" : "CC BY 4.0",
+            licenseUrl: license, creator: media.creator || media.publisher, thumbnail: video ? null : media.identifier
+          });
+        })).filter(Boolean);
+      }));
+      return responses.flat();
+    },
+    inaturalist: async ({query, mediaType, limit}) => {
+      if (mediaType === "video") return [];
+      const payload = await getJson(fetchImpl, queryUrl(INAT + "/observations", {
+        q: query, photos: true, photo_license: "cc0,cc-by,cc-by-sa", per_page: limit
+      }));
+      const licenseMap = {
+        cc0: {name: "CC0", url: "https://creativecommons.org/publicdomain/zero/1.0/"},
+        "cc-by": {name: "CC BY", url: "https://creativecommons.org/licenses/by/4.0/"},
+        "cc-by-sa": {name: "CC BY-SA", url: "https://creativecommons.org/licenses/by-sa/4.0/"}
+      };
+      return (payload.results || []).flatMap(row => (row.photos || []).map(photo => {
+        const license = licenseMap[String(photo.license_code || "").toLowerCase()];
+        if (!license) return null;
+        return item({
+          id: photo.id, provider: "inaturalist", mediaType: "image", title: row.taxon?.name || query,
+          url: photo.url, pageUrl: "https://www.inaturalist.org/observations/" + row.id,
+          licenseName: license.name, licenseUrl: license.url, creator: row.user?.login,
+          thumbnail: photo.url, attributionRequired: license.name !== "CC0"
+        });
+      })).filter(Boolean);
+    },
     loc: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       const payload = await getJson(fetchImpl, queryUrl(LOC + "/photos/", {fo: "json", q: query, c: limit}));
@@ -227,10 +272,10 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
-        !Array.isArray(providers) || providers.length > 12) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
+        !Array.isArray(providers) || providers.length > 14) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
     const requested = [...new Set(providers)];
     const tasks = requested.map(async provider => {
       try {
