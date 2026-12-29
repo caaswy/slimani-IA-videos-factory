@@ -624,7 +624,7 @@ function renderProjects(projects) {
                   for (const item of items) {
                     const resultCard = element("div", "media-search-result");
                     resultCard.append(element("strong", "", item.title || "Untitled media"));
-                    resultCard.append(element("p", "muted", (item.provider || "source") + " · " + (item.mediaType || "media") + " · " + (item.licenseName || "Licence unavailable")));
+                    resultCard.append(element("p", "muted", (item.provider || "source") + " · " + (item.mediaType || "media") + " · relevance " + (item.relevanceScore ?? "n/a") + "% · " + (item.licenseName || "Licence unavailable")));
                     resultCard.append(element("p", "muted", "Creator: " + (item.creator || "Not identified") + (item.attributionRequired ? " · Attribution required" : "")));
                     const sourceLink = element("a", "text-link", "Open source file and licence details");
                     sourceLink.href = item.filePageUrl;
