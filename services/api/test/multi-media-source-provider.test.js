@@ -962,3 +962,48 @@ test("Antisepia reports missing API key without making an upstream request", asy
   assert.equal(result.providers[0].reason,"ANTISEPIA_API_KEY_REQUIRED");
   assert.equal(result.results.length,0);
 });
+
+
+test("TIB AV-Portal discovers scientific videos only when item-level Creative Commons rights and a video file are present", async () => {
+  const calls = [];
+  const xml = '<?xml version="1.0"?><OAI-PMH xmlns:dc="http://purl.org/dc/elements/1.1/"><ListRecords>' +
+    '<record><metadata><dc:title>Climate change laboratory experiment</dc:title><dc:creator>Research Institute</dc:creator><dc:description>Scientific video about climate systems and experiments.</dc:description><dc:identifier>https://av.tib.eu/media/12345</dc:identifier><dc:rights>https://creativecommons.org/licenses/by/4.0/</dc:rights></metadata></record>' +
+    '<record><metadata><dc:title>Climate change restricted lecture</dc:title><dc:creator>Private University</dc:creator><dc:description>Climate change lecture.</dc:description><dc:identifier>https://av.tib.eu/media/67890</dc:identifier><dc:rights>All rights reserved</dc:rights></metadata></record>' +
+    '<record><metadata><dc:title>Ocean ecology lecture</dc:title><dc:creator>Ocean Lab</dc:creator><dc:description>Marine science.</dc:description><dc:identifier>https://av.tib.eu/media/11111</dc:identifier><dc:rights>https://creativecommons.org/licenses/by/4.0/</dc:rights></metadata></record>' +
+    '</ListRecords></OAI-PMH>';
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      calls.push(parsed);
+      if (parsed.hostname === "www.tib.eu") {
+        assert.equal(parsed.pathname, "/oai/public/repository/open");
+        assert.equal(parsed.searchParams.get("verb"), "ListRecords");
+        assert.equal(parsed.searchParams.get("metadataPrefix"), "oai_dc");
+        return {ok:true, text:async()=>xml};
+      }
+      if (parsed.pathname === "/media/12345") return {ok:true,text:async()=>'<h1>Climate change laboratory experiment</h1><a rel="license" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a><video><source src="/media/12345/video.mp4" type="video/mp4"></video>'};
+      if (parsed.pathname === "/media/67890") return {ok:true,text:async()=>'<h1>Climate change restricted lecture</h1><video><source src="/media/67890/video.mp4" type="video/mp4"></video>'};
+      if (parsed.pathname === "/media/11111") return {ok:true,text:async()=>'<h1>Ocean ecology lecture</h1><a rel="license" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a><video><source src="/media/11111/video.mp4" type="video/mp4"></video>'};
+      throw new Error("unexpected URL " + url);
+    }
+  });
+  const result = await provider.searchAll({query:"climate change",mediaType:"video",limit:3,providers:["tibAvPortal"]});
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"tib-av-portal");
+  assert.equal(result.results[0].title,"Climate change laboratory experiment");
+  assert.equal(result.results[0].downloadUrl,"https://av.tib.eu/media/12345/video.mp4");
+  assert.equal(result.results[0].licenseName,"CC BY 4.0");
+  assert.equal(result.results[0].creator,"Research Institute");
+  assert.equal(result.results[0].attributionRequired,true);
+  assert.equal(calls.length,3);
+});
+
+test("TIB AV-Portal returns no assets for image-only searches", async () => {
+  let called = false;
+  const provider = createMultiMediaSourceProvider({fetchImpl:async()=>{called=true;throw new Error("unexpected");}});
+  const result = await provider.searchAll({query:"climate change",mediaType:"image",limit:2,providers:["tibAvPortal"]});
+  assert.equal(called,false);
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,0);
+});
