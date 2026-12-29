@@ -89,3 +89,15 @@ test("supports public-domain Art Institute records and Europeana open-reuse reco
   assert.ok(result.results.some(row => row.provider === "art-institute-chicago" && row.licenseName.includes("CC0")));
   assert.ok(result.results.some(row => row.provider === "europeana" && row.licenseUrl.includes("creativecommons.org")));
 });
+
+test("requires explicit API keys for quota-managed free media APIs", async () => {
+  const provider = createMultiMediaSourceProvider({fetchImpl: async () => response({})});
+  const result = await provider.searchAll({
+    query: "wildlife", mediaType: "image", limit: 2,
+    providers: ["pexels", "pixabay", "flickr"]
+  });
+  assert.ok(result.providers.every(row => row.status === "unavailable"));
+  assert.deepEqual(result.providers.map(row => row.reason), [
+    "PEXELS_API_KEY_REQUIRED", "PIXABAY_API_KEY_REQUIRED", "FLICKR_API_KEY_REQUIRED"
+  ]);
+});
