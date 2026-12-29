@@ -367,14 +367,14 @@ test("Rijksmuseum resolves image records and only returns explicit CC0 or CC BY 
 });
 
 
-test("accepts 21 provider requests after expanding the bounded fan-out to 30", async () => {
+test("accepts 21 provider requests with the 35-provider fan-out limit", async () => {
   const provider = createMultiMediaSourceProvider({fetchImpl: async () => { throw new Error("unexpected call"); }});
   const names = Array.from({length:21}, (_, index) => "future-provider-" + index);
   const result = await provider.searchAll({query:"wildlife",mediaType:"image",limit:1,providers:names});
   assert.equal(result.providers.length,21);
   assert.ok(result.providers.every(row => row.status === "not_configured"));
   await assert.rejects(
-    () => provider.searchAll({query:"wildlife",mediaType:"image",limit:1,providers:Array.from({length:31},(_,index)=>"provider-"+index)}),
+    () => provider.searchAll({query:"wildlife",mediaType:"image",limit:1,providers:Array.from({length:36},(_,index)=>"provider-"+index)}),
     /INVALID_MEDIA_SEARCH_REQUEST/
   );
 });
