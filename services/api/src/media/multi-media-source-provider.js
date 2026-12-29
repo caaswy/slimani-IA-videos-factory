@@ -783,6 +783,52 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
       }
       return results;
     },
+    cdcBroll: async ({query, mediaType, limit}) => {
+      if (mediaType === "image") return [];
+      const rootUrl = "https://www.cdc.gov/media/b-roll/index.html";
+      const rootResponse = await fetchImpl(rootUrl, {headers:{accept:"text/html"},signal:AbortSignal.timeout(18000)});
+      if (!rootResponse.ok) throw new Error("UPSTREAM_HTTP_" + rootResponse.status);
+      const rootHtml = await rootResponse.text();
+      const pageUrls = [rootUrl, ...[...rootHtml.matchAll(/href=["']([^"']*\/media\/media\/b-roll\/[^"']+\.html?)["']/gi)]
+        .map(match => new URL(decodeHtml(match[1]), rootUrl).toString())];
+      const uniquePages = [...new Set(pageUrls)].slice(0, 12);
+      const wanted = (query.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(token => token.length > 2);
+      const results = [];
+      for (const pageUrl of uniquePages) {
+        const response = pageUrl === rootUrl ? {ok:true,text:async()=>rootHtml} :
+          await fetchImpl(pageUrl, {headers:{accept:"text/html"},signal:AbortSignal.timeout(18000)});
+        if (!response.ok) continue;
+        const html = await response.text();
+        const pageText = htmlText(html);
+        const matched = wanted.length === 0 || wanted.some(token => pageText.toLocaleLowerCase().includes(token));
+        if (!matched) continue;
+        const heading = [...html.matchAll(/<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/gi)]
+          .map(match => htmlText(match[1])).filter(Boolean).slice(-1)[0] || pageText.slice(0,120);
+        for (const match of html.matchAll(/<a\b([^>]*?)href=["']([^"']+\.mp4(?:\?[^"']*)?)["']([^>]*)>([\s\S]*?)<\/a>/gi)) {
+          const mediaUrl = new URL(decodeHtml(match[2]), pageUrl).toString();
+          const host = new URL(mediaUrl).hostname.toLowerCase();
+          if (!["www.cdc.gov","cdc.gov","archive.cdc.gov","ftp.cdc.gov"].includes(host)) continue;
+          const context = htmlText(html.slice(Math.max(0, match.index - 1600), match.index));
+          const title = heading || context.slice(-180) || query;
+          const asset = item({
+            id:"cdc-b-roll:" + mediaUrl,
+            provider:"cdc-b-roll",
+            mediaType:"video",
+            title,
+            url:mediaUrl,
+            pageUrl,
+            licenseName:"U.S. Government public domain (CDC B-roll; verify any third-party elements and territorial use)",
+            licenseUrl:"https://www.cdc.gov/other/imagereuse.html",
+            creator:"Centers for Disease Control and Prevention",
+            thumbnail:null,
+            attributionRequired:true
+          });
+          if (asset) results.push({...asset,attributionText:"Source: CDC. This material does not imply CDC or U.S. Government endorsement."});
+          if (results.length >= limit) return results;
+        }
+      }
+      return results;
+    },
     noaaOceanExploration: async ({query, mediaType, limit}) => {
       if (mediaType === "image") return [];
       const body = {
@@ -1208,7 +1254,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation", "bhl", "nara", "openAerialMap", "openImages", "zenodo", "antisepia", "noaaOceanExploration"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation", "bhl", "nara", "openAerialMap", "openImages", "zenodo", "antisepia", "noaaOceanExploration", "cdcBroll"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
         !Array.isArray(providers) || providers.length > 35) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
