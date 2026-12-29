@@ -127,6 +127,16 @@ export const server = createServer(async (request, response) => {
       return json(response, 200, result);
     }
 
+    const sourceTextsRoute = /^\/api\/projects\/([0-9a-f-]{36})\/source-texts$/i.exec(url.pathname);
+    if (request.method === "GET" && sourceTextsRoute) {
+      if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
+      const identity = await supabaseAuth.authenticate(request);
+      const texts = await supabaseProjects.getSourceTexts({
+        userId: identity.id, accessToken: identity.accessToken, projectId: sourceTextsRoute[1]
+      });
+      return json(response, 200, { texts });
+    }
+
     const sourceVideoAnalysisRoute = /^\/api\/projects\/([0-9a-f-]{36})\/source-video\/analysis$/i.exec(url.pathname);
     if (sourceVideoAnalysisRoute && (request.method === "POST" || request.method === "GET")) {
       if (!supabaseAuth || !supabaseProjects) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
@@ -188,46 +198,33 @@ export const server = createServer(async (request, response) => {
       const analysis = await supabaseProjects.getSourceVideoAnalysis({
         userId: identity.id, accessToken: identity.accessToken, projectId: project.id
       });
-      if (!analysis || analysis.status !== "completed" || !analysis.transcript ||
+      if (!analysis || analysis.status !== "completed" ||
           !Array.isArray(analysis.frames) || analysis.frames.length < 2) {
         return json(response, 409, { error: "SOURCE_VIDEO_ANALYSIS_NOT_READY", analysisStatus: analysis?.status || "not_started",
-          notice: "Complete speech and visual analysis before creating the storyboard." });
+          notice: "Complete visual analysis of the source video before creating the storyboard." });
       }
-      let narration = analysis.transcript;
-      let dialogueSegments = analysis.dialogueSegments;
-      const detectedLanguage = String(analysis.detectedLanguage || "").toLowerCase();
-      if (detectedLanguage.startsWith("ar")) {
-        const translation = await supabaseProjects.getSourceVideoTranslation({
-          userId: identity.id, accessToken: identity.accessToken, projectId: project.id
-        });
-        if (!translation || translation.status !== "completed" || !translation.translatedText) {
-          return json(response, 409, { error: "ENGLISH_TRANSLATION_NOT_READY", translationStatus: translation?.status || "not_started",
-            notice: "Complete Arabic-to-English translation before creating an English narration storyboard." });
-        }
-        if (!Array.isArray(translation.translatedSegments) ||
-            translation.translatedSegments.length !== analysis.dialogueSegments.length ||
-            translation.translatedSegments.some((segment, index) =>
-              !segment || segment.speakerId !== analysis.dialogueSegments[index]?.speakerId ||
-              segment.startSeconds !== analysis.dialogueSegments[index]?.startSeconds ||
-              segment.endSeconds !== analysis.dialogueSegments[index]?.endSeconds ||
-              typeof segment.translatedText !== "string" || !segment.translatedText.trim())) {
-          return json(response, 409, { error: "SEGMENT_TRANSLATION_ALIGNMENT_INVALID",
-            notice: "Every dialogue segment must have a translation with the original speaker and exact timing before storyboard creation." });
-        }
-        dialogueSegments = translation.translatedSegments.map(segment => ({
-          ...segment, text: segment.translatedText, sourceText: segment.text
-        }));
-        narration = translation.translatedText;
-      } else if (!detectedLanguage.startsWith("en")) {
-        return json(response, 409, { error: "SOURCE_LANGUAGE_NOT_SUPPORTED_FOR_ENGLISH_STORYBOARD", detectedLanguage,
-          notice: "This first storyboard stage currently accepts English speech or Arabic speech with a completed English translation." });
+      const texts = await supabaseProjects.getSourceTexts({
+        userId: identity.id, accessToken: identity.accessToken, projectId: project.id
+      });
+      if (texts.original.text.trim().length < 20 || texts.translated.text.trim().length < 20) {
+        return json(response, 422, { error: "UPLOADED_TEXT_TOO_SHORT",
+          notice: "Both user-uploaded text files must contain at least 20 characters." });
       }
-      const plan = buildGroundedStoryboard({ title: project.title, durationSeconds: project.durationSeconds, narration, frames: analysis.frames });
+      if (texts.translated.language !== "en") {
+        return json(response, 409, { error: "TRANSLATED_LANGUAGE_NOT_SUPPORTED_FOR_CURRENT_STORYBOARD",
+          translatedLanguage: texts.translated.language,
+          notice: "The current storyboard storage supports English narration only. Your uploaded files remain unchanged; no automatic translation will be performed." });
+      }
+      const plan = buildGroundedStoryboard({
+        title: project.title, durationSeconds: project.durationSeconds,
+        narration: texts.translated.text, sourceText: texts.original.text, frames: analysis.frames
+      });
       const savedPlan = await supabaseProjects.saveProductionPlan({
-        userId: identity.id, accessToken: identity.accessToken, projectId: project.id, plan, analysis, dialogueSegments
+        userId: identity.id, accessToken: identity.accessToken, projectId: project.id,
+        plan, analysis, dialogueSegments: []
       });
       return json(response, 201, { plan: savedPlan,
-        notice: "Grounded storyboard draft created from the source transcript and every available scene reference. Review it before approval; no images or video have been generated yet." });
+        notice: "Storyboard draft created using your uploaded translated TXT as the narration and your uploaded original TXT as source-language context. No automatic translation or speech-transcript substitution was used; no images or video have been generated yet." });
     }
 
     const approveProductionPlanRoute = /^\/api\/projects\/([0-9a-f-]{36})\/plan\/([0-9a-f-]{36})\/approve$/i.exec(url.pathname);
