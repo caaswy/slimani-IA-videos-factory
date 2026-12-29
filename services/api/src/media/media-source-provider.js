@@ -1,5 +1,5 @@
 const COMMONS_API = "https://commons.wikimedia.org/w/api.php";
-const ALLOWED_LICENSE = /^(?:CC0|CC BY(?:-SA)?(?:\\s|$)|Public domain|PD(?:[-\\s]|$))/i;
+const ALLOWED_LICENSE = /^(?:CC0|CC BY(?:-SA)?(?:\s|$)|Public domain|PD(?:[-\s]|$))/i;
 const IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/tiff"]);
 const VIDEO_MIMES = new Set(["video/mp4", "video/webm", "video/ogg", "video/quicktime"]);
 
@@ -10,7 +10,7 @@ function cleanMetadata(value) {
     .replace(/&amp;/gi, "&")
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
-    .replace(/\\s+/g, " ")
+    .replace(/\s+/g, " ")
     .trim()
     .slice(0, 1200);
 }
