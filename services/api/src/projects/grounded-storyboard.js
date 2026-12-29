@@ -18,6 +18,66 @@ function distribute(items, count) {
   return groups;
 }
 
+function splitSourceClauses(text) {
+  const normalized = text.replace(/\\s+/g, " ").trim();
+  return normalized.split(/(?<=[.!?؟。،,;؛])\\s+/u).map(part => part.trim()).filter(Boolean);
+}
+
+function tokenWeight(text) {
+  return (String(text || "").match(/[\\p{L}\\p{N}]+/gu) || []).length;
+}
+
+/**
+ * Align source-language clauses to translated narration groups in order.
+ * This is a proportional, chronological heuristic, not semantic translation.
+ * Every source clause is retained exactly once and in its original order.
+ */
+function alignSourceClauses(sourceText, translatedParts) {
+  const clauses = splitSourceClauses(sourceText);
+  const groupCount = translatedParts.length;
+  if (clauses.length < groupCount) {
+    return distribute(splitSentences(sourceText), groupCount).map(group => group.join(" ").trim());
+  }
+
+  const sourceWeights = clauses.map(tokenWeight);
+  const targetWeights = translatedParts.map(tokenWeight);
+  const sourcePrefix = [0];
+  const targetPrefix = [0];
+  sourceWeights.forEach(weight => sourcePrefix.push(sourcePrefix.at(-1) + weight));
+  targetWeights.forEach(weight => targetPrefix.push(targetPrefix.at(-1) + weight));
+  const sourceTotal = Math.max(1, sourcePrefix.at(-1));
+  const targetTotal = Math.max(1, targetPrefix.at(-1));
+  const memo = new Map();
+
+  function chooseBoundary(groupIndex, startClause) {
+    if (groupIndex === groupCount - 1) return clauses.length;
+    const key = `${groupIndex}:${startClause}`;
+    if (memo.has(key)) return memo.get(key);
+    const minEnd = startClause + 1;
+    const maxEnd = clauses.length - (groupCount - groupIndex - 1);
+    const targetProgress = targetPrefix[groupIndex + 1] / targetTotal;
+    let best = null;
+    for (let end = minEnd; end <= maxEnd; end += 1) {
+      const sourceProgress = sourcePrefix[end] / sourceTotal;
+      const localCost = (sourceProgress - targetProgress) ** 2;
+      const next = chooseBoundary(groupIndex + 1, end);
+      const cost = localCost + next.cost;
+      if (!best || cost < best.cost) best = { cost, end };
+    }
+    memo.set(key, best);
+    return best;
+  }
+
+  const groups = [];
+  let start = 0;
+  for (let groupIndex = 0; groupIndex < groupCount; groupIndex += 1) {
+    const end = chooseBoundary(groupIndex, start).end;
+    groups.push(clauses.slice(start, end).join(" ").trim());
+    start = end;
+  }
+  return groups;
+}
+
 function safeCaption(value) {
   return String(value || "").replace(/\\s+/g, " ").trim().slice(0, 280);
 }
@@ -72,9 +132,7 @@ export function buildGroundedStoryboard({
   const translatedParts = translatedSentences.length >= sceneCount
     ? distribute(translatedSentences, sceneCount).map(group => group.join(" ").trim())
     : distribute(narration.trim().split(/\\s+/), sceneCount).map(group => group.join(" ").trim());
-  const originalParts = originalSentences.length >= sceneCount
-    ? distribute(originalSentences, sceneCount).map(group => group.join(" ").trim())
-    : distribute(sourceText.trim().split(/\\s+/), sceneCount).map(group => group.join(" ").trim());
+  const originalParts = alignSourceClauses(sourceText, translatedParts);
   const sceneDuration = durationSeconds / sceneCount;
   const overallVisualStyle = safeCaption(visualSummary) || "Use only the visual style evidenced by the analysed source frames; do not invent a different style.";
 
@@ -89,7 +147,8 @@ export function buildGroundedStoryboard({
       "The uploaded source video is analysis/reference material only. Never copy, trace, recreate pixel-for-pixel, crop, or reuse its footage.",
       "Preserve the subjects, actions, settings, relevant objects, and visual mood evidenced by these source frames.",
       `Overall visual characteristics observed in the source video: ${overallVisualStyle}`,
-      "Use the translated TXT narration for this scene and the original-language TXT context together; do not illustrate unrelated words or invent events.",
+      "Use the translated TXT narration for this scene and the corresponding original-language TXT context together; do not illustrate unrelated words or invent events.",
+      "The original-to-translated segment pairing is chronological and proportional, not semantically verified; flag any mismatch for human review.",
       "When the visual references do not establish a detail, keep it neutral rather than guessing.",
       "Do not add captions, subtitles, logos, watermarks, borders, collages, split screens, unrelated characters, or props.",
       ...captions,
@@ -107,10 +166,19 @@ export function buildGroundedStoryboard({
       sourceTextContext: originalContext,
       sourceTextLanguage,
       translatedTextLanguage,
+      sourceTextAlignment: {
+        method: "chronological-proportional-clause-alignment",
+        reviewRequired: true,
+        note: "Original-language clauses are grouped in order by relative text length against the translated narration. This is a heuristic, not semantic bilingual alignment; review the paired segments before approval."
+      },
       visualPrompt,
       sourceSceneIndices: group.map(ref => ref.sceneIndex),
       sourceTimestampsSeconds: group.map(ref => ref.timestampSeconds),
       evidenceAlignment: alignment,
+      sourceTextAlignment: {
+        method: "chronological-proportional-clause-alignment",
+        reviewRequired: true
+      },
       matchingGuidance: alignment.reviewRequired
         ? "Chronology and both uploaded texts are preserved, but the frame captions share no clear keywords with this translated text segment; require review rather than inventing a match."
         : `Visual references share these content keywords with the translated text segment: ${alignment.sharedKeywords.join(", ")}. Preserve the original text context and source-frame chronology.`
