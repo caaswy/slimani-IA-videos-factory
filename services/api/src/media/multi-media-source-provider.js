@@ -81,7 +81,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     internetArchive: async ({query, mediaType, limit}) => {
       const mediaTypes = mediaType === "any" ? ["image", "movies"] : [mediaType === "video" ? "movies" : "image"];
       const responses = await Promise.all(mediaTypes.map(async type => {
-        const searchQuery = "(" + query.replace(/[+&|!(){}\\[\\]^"~*?:\\\\]/g, " ") + ") AND mediatype:" + type;
+        const searchQuery = "(" + query.replace(/[^\\p{L}\\p{N}\\s-]/gu, " ") + ") AND mediatype:" + type;
         const payload = await getJson(fetchImpl, queryUrl(INTERNET_ARCHIVE + "/advancedsearch.php", {
           q: searchQuery, output: "json", rows: limit,
           "fl[]": "identifier,title,creator,licenseurl,mediatype"
