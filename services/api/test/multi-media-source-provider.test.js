@@ -6,6 +6,54 @@ function response(payload) {
   return {ok: true, json: async () => payload};
 }
 
+test("ESO TAP adapter returns only public reduced image previews with CC BY 4.0 provenance", async () => {
+  const calls = [];
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      calls.push(parsed);
+      if (parsed.hostname === "archive.eso.org" && parsed.pathname === "/tap_obs/sync") {
+        assert.equal(parsed.searchParams.get("REQUEST"), "doQuery");
+        assert.match(parsed.searchParams.get("QUERY"), /data_rights='public'/);
+        assert.match(parsed.searchParams.get("QUERY"), /dataproduct_type='image'/);
+        return response({metadata:[
+          {name:"obs_publisher_did"},{name:"obs_id"},{name:"obs_title"},{name:"obs_collection"},
+          {name:"access_url"},{name:"dataproduct_type"},{name:"calib_level"},{name:"data_rights"},
+          {name:"s_ra"},{name:"s_dec"},{name:"t_min"},{name:"t_max"},{name:"dp_id"},{name:"publication_date"}
+        ],data:[
+          ["ivo://eso.org/ID?ADP.1","ADP.1","Deep field galaxy image","ESO-PUBLIC",
+           "https://archive.eso.org/datalink/links?ID=ivo://eso.org/ID?ADP.1","image",3,"public",
+           12.3,-45.6,60000,60001,"ADP.1","2025-01-01"],
+          ["ivo://eso.org/ID?ADP.2","ADP.2","Private image","ESO","https://archive.eso.org/datalink/links?ID=ADP.2","image",3,"proprietary",
+           12.3,-45.6,60000,60001,"ADP.2","2025-01-01"],
+          ["ivo://eso.org/ID?ADP.3","ADP.3","Galaxy spectrum","ESO","https://archive.eso.org/datalink/links?ID=ADP.3","spectrum",3,"public",
+           12.3,-45.6,60000,60001,"ADP.3","2025-01-01"]
+        ]});
+      }
+      if (parsed.pathname === "/datalink/links") return response({links:[
+        {semantics:"#this",content_type:"application/fits",access_url:"https://archive.eso.org/files/science.fits"},
+        {semantics:"#preview",content_type:"image/jpeg",access_url:"https://archive.eso.org/previews/ADP.1.jpg"}
+      ]});
+      throw new Error("unexpected ESO endpoint " + parsed.href);
+    }
+  });
+  const result = await provider.searchAll({query:"deep field",mediaType:"image",limit:3,providers:["eso"]});
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"eso-archive");
+  assert.equal(result.results[0].downloadUrl,"https://archive.eso.org/previews/ADP.1.jpg");
+  assert.equal(result.results[0].licenseName,"Creative Commons Attribution 4.0 International (ESO Data Access Policy)");
+  assert.equal(result.results[0].attributionRequired,true);
+  assert.equal(calls.length,2);
+});
+
+test("ESO adapter never returns spectra or videos as scene images", async () => {
+  const provider = createMultiMediaSourceProvider({fetchImpl:async()=>{throw new Error("must not fetch");}});
+  const result = await provider.searchAll({query:"galaxy",mediaType:"video",limit:2,providers:["eso"]});
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,0);
+});
+
 test("searches independent image/video providers and preserves per-asset rights metadata", async () => {
   const calls = [];
   const provider = createMultiMediaSourceProvider({
