@@ -1,0 +1,125 @@
+const OPENVERSE = "https://api.openverse.org/v1";
+const NASA = "https://images-api.nasa.gov";
+const MET = "https://collectionapi.metmuseum.org/public/collection";
+const CLEVELAND = "https://openaccess-api.clevelandart.org/api";
+const LOC = "https://www.loc.gov";
+
+function safeText(value) {
+  return String(value || "").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 1000);
+}
+function item({id, provider, mediaType, title, url, pageUrl, licenseName, licenseUrl, creator, thumbnail, durationSeconds = null}) {
+  if (!url || !pageUrl) return null;
+  return {
+    id: String(id || pageUrl), provider, mediaType, title: safeText(title) || "Untitled media",
+    downloadUrl: url, previewUrl: thumbnail || (mediaType === "image" ? url : null),
+    filePageUrl: pageUrl, licenseName: safeText(licenseName) || "Rights not stated by API",
+    licenseUrl: licenseUrl || null, creator: safeText(creator) || "Creator not identified",
+    attributionRequired: true, durationSeconds, reuseStatus: licenseName ? "license-metadata-found-review-required" : "rights-review-required",
+    reviewRequired: true
+  };
+}
+async function getJson(fetchImpl, url, headers = {}) {
+  const response = await fetchImpl(url, {headers: {accept: "application/json", ...headers}, signal: AbortSignal.timeout(18000)});
+  if (!response.ok) throw new Error("UPSTREAM_HTTP_" + response.status);
+  return response.json();
+}
+function queryUrl(base, params) {
+  const url = new URL(base);
+  for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
+  return url.toString();
+}
+
+export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider} = {}) {
+  if (typeof fetchImpl !== "function") throw new Error("INVALID_MEDIA_SOURCE_CONFIGURATION");
+  const searchers = {
+    openverse: async ({query, mediaType, limit}) => {
+      const types = mediaType === "video" ? ["videos"] : mediaType === "image" ? ["images"] : ["images", "videos"];
+      const responses = await Promise.all(types.map(async type => {
+        const payload = await getJson(fetchImpl, queryUrl(OPENVERSE + "/" + type + "/", {q: query, page_size: limit}));
+        return (payload.results || []).map(row => item({
+          id: row.id, provider: "openverse", mediaType: type === "images" ? "image" : "video",
+          title: row.title, url: row.url, pageUrl: row.foreign_landing_url || row.detail_url,
+          licenseName: row.license, licenseUrl: row.license_url, creator: row.creator,
+          thumbnail: row.thumbnail
+        })).filter(Boolean);
+      }));
+      return responses.flat();
+    },
+    nasa: async ({query, mediaType, limit}) => {
+      const types = mediaType === "any" ? ["image", "video"] : [mediaType];
+      const responses = await Promise.all(types.map(async type => {
+        const payload = await getJson(fetchImpl, queryUrl(NASA + "/search", {q: query, media_type: type, page_size: limit}));
+        return (payload.collection?.items || []).map(row => {
+          const data = row.data?.[0] || {};
+          const link = (row.links || []).find(entry => entry.rel === "preview")?.href;
+          const assetUrl = type === "image" ? link : row.href;
+          return item({
+            id: data.nasa_id, provider: "nasa-images", mediaType: type, title: data.title,
+            url: assetUrl, pageUrl: "https://images.nasa.gov/details/" + encodeURIComponent(data.nasa_id || ""),
+            licenseName: "NASA media usage policy - verify item restrictions", licenseUrl: "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            creator: data.photographer || data.center, thumbnail: link
+          });
+        }).filter(Boolean);
+      }));
+      return responses.flat();
+    },
+    met: async ({query, mediaType, limit}) => {
+      if (mediaType === "video") return [];
+      const payload = await getJson(fetchImpl, queryUrl(MET + "/v1.1/search", {q: query, hasImages: true, isPublicDomain: true, limit}));
+      const ids = (payload.objectIDs || []).slice(0, limit);
+      const objects = await Promise.all(ids.map(id => getJson(fetchImpl, MET + "/v1/objects/" + id)));
+      return objects.filter(row => row.isPublicDomain && row.primaryImage).map(row => item({
+        id: row.objectID, provider: "met-museum", mediaType: "image", title: row.title,
+        url: row.primaryImage, pageUrl: row.objectURL, licenseName: "CC0 / public domain (verify object record)",
+        licenseUrl: "https://www.metmuseum.org/hubs/open-access", creator: row.artistDisplayName, thumbnail: row.primaryImageSmall
+      })).filter(Boolean);
+    },
+    cleveland: async ({query, mediaType, limit}) => {
+      if (mediaType === "video") return [];
+      const payload = await getJson(fetchImpl, queryUrl(CLEVELAND + "/artworks/", {q: query, has_image: 1, cc0: 1, limit}));
+      return (payload.data || []).filter(row => row.share_license_status === "CC0" && row.images?.web?.url).map(row => item({
+        id: row.id, provider: "cleveland-museum", mediaType: "image", title: row.title,
+        url: row.images.web.url, pageUrl: row.url, licenseName: "CC0", licenseUrl: "https://www.clevelandart.org/open-access",
+        creator: row.creators?.map(creator => creator.description).join(", "), thumbnail: row.images.web.url
+      })).filter(Boolean);
+    },
+    loc: async ({query, mediaType, limit}) => {
+      if (mediaType === "video") return [];
+      const payload = await getJson(fetchImpl, queryUrl(LOC + "/photos/", {fo: "json", q: query, c: limit}));
+      return (payload.results || []).filter(row => row.image_url?.length).map(row => item({
+        id: row.id, provider: "library-of-congress", mediaType: "image", title: row.title,
+        url: row.image_url[0], pageUrl: row.url, licenseName: row.rights || "Rights advisory - item-level review required",
+        licenseUrl: row.rights_url, creator: row.contributor, thumbnail: row.image_url[0]
+      })).filter(Boolean);
+    }
+  };
+
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc"]}) {
+    if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
+        !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
+        !Array.isArray(providers) || providers.length > 8) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
+    const requested = [...new Set(providers)];
+    const tasks = requested.map(async provider => {
+      try {
+        if (provider === "wikimedia-commons") {
+          if (!commonsProvider) throw new Error("PROVIDER_NOT_CONFIGURED");
+          const result = await commonsProvider.searchCommons({query, mediaType, limit});
+          return {provider, status: "ok", results: result.results};
+        }
+        const search = searchers[provider];
+        if (!search) return {provider, status: "not_configured", results: []};
+        return {provider, status: "ok", results: await search({query: query.trim(), mediaType, limit})};
+      } catch (error) {
+        return {provider, status: "unavailable", reason: /^[A-Z0-9_]+$/.test(error?.message || "") ? error.message : "SOURCE_UNAVAILABLE", results: []};
+      }
+    });
+    const statuses = await Promise.all(tasks);
+    const results = statuses.flatMap(row => row.results).slice(0, limit * 6);
+    return {
+      query: query.trim(), requestedMediaType: mediaType, providers: statuses.map(({provider, status, reason}) => ({provider, status, ...(reason ? {reason} : {})})),
+      results, reviewRequired: true, automaticAssetSelection: false,
+      notice: "Discovery only. Verify each asset's item-level licence, attribution, privacy, trademark and other restrictions before production. No paid fallback is enabled."
+    };
+  }
+  return Object.freeze({searchAll});
+}
