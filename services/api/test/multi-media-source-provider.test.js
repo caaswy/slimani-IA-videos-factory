@@ -285,3 +285,35 @@ test("DPLA remains unavailable without a key", async () => {
   const result = await provider.searchAll({query:"library",mediaType:"image",limit:2,providers:["dpla"]});
   assert.equal(result.providers[0].reason,"DPLA_API_KEY_REQUIRED");
 });
+
+test("Rijksmuseum resolves image records and only returns explicit CC0 or CC BY rights", async () => {
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      if (parsed.hostname !== "data.rijksmuseum.nl") throw new Error("unexpected host");
+      if (parsed.pathname === "/search/collection") return response({orderedItems:[
+        {id:"https://id.rijksmuseum.nl/200100988"},
+        {id:"https://id.rijksmuseum.nl/200100989"}
+      ]});
+      if (parsed.pathname === "/200100988") return response({
+        title:[{value:"The Night Watch"}], creator:[{value:"Rembrandt"}],
+        isShownBy:{id:"https://images.example/night-watch.jpg"},
+        rights:{id:"http://creativecommons.org/publicdomain/zero/1.0/"}
+      });
+      if (parsed.pathname === "/200100989") return response({
+        title:[{value:"Restricted painting"}],
+        isShownBy:{id:"https://images.example/restricted.jpg"},
+        rights:{id:"https://rights.example/restricted"}
+      });
+      throw new Error("unexpected path " + parsed.pathname);
+    }
+  });
+  const result = await provider.searchAll({
+    query:"night watch", mediaType:"image", limit:3, providers:["rijksmuseum"]
+  });
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"rijksmuseum");
+  assert.equal(result.results[0].licenseName,"CC0");
+  assert.equal(result.results[0].downloadUrl,"https://images.example/night-watch.jpg");
+  assert.equal(result.results[0].attributionRequired,false);
+});
