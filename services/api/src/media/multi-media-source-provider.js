@@ -437,7 +437,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         const creator = creatorValue?.value || creatorValue?.id || creatorValue;
         return item({
           id: uri, provider: "rijksmuseum", mediaType: "image", title: title || query,
-          url: mediaUrl, pageUrl: uri.replace("https://id.rijksmuseum.nl/", "https://www.rijksmuseum.nl/en/collection/"),
+          url: mediaUrl, pageUrl: uri,
           licenseName: isCC0 ? "CC0" : isCCBYSA ? "CC BY-SA 4.0" : "CC BY 4.0",
           licenseUrl: rights.startsWith("http") ? rights : (isCC0 ? "https://creativecommons.org/publicdomain/zero/1.0/" : isCCBYSA ? "https://creativecommons.org/licenses/by-sa/4.0/" : "https://creativecommons.org/licenses/by/4.0/"),
           creator, thumbnail: mediaUrl, attributionRequired: !isCC0
