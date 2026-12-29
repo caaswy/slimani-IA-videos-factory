@@ -13,6 +13,7 @@ test("grounded storyboard preserves all source references and narration", () => 
     title: "Market story",
     durationSeconds: 60,
     narration,
+    sourceText: "The original source-language text explains the same market story. It describes the people and the stalls.",
     frames
   });
 
@@ -22,7 +23,8 @@ test("grounded storyboard preserves all source references and narration", () => 
   assert.equal(plan.scenes.map(scene => scene.narrationPurpose).join(" "), narration);
   assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("Generate one original 16:9 cinematic documentary-style still image")));
   assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("Source scene")));
-  assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("Narration context for this scene:")));
+  assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("Narration context from the user's translated TXT for this scene:")));
+  assert.ok(plan.scenes.every(scene => typeof scene.sourceTextContext === "string" && scene.sourceTextContext.length > 0));
   assert.equal(plan.sourceVideoUsed, false);
 });
 
@@ -31,6 +33,7 @@ test("grounded storyboard rejects missing visual evidence", () => {
     title: "No frames",
     durationSeconds: 60,
     narration: "This is a sufficiently long English narration.",
+    sourceText: "This is the original user-provided source text.",
     frames: []
   }), /GROUNDED_STORYBOARD_INPUT_INVALID/);
 });
