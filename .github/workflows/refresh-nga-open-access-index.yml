@@ -27,11 +27,30 @@ jobs:
           python-version: "3.12"
       - name: Build rights-filtered index from official NGA CSV files
         run: python services/api/scripts/build-nga-open-access-index.py
+      - name: Verify generated NGA index and download an Open Access image
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+          import { gunzipSync } from "node:zlib";
+          const compressed = await readFile("services/api/src/media/data/nga-open-access-index.json.gz");
+          const records = JSON.parse(gunzipSync(compressed).toString("utf8"));
+          if (!Array.isArray(records) || records.length < 1000) throw new Error("NGA_INDEX_INVALID");
+          const record = records.find(item => item.imageUrl && item.pageUrl);
+          if (!record) throw new Error("NGA_INDEX_HAS_NO_IMAGE_URLS");
+          const response = await fetch(record.imageUrl, {signal: AbortSignal.timeout(60000)});
+          const type = response.headers.get("content-type") || "";
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          if (!response.ok || !type.toLowerCase().includes("image/") || bytes.length < 1000) {
+            throw new Error("NGA_IMAGE_DOWNLOAD_INVALID status=" + response.status + " type=" + type + " bytes=" + bytes.length);
+          }
+          console.log("NGA_INDEX_OK records=" + records.length);
+          console.log("NGA_IMAGE_OK title=" + record.title + " type=" + type + " bytes=" + bytes.length);
+          NODE
       - name: Commit refreshed compressed index
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add services/api/src/media/data/nga-open-access-index.json.gz
+          git add -f services/api/src/media/data/nga-open-access-index.json.gz
           if git diff --cached --quiet; then
             echo "NGA_INDEX_UNCHANGED"
           else
