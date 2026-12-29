@@ -31,6 +31,13 @@ jobs:
           node --input-type=module <<'NODE'
           import { createMultiMediaSourceProvider } from "./services/api/src/media/multi-media-source-provider.js";
           const provider = createMultiMediaSourceProvider();
+          const rawResponse = await fetch("https://api.imagery.hotosm.org/stac/search?collections=openaerialmap&limit=5");
+          if (!rawResponse.ok) throw new Error("OPEN_AERIAL_MAP_RAW_SEARCH_HTTP_" + rawResponse.status);
+          const raw = await rawResponse.json();
+          console.log("OPEN_AERIAL_MAP_RAW_FEATURES=" + (raw.features?.length || 0));
+          for (const feature of (raw.features || []).slice(0, 5)) {
+            console.log("OPEN_AERIAL_MAP_SAMPLE " + JSON.stringify({id:feature.id,collection:feature.collection,license:feature.license,propertyLicense:feature.properties?.license,title:feature.properties?.title,assets:Object.keys(feature.assets || {})}));
+          }
           const result = await provider.searchAll({
             query: "forest",
             mediaType: "image",
