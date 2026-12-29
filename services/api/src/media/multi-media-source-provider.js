@@ -26,7 +26,7 @@ async function getJson(fetchImpl, url, headers = {}) {
   return response.json();
 }
 function scoreResult(query, result) {
-  const tokens = value => new Set((String(value || "").toLocaleLowerCase().match(/[\\p{L}\\p{N}]+/gu) || []).filter(token => token.length > 2));
+  const tokens = value => new Set((String(value || "").toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(token => token.length > 2));
   const wanted = tokens(query);
   const title = tokens(result.title);
   const shared = [...wanted].filter(token => title.has(token)).length;
