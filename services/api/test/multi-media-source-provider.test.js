@@ -63,3 +63,29 @@ test("rejects invalid requests and prevents unbounded provider fan-out", async (
   await assert.rejects(provider.searchAll({query: "x", limit: 3}), /INVALID_MEDIA_SEARCH_REQUEST/);
   await assert.rejects(provider.searchAll({query: "valid query", limit: 3, providers: Array(9).fill("openverse")}), /INVALID_MEDIA_SEARCH_REQUEST/);
 });
+
+test("supports public-domain Art Institute records and Europeana open-reuse records", async () => {
+  const provider = createMultiMediaSourceProvider({
+    europeanaApiKey: "test-key",
+    commonsProvider: {searchCommons: async () => ({results: []})},
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      if (parsed.hostname === "api.artic.edu") return response({data: [{
+        id: 42, title: "Ocean study", artist_display: "Artist", image_id: "image-42", is_public_domain: true
+      }]});
+      if (parsed.hostname === "api.europeana.eu") return response({items: [{
+        id: "/2020000/item/123", guid: "https://www.europeana.eu/item/2020000/item/123",
+        type: "IMAGE", title: ["Historic harbour"], edmIsShownBy: ["https://media.example/harbour.jpg"],
+        edmPreview: ["https://media.example/preview.jpg"], rights: ["http://creativecommons.org/publicdomain/zero/1.0/"],
+        dcCreator: ["Photographer"]
+      }]});
+      throw new Error("unexpected endpoint");
+    }
+  });
+  const result = await provider.searchAll({
+    query: "harbour", mediaType: "image", limit: 3, providers: ["artic", "europeana"]
+  });
+  assert.equal(result.results.length, 2);
+  assert.ok(result.results.some(row => row.provider === "art-institute-chicago" && row.licenseName.includes("CC0")));
+  assert.ok(result.results.some(row => row.provider === "europeana" && row.licenseUrl.includes("creativecommons.org")));
+});
