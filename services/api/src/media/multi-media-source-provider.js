@@ -24,7 +24,7 @@ const NOAA_GOES_IMAGE_SERVER = "https://satellitemaps.nesdis.noaa.gov/arcgis/res
 const ESO_TAP = "https://archive.eso.org/tap_obs/sync";
 const GETTY = "https://data.getty.edu/museum/collection";
 const WELLCOME = "https://api.wellcomecollection.org/catalogue/v2";
-const NGA_INDEX_PATH = fileURLToPath(new URL("./data/nga-open-access-index.json.gz", import.meta.url));
+const NGA_INDEX_URL = new URL("./data/nga-open-access-index.json.gz", import.meta.url);
 
 function safeText(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
@@ -624,7 +624,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
       let index = ngaIndex;
       if (!Array.isArray(index)) {
         try {
-          const compressed = await readFile(NGA_INDEX_PATH);
+          const compressed = await readFile(NGA_INDEX_URL);
           index = JSON.parse(gunzipSync(compressed).toString("utf8"));
         } catch (error) {
           if (error?.code === "ENOENT") throw new Error("NGA_OPEN_ACCESS_INDEX_NOT_BUILT");
