@@ -794,6 +794,20 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         "user-agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
         "accept-language":"en-US,en;q=0.9"
       };
+      const wanted = (query.toLocaleLowerCase().match(/[\\p{L}\\p{N}]+/gu) || []).filter(token => token.length > 2);
+      const curated = [{
+        id:"cdc-b-roll:ebola-healthcare-training",provider:"cdc-b-roll",mediaType:"video",
+        title:"Ebola: CDC Safety Training for Healthcare Workers",
+        url:"https://www.cdc.gov/media/video/b-roll/EbolaTrainCDCAL.mp4",
+        pageUrl:"https://www.cdc.gov/media/media/b-roll/outbreaks-and-diseases.html",
+        licenseName:"U.S. Government public domain (CDC-produced B-roll; verify third-party elements and territorial use)",
+        licenseUrl:"https://www.cdc.gov/other/imagereuse.html",
+        creator:"Centers for Disease Control and Prevention",thumbnail:null,attributionRequired:true
+      }];
+      const results = curated.filter(asset => {
+        const searchable = (asset.title + " Ebola outbreak disease healthcare West Africa training").toLocaleLowerCase();
+        return !wanted.length || wanted.some(token => searchable.includes(token));
+      }).map(asset => ({...item(asset),attributionText:"Source: CDC. This material does not imply CDC or U.S. Government endorsement."}));
       const pages = [];
       for (const seedUrl of seedUrls) {
         try {
@@ -801,16 +815,15 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
           if (!response.ok) continue;
           const html = await response.text();
           pages.push({url:seedUrl,html});
-          for (const match of html.matchAll(/href=["']([^"']*\/media\/media\/b-roll\/[^"']+\.html?)["']/gi)) {
+          if (page.url.startsWith("https://archive.cdc.gov/")) continue;
+        for (const match of html.matchAll(/href=["']([^"']*\/media\/media\/b-roll\/[^"']+\.html?)["']/gi)) {
             pages.push({url:new URL(decodeHtml(match[1]),seedUrl).toString(),html:null});
           }
           if (pages.length >= 2) break;
         } catch {}
       }
-      if (!pages.length) throw new Error("CDC_BROLL_UPSTREAM_UNAVAILABLE");
+      if (!pages.length) return results;
       const uniquePages = [...new Map(pages.map(page=>[page.url,page])).values()].slice(0,12);
-      const wanted = (query.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(token => token.length > 2);
-      const results = [];
       for (const page of uniquePages) {
         let html = page.html;
         if (html === null) {
