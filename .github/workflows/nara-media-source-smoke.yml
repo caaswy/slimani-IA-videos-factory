@@ -1,0 +1,57 @@
+name: NARA media source checks
+
+on:
+  push:
+    branches:
+      - fix/london-place-name-translation-qa
+    paths:
+      - "services/api/src/media/multi-media-source-provider.js"
+      - "services/api/test/multi-media-source-provider.test.js"
+      - "services/api/src/media/universal-media-intelligence.js"
+      - ".github/workflows/nara-media-source-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nara-adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run NARA adapter contract tests
+        working-directory: services/api
+        run: node --test test/multi-media-source-provider.test.js
+      - name: Optional live NARA API check
+        env:
+          NARA_API_KEY: ${{ secrets.NARA_API_KEY }}
+        run: |
+          if [ -z "$NARA_API_KEY" ]; then
+            echo "NARA_LIVE_SMOKE_SKIPPED_API_KEY_NOT_CONFIGURED"
+            exit 0
+          fi
+          node --input-type=module <<'NODE'
+          import { createMultiMediaSourceProvider } from "./services/api/src/media/multi-media-source-provider.js";
+          const provider = createMultiMediaSourceProvider();
+          const result = await provider.searchAll({
+            query: "aircraft",
+            mediaType: "image",
+            limit: 2,
+            providers: ["nara"]
+          });
+          const status = result.providers.find(row => row.provider === "nara");
+          if (!status || status.status !== "ok") {
+            throw new Error("NARA_LIVE_SEARCH_FAILED_" + (status?.reason || status?.status || "NO_STATUS"));
+          }
+          for (const asset of result.results) {
+            if (!asset.downloadUrl || !asset.filePageUrl || !asset.licenseUrl ||
+                !/Unrestricted/.test(asset.licenseName) || !asset.attributionText) {
+              throw new Error("NARA_PROVENANCE_OR_RIGHTS_CHECK_FAILED");
+            }
+          }
+          console.log("NARA_LIVE_SEARCH_OK unrestricted_review_candidates=" + result.results.length);
+          NODE
