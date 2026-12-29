@@ -18,6 +18,7 @@ const USGS_NIMS = "https://api.waterdata.usgs.gov/nims/v0";
 const DPLA = "https://api.dp.la/v2";
 const RIJKSMUSEUM = "https://data.rijksmuseum.nl";
 const NASA_GIBS_WMS = "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi";
+const ESO_TAP = "https://archive.eso.org/tap_obs/sync";
 
 function safeText(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
@@ -478,6 +479,56 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         });
       }).filter(Boolean);
     },
+    eso: async ({query, mediaType, limit}) => {
+      if (mediaType === "video") return [];
+      const safeQuery = query.replace(/'/g, "''").replace(/[\\%_]/g, " ");
+      const adql = "SELECT TOP " + Math.min(limit * 4, 40) +
+        " obs_publisher_did, obs_id, obs_title, obs_collection, access_url, dataproduct_type, calib_level, data_rights, s_ra, s_dec, t_min, t_max, dp_id, publication_date" +
+        " FROM ivoa.ObsCore WHERE dataproduct_type='image' AND calib_level >= 2 AND data_rights='public' AND UPPER(obs_title) LIKE '%" +
+        safeQuery.toUpperCase() + "%' ORDER BY t_min DESC";
+      const tapPayload = await getJson(fetchImpl, queryUrl(ESO_TAP, {
+        REQUEST: "doQuery", LANG: "ADQL", FORMAT: "json", MAXREC: Math.min(limit * 4, 40), QUERY: adql
+      }));
+      const columns = (tapPayload.metadata || tapPayload.columns || []).map(column =>
+        String(column.name || column.column_name || "").toLowerCase()
+      );
+      const rawRows = tapPayload.data || tapPayload.rows || tapPayload.results || [];
+      const rows = rawRows.map(row => Array.isArray(row)
+        ? Object.fromEntries(columns.map((name, index) => [name, row[index]]))
+        : row
+      );
+      const publicImages = rows.filter(row =>
+        String(row.dataproduct_type || "").toLowerCase() === "image" &&
+        Number(row.calib_level) >= 2 &&
+        String(row.data_rights || "").toLowerCase() === "public" &&
+        row.access_url && row.dp_id
+      ).slice(0, limit);
+      const assets = await Promise.all(publicImages.map(async row => {
+        const datalinkUrl = new URL(String(row.access_url));
+        datalinkUrl.searchParams.set("RESPONSEFORMAT", "json");
+        const linksPayload = await getJson(fetchImpl, datalinkUrl.toString());
+        const links = linksPayload.links || linksPayload.data || linksPayload.results || [];
+        const preview = links.find(link =>
+          /(?:#|\/)preview(?:$|[/?#])/i.test(String(link.semantics || link.standard_id || "")) ||
+          /preview/i.test(String(link.description || "")) &&
+            /image/i.test(String(link.content_type || link.contentType || ""))
+        );
+        const previewUrl = preview?.access_url || preview?.url || preview?.href;
+        if (!previewUrl) return null;
+        const title = row.obs_title || row.obs_id || query;
+        const datasetId = row.dp_id || row.obs_publisher_did || row.obs_id;
+        return item({
+          id: datasetId, provider: "eso-archive", mediaType: "image",
+          title, url: previewUrl,
+          pageUrl: "https://archive.eso.org/scienceportal/home?dataset=" + encodeURIComponent(datasetId),
+          licenseName: "Creative Commons Attribution 4.0 International (ESO Data Access Policy)",
+          licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+          creator: "European Southern Observatory (ESO)", thumbnail: previewUrl,
+          attributionRequired: true
+        });
+      }));
+      return assets.filter(Boolean);
+    },
     nasaGibs: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       const capabilitiesUrl = queryUrl(NASA_GIBS_WMS, {
@@ -525,7 +576,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "eso"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
         !Array.isArray(providers) || providers.length > 25) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
