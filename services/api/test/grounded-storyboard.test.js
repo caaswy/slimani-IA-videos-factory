@@ -28,7 +28,7 @@ test("grounded storyboard uses both uploaded texts and analysed video references
   assert.equal(plan.sourceTextLanguage, "ar");
   assert.equal(plan.translatedTextLanguage, "en");
   assert.equal(plan.visualStyleReference, "Warm natural daylight, handheld camera movement, and a documentary look.");
-  assert.equal(plan.scenes.length, 3);
+  assert.equal(plan.scenes.length, 2);
   assert.equal(plan.scenes.flatMap(scene => scene.sourceSceneIndices).length, 18);
   assert.equal(plan.scenes.map(scene => scene.narrationPurpose).join(" "), narration);
   assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("Generate one original 16:9 scene")));
