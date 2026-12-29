@@ -25,6 +25,13 @@ const ESO_TAP = "https://archive.eso.org/tap_obs/sync";
 const GETTY = "https://data.getty.edu/museum/collection";
 const WELLCOME = "https://api.wellcomecollection.org/catalogue/v2";
 const NGA_INDEX_URL = new URL("./data/nga-open-access-index.json.gz", import.meta.url);
+const PEERTUBE_INSTANCES = [
+  "https://peertube.cpy.re",
+  "https://tilvids.com",
+  "https://tube.tchncs.de"
+];
+const PEERTUBE_LICENSE_ALLOW = /(?:creative commons\s*)?(?:cc0|cc-by(?:-sa)?|public domain|attribution(?:\s*[-/]\s*share alike)?)/i;
+
 
 function safeText(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
@@ -619,6 +626,44 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         });
       }).filter(Boolean);
     },
+    peerTubeFederation: async ({query, mediaType, limit}) => {
+      if (mediaType === "image") return [];
+      const perInstance = await Promise.all(PEERTUBE_INSTANCES.map(async host => {
+        const base = host + "/api/v1";
+        const licences = await getJson(fetchImpl, base + "/videos/licences");
+        const allowedIds = (Array.isArray(licences) ? licences : Object.values(licences || {}))
+          .filter(license => PEERTUBE_LICENSE_ALLOW.test(String(license.label || license.name || "")))
+          .map(license => license.id).filter(id => id !== undefined && id !== null);
+        if (!allowedIds.length) return [];
+        const searchUrl = queryUrl(base + "/search/videos", {
+          search: query, count: Math.min(limit * 3, 15), nsfw: "false",
+          licenceOneOf: allowedIds.join(",")
+        });
+        const payload = await getJson(fetchImpl, searchUrl);
+        const candidates = (payload.data || []).filter(video =>
+          !video.nsfw && PEERTUBE_LICENSE_ALLOW.test(String(video.licence?.label || "")) &&
+          video.uuid && video.url
+        );
+        const results = await Promise.all(candidates.slice(0, limit).map(async video => {
+          const detail = await getJson(fetchImpl, base + "/videos/" + encodeURIComponent(video.uuid));
+          const files = (detail.files || []).filter(file => file.fileUrl && file.fileDownloadUrl);
+          const selected = files.sort((a,b) => (b.resolution?.id || 0) - (a.resolution?.id || 0))[0];
+          if (!selected) return null;
+          const licenseLabel = String(video.licence.label);
+          const creator = video.account?.displayName || video.account?.name || video.channel?.displayName || "Unknown creator";
+          return item({
+            id: video.uuid, provider: "peertube-federation", mediaType: "video",
+            title: video.name || query, url: selected.fileUrl,
+            pageUrl: video.url, licenseName: licenseLabel + " (declared on source instance; verify creator rights)",
+            licenseUrl: "https://docs.joinpeertube.org/api-rest-reference/api.html",
+            creator, thumbnail: video.thumbnailPath ? new URL(video.thumbnailPath, host).toString() : null,
+            attributionRequired: /attribution|by-sa/i.test(licenseLabel)
+          });
+        }));
+        return results.filter(Boolean);
+      }));
+      return perInstance.flat().slice(0, limit);
+    },
     ngaOpenAccess: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       let index = ngaIndex;
@@ -727,10 +772,10 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
-        !Array.isArray(providers) || providers.length > 30) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
+        !Array.isArray(providers) || providers.length > 35) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
     const requested = [...new Set(providers)];
     const tasks = requested.map(async provider => {
       try {
