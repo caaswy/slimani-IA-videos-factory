@@ -20,7 +20,7 @@ function distribute(items, count) {
 
 function splitSourceClauses(text) {
   const normalized = text.replace(/\s+/g, " ").trim();
-  return normalized.split(/(?<=[.!?؟。])\s+/u).map(part => part.trim()).filter(Boolean);
+  return normalized.match(/[^.!?؟。،,;؛]+[.!?؟。،,;؛]?/gu)?.map(part => part.trim()).filter(Boolean) || [normalized];
 }
 
 function tokenWeight(text) {
@@ -39,10 +39,36 @@ function alignSourceClauses(sourceText, translatedParts) {
     return distribute(splitSentences(sourceText), groupCount).map(group => group.join(" ").trim());
   }
 
-  // Keep source clauses in chronological order and distribute them evenly
-  // across narration groups. Text-length weighting can split a single event
-  // across adjacent scenes and is not evidence of semantic correspondence.
-  return distribute(clauses, groupCount).map(group => group.join(" ").trim());
+  // Preserve every original clause in order, while using translated segment
+  // lengths only as a conservative pacing signal (not as semantic proof).
+  const targetWeights = translatedParts.map(part => Math.max(1, tokenWeight(part)));
+  const totalTargetWeight = targetWeights.reduce((sum, weight) => sum + weight, 0);
+  const totalSourceWeight = clauses.reduce((sum, clause) => sum + tokenWeight(clause), 0);
+  const groups = Array.from({ length: groupCount }, () => []);
+  let clauseIndex = 0;
+  let consumedSourceWeight = 0;
+  let consumedTargetWeight = 0;
+
+  for (let groupIndex = 0; groupIndex < groupCount; groupIndex += 1) {
+    const remainingGroups = groupCount - groupIndex;
+    const targetSourceWeight = totalSourceWeight * targetWeights[groupIndex] / totalTargetWeight;
+    const groupStartWeight = consumedSourceWeight;
+    while (clauseIndex < clauses.length - (remainingGroups - 1)) {
+      const clause = clauses[clauseIndex];
+      const clauseWeight = Math.max(1, tokenWeight(clause));
+      if (groups[groupIndex].length && consumedSourceWeight - groupStartWeight >= targetSourceWeight) break;
+      groups[groupIndex].push(clause);
+      consumedSourceWeight += clauseWeight;
+      clauseIndex += 1;
+    }
+    consumedTargetWeight += targetWeights[groupIndex];
+  }
+
+  while (clauseIndex < clauses.length) {
+    groups[groupCount - 1].push(clauses[clauseIndex]);
+    clauseIndex += 1;
+  }
+  return groups.map(group => group.join(" ").trim());
 }
 
 function safeCaption(value) {
