@@ -20,7 +20,7 @@ function distribute(items, count) {
 
 function splitSourceClauses(text) {
   const normalized = text.replace(/\s+/g, " ").trim();
-  return normalized.split(/(?<=[.!?؟。،,;؛])\s+/u).map(part => part.trim()).filter(Boolean);
+  return normalized.split(/(?<=[.!?؟。])\s+/u).map(part => part.trim()).filter(Boolean);
 }
 
 function tokenWeight(text) {
