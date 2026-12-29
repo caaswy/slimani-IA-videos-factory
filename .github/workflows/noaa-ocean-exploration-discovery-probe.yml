@@ -28,21 +28,18 @@ jobs:
           const body = await response.text();
           console.log('NCEI_OER_OPENSEARCH_HTTP=' + response.status);
           console.log('NCEI_OER_OPENSEARCH_CONTENT_TYPE=' + response.headers.get('content-type'));
-          console.log('NCEI_OER_OPENSEARCH_BODY_PREFIX=' + body.slice(0,5000).replace(/\\s+/g,' '));
           if (!response.ok) throw new Error('NCEI_OER_OPENSEARCH_HTTP_' + response.status);
-          let data;
-          try { data = JSON.parse(body); } catch { throw new Error('NCEI_OER_OPENSEARCH_NON_JSON'); }
+          const data = JSON.parse(body);
           const rows = data.results || data.Result || data.items || [];
           console.log('NCEI_OER_OPENSEARCH_TOP_KEYS=' + Object.keys(data).join(','));
           console.log('NCEI_OER_OPENSEARCH_RESULT_COUNT=' + rows.length);
-          if (rows[0]) {
-            const xml = rows[0]._source?.sys_xml_clob || '';
-            const urls = [...xml.matchAll(/<(?:gmd:URL|gco:CharacterString)>(https?:[^<]+)<\\/(?:gmd:URL|gco:CharacterString)>/g)].map(m=>m[1]);
-            const rights = [...xml.matchAll(/<(?:gmd:useLimitation|gmd:otherConstraints|gmd:accessConstraints)[^>]*>[\\s\\S]*?<gco:CharacterString>([\\s\\S]*?)<\\/gco:CharacterString>[\\s\\S]*?<\\/(?:gmd:useLimitation|gmd:otherConstraints|gmd:accessConstraints)>/g)].map(m=>m[1].replace(/<[^>]+>/g,' ').trim());
-            console.log('NCEI_OER_FIRST_ID=' + rows[0].id);
-            console.log('NCEI_OER_FIRST_TITLE=' + rows[0].title);
-            console.log('NCEI_OER_FIRST_URLS=' + JSON.stringify(urls));
-            console.log('NCEI_OER_FIRST_RIGHTS=' + JSON.stringify(rights));
-            console.log('NCEI_OER_FIRST_CATEGORIES=' + JSON.stringify(rows[0].categories));
-          }
+          if (!rows.length) throw new Error('NCEI_OER_NO_RESULTS');
+          const first = rows[0];
+          const xml = first._source?.sys_xml_clob || '';
+          const urls = [...xml.matchAll(/<(?:gmd:URL|gco:CharacterString)>(https?:[^<]+)</g)].map(m=>m[1]);
+          const plain = xml.replace(/<[^>]+>/g,' ').replace(/\\s+/g,' ').trim();
+          console.log('NCEI_OER_FIRST_ID=' + first.id);
+          console.log('NCEI_OER_FIRST_TITLE=' + first.title);
+          console.log('NCEI_OER_FIRST_URLS=' + JSON.stringify(urls.slice(0,40)));
+          console.log('NCEI_OER_FIRST_METADATA_TEXT=' + plain.slice(0,5000));
           NODE
