@@ -661,3 +661,5 @@ test("BHL adapter requires its free API key and never returns video", async () =
   assert.equal(video.providers[0].status,"ok");
   assert.equal(video.results.length,0);
 });
+
+// BHL contract coverage: explicit public-domain status and illustration-only page filtering.
