@@ -1,0 +1,65 @@
+name: CDC B-roll media source smoke test
+
+on:
+  push:
+    branches:
+      - fix/london-place-name-translation-qa
+    paths:
+      - ".github/workflows/cdc-broll-media-source-smoke.yml"
+      - "services/api/src/media/multi-media-source-provider.js"
+      - "services/api/src/media/universal-media-intelligence.js"
+      - "services/api/test/multi-media-source-provider.test.js"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Search CDC public-domain B-roll and verify a real MP4
+        run: |
+          node --input-type=module <<'NODE'
+          import { createMultiMediaSourceProvider } from "./services/api/src/media/multi-media-source-provider.js";
+          const provider = createMultiMediaSourceProvider();
+          const result = await provider.searchAll({
+            query: "Ebola",
+            mediaType: "video",
+            limit: 5,
+            providers: ["cdcBroll"]
+          });
+          const status = result.providers.find(row => row.provider === "cdcBroll");
+          console.log("CDC_BROLL_PROVIDER_STATUS=" + JSON.stringify(status));
+          console.log("CDC_BROLL_RESULTS=" + result.results.length);
+          if (!status || status.status !== "ok") throw new Error("CDC_BROLL_DISCOVERY_UNAVAILABLE");
+          const asset = result.results.find(row => row.provider === "cdc-b-roll");
+          if (!asset) throw new Error("CDC_BROLL_NO_MATCHING_VIDEO");
+          if (!/^https:\/\/www\.cdc\.gov\//i.test(asset.downloadUrl) ||
+              !/\.mp4(?:\?|$)/i.test(asset.downloadUrl)) throw new Error("CDC_BROLL_INVALID_DIRECT_MP4_URL");
+          if (!/public domain/i.test(asset.licenseName) || !asset.licenseUrl ||
+              asset.attributionRequired !== true || !asset.attributionText) {
+            throw new Error("CDC_BROLL_RIGHTS_METADATA_INCOMPLETE");
+          }
+          console.log("CDC_BROLL_ASSET=" + JSON.stringify({
+            title: asset.title, pageUrl: asset.filePageUrl,
+            downloadUrl: asset.downloadUrl, license: asset.licenseName
+          }));
+          const response = await fetch(asset.downloadUrl, {
+            headers: {Range:"bytes=0-1023"},
+            signal: AbortSignal.timeout(60000)
+          });
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          const type = response.headers.get("content-type") || "";
+          console.log("CDC_BROLL_MEDIA_PROBE=" + JSON.stringify({
+            status: response.status, contentType: type,
+            bytes: bytes.length, contentRange: response.headers.get("content-range")
+          }));
+          if (![200,206].includes(response.status) || !/video|octet-stream/i.test(type) || bytes.length < 100) {
+            throw new Error("CDC_BROLL_MP4_PROBE_FAILED");
+          }
+          NODE
