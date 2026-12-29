@@ -12,6 +12,8 @@ const GBIF = "https://api.gbif.org/v1";
 const INAT = "https://api.inaturalist.org/v1";
 const SMITHSONIAN = "https://api.si.edu/openaccess/api/v1.0";
 const INTERNET_ARCHIVE = "https://archive.org";
+const NPS = "https://developer.nps.gov/api/v1";
+const DVIDS = "https://api.dvidshub.net";
 
 function safeText(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
@@ -49,7 +51,7 @@ function queryUrl(base, params) {
   return url.toString();
 }
 
-export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY, smithsonianApiKey = process.env.SMITHSONIAN_API_KEY} = {}) {
+export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY, smithsonianApiKey = process.env.SMITHSONIAN_API_KEY, npsApiKey = process.env.NPS_API_KEY, dvidsApiKey = process.env.DVIDS_API_KEY} = {}) {
   if (typeof fetchImpl !== "function") throw new Error("INVALID_MEDIA_SOURCE_CONFIGURATION");
   const searchers = {
     smithsonian: async ({query, mediaType, limit}) => {
@@ -328,6 +330,47 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         });
       })).filter(Boolean);
     },
+    nps: async ({query, mediaType, limit}) => {
+      if (!npsApiKey) throw new Error("NPS_API_KEY_REQUIRED");
+      if (mediaType === "video") return [];
+      const payload = await getJson(fetchImpl, queryUrl(NPS + "/parks", {q: query, limit, fields: "images"}), {Authorization: npsApiKey});
+      return (payload.data || []).flatMap(park => (park.images || []).map(photo => item({
+        id: park.id + ":" + (photo.url || photo.name || ""), provider: "national-park-service", mediaType: "image",
+        title: photo.title || photo.altText || park.fullName || query, url: photo.url,
+        pageUrl: photo.url || ("https://www.nps.gov/" + park.parkCode),
+        licenseName: "U.S. government/NPS media - verify item-level third-party rights and notices",
+        licenseUrl: "https://www.nps.gov/aboutus/disclaimer.htm", creator: photo.credit || photo.caption, thumbnail: photo.url
+      }))).filter(Boolean);
+    },
+    dvids: async ({query, mediaType, limit}) => {
+      if (!dvidsApiKey) throw new Error("DVIDS_API_KEY_REQUIRED");
+      const types = mediaType === "any" ? ["image", "video"] : [mediaType];
+      const responses = await Promise.all(types.map(async type => {
+        const search = await getJson(fetchImpl, queryUrl(DVIDS + "/search", {
+          q: query, type, max_results: Math.min(limit, 12), api_key: dvidsApiKey,
+          fields: "title,description,credit,duration,thumbnail,url"
+        }));
+        return Promise.all((search.results || []).map(async row => {
+          if (!row.id) return null;
+          const detailPayload = await getJson(fetchImpl, queryUrl(DVIDS + "/asset", {id: row.id, api_key: dvidsApiKey}));
+          const asset = detailPayload.results || {};
+          const video = type === "video";
+          const files = Array.isArray(asset.files) ? asset.files.filter(file => file.type === "video/mp4" && file.src) : [];
+          const bestFile = files.sort((a, b) => (b.width || 0) - (a.width || 0))[0];
+          return item({
+            id: asset.id || row.id, provider: "dvids", mediaType: video ? "video" : "image",
+            title: asset.title || row.title || query, url: video ? bestFile?.src : asset.image,
+            pageUrl: asset.url || row.url,
+            licenseName: "DVIDS terms and item-specific rights - review required",
+            licenseUrl: "https://www.dvidshub.net/about/copyright",
+            creator: Array.isArray(asset.credit) ? asset.credit.map(person => person.name || person).join(", ") : asset.credit,
+            thumbnail: typeof asset.thumbnail === "string" ? asset.thumbnail : asset.thumbnail?.url || row.thumbnail,
+            durationSeconds: asset.duration || row.duration || null
+          });
+        }));
+      }));
+      return responses.flat().filter(Boolean);
+    },
     loc: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       const payload = await getJson(fetchImpl, queryUrl(LOC + "/photos/", {fo: "json", q: query, c: limit}));
@@ -339,10 +382,10 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
-        !Array.isArray(providers) || providers.length > 16) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
+        !Array.isArray(providers) || providers.length > 18) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
     const requested = [...new Set(providers)];
     const tasks = requested.map(async provider => {
       try {
