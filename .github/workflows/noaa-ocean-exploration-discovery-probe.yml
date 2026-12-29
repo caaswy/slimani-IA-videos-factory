@@ -37,7 +37,7 @@ jobs:
           const first = rows[0];
           const xml = first._source?.sys_xml_clob || '';
           const urls = [...xml.matchAll(/<(?:gmd:URL|gco:CharacterString)>(https?:[^<]+)</g)].map(m=>m[1]);
-          const plain = xml.replace(/<[^>]+>/g,' ').replace(/\\s+/g,' ').trim();
+          const plain = xml.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
           console.log('NCEI_OER_FIRST_ID=' + first.id);
           console.log('NCEI_OER_FIRST_TITLE=' + first.title);
           console.log('NCEI_OER_FIRST_URLS=' + JSON.stringify(urls.slice(0,40)));
