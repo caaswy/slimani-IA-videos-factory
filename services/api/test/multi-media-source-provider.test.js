@@ -900,6 +900,45 @@ test("Zenodo adapter excludes non-media files, unknown licences and non-open rec
 });
 
 
+test("NOAA Ocean Exploration returns only direct MP4 assets with public-domain evidence and attribution", async () => {
+  const calls = [];
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async (url, options) => {
+      calls.push({url, options});
+      assert.equal(url, "https://data.noaa.gov/onestop/api/search/search/granule");
+      assert.equal(options.method, "POST");
+      const body = JSON.parse(options.body);
+      assert.equal(body.filters.find(f => f.name === "projects").values[0], "NOAAOceanExploration");
+      return response({data:[{id:"record-1",attributes:{
+        title:"Deep sea exploration video",
+        links:[
+          {linkProtocol:"HTTP",linkUrl:"https://www.ncei.noaa.gov/data/oceans/oer/video/EX1907/clip.mp4"},
+          {linkProtocol:"video:mp4 or video:mov",linkUrl:"https://www.nodc.noaa.gov/oer/video/?oerkey=fileIdentifier:EX1907"}
+        ]
+      }}]});
+    }
+  });
+  const result = await provider.searchAll({query:"deep sea exploration",mediaType:"video",limit:3,providers:["noaaOceanExploration"]});
+  assert.equal(calls.length,1);
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"noaa-ocean-exploration");
+  assert.equal(result.results[0].downloadUrl,"https://www.ncei.noaa.gov/data/oceans/oer/video/EX1907/clip.mp4");
+  assert.equal(result.results[0].attributionRequired,true);
+  assert.equal(result.results[0].rightsReviewRequired,true);
+  assert.match(result.results[0].licenseName,/Public Domain/);
+  assert.equal(result.results[0].attributionText,"Courtesy of NOAA Ocean Exploration");
+});
+
+test("NOAA Ocean Exploration rejects non-NOAA and non-MP4 links", async () => {
+  const provider = createMultiMediaSourceProvider({fetchImpl:async()=>response({data:[{id:"bad",attributes:{title:"Test",links:[
+    {linkUrl:"https://example.com/video.mp4"},
+    {linkUrl:"https://www.ncei.noaa.gov/access/ocean-exploration/video/?oerkey=fileIdentifier:test"}
+  ]}}]})});
+  const result = await provider.searchAll({query:"test ocean video",mediaType:"video",limit:2,providers:["noaaOceanExploration"]});
+  assert.equal(result.results.length,0);
+});
+
 test("Antisepia returns shot-level archive footage with exact cut points and rights review metadata", async () => {
   let requested;
   const provider = createMultiMediaSourceProvider({
