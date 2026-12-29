@@ -5,6 +5,9 @@ const CLEVELAND = "https://openaccess-api.clevelandart.org/api";
 const LOC = "https://www.loc.gov";
 const AIC = "https://api.artic.edu/api/v1";
 const EUROPEANA = "https://api.europeana.eu/record/v2";
+const PEXELS = "https://api.pexels.com";
+const PIXABAY = "https://pixabay.com/api";
+const FLICKR = "https://www.flickr.com/services/rest/";
 
 function safeText(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
@@ -42,7 +45,7 @@ function queryUrl(base, params) {
   return url.toString();
 }
 
-export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, europeanaApiKey = process.env.EUROPEANA_API_KEY} = {}) {
+export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY} = {}) {
   if (typeof fetchImpl !== "function") throw new Error("INVALID_MEDIA_SOURCE_CONFIGURATION");
   const searchers = {
     openverse: async ({query, mediaType, limit}) => {
@@ -143,6 +146,76 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         });
       }).filter(Boolean);
     },
+    pexels: async ({query, mediaType, limit}) => {
+      if (!pexelsApiKey) throw new Error("PEXELS_API_KEY_REQUIRED");
+      const types = mediaType === "any" ? ["image", "video"] : [mediaType];
+      const responses = await Promise.all(types.map(async type => {
+        const endpoint = type === "video" ? "/videos/search" : "/v1/search";
+        const payload = await getJson(fetchImpl, queryUrl(PEXELS + endpoint, {query, per_page: limit}), {Authorization: pexelsApiKey});
+        if (type === "image") return (payload.photos || []).map(row => item({
+          id: row.id, provider: "pexels", mediaType: "image", title: row.alt || query,
+          url: row.src?.original || row.src?.large, pageUrl: row.url,
+          licenseName: "Pexels License - verify current terms", licenseUrl: "https://www.pexels.com/license/",
+          creator: row.photographer, thumbnail: row.src?.medium
+        })).filter(Boolean);
+        return (payload.videos || []).map(row => {
+          const file = (row.video_files || []).filter(candidate => candidate.link).sort((a, b) => (b.width || 0) - (a.width || 0))[0];
+          return item({
+            id: row.id, provider: "pexels", mediaType: "video", title: row.url || query,
+            url: file?.link, pageUrl: row.url, licenseName: "Pexels License - verify current terms",
+            licenseUrl: "https://www.pexels.com/license/", creator: row.user?.name,
+            thumbnail: row.image, durationSeconds: row.duration
+          });
+        }).filter(Boolean);
+      }));
+      return responses.flat();
+    },
+    pixabay: async ({query, mediaType, limit}) => {
+      if (!pixabayApiKey) throw new Error("PIXABAY_API_KEY_REQUIRED");
+      const types = mediaType === "any" ? ["image", "video"] : [mediaType];
+      const responses = await Promise.all(types.map(async type => {
+        const endpoint = type === "video" ? "/videos/" : "/";
+        const payload = await getJson(fetchImpl, queryUrl(PIXABAY + endpoint, {
+          key: pixabayApiKey, q: query, per_page: limit, image_type: type === "image" ? "photo" : undefined
+        }));
+        return (payload.hits || []).map(row => {
+          const file = type === "video" ? (row.videos?.large || row.videos?.medium || row.videos?.small) : null;
+          return item({
+            id: row.id, provider: "pixabay", mediaType: type, title: row.tags || query,
+            url: type === "video" ? file?.url : row.largeImageURL || row.webformatURL,
+            pageUrl: row.pageURL, licenseName: "Pixabay Content License - verify current terms",
+            licenseUrl: "https://pixabay.com/service/license-summary/", creator: row.user,
+            thumbnail: type === "video" ? row.picture_id ? "https://i.vimeocdn.com/video/" + row.picture_id + "_640x360.jpg" : null : row.previewURL,
+            durationSeconds: row.duration
+          });
+        }).filter(Boolean);
+      }));
+      return responses.flat();
+    },
+    flickr: async ({query, mediaType, limit}) => {
+      if (!flickrApiKey) throw new Error("FLICKR_API_KEY_REQUIRED");
+      if (mediaType === "video") return [];
+      const payload = await getJson(fetchImpl, queryUrl(FLICKR, {
+        method: "flickr.photos.search", api_key: flickrApiKey, text: query,
+        license: "4,5,7,8,9,10", extras: "url_o,url_c,license,owner_name",
+        per_page: limit, format: "json", nojsoncallback: 1
+      }));
+      const licenses = {
+        "4": "CC BY 2.0", "5": "CC BY-SA 2.0",
+        "7": "No known copyright restrictions - verify item", "8": "US Government Work - verify item",
+        "9": "CC0", "10": "Public Domain Mark"
+      };
+      return (payload.photos?.photo || []).map(row => {
+        const imageUrl = row.url_o || row.url_c;
+        return item({
+          id: row.id, provider: "flickr", mediaType: "image", title: row.title,
+          url: imageUrl, pageUrl: "https://www.flickr.com/photos/" + row.owner + "/" + row.id,
+          licenseName: licenses[String(row.license)] || "Rights review required",
+          licenseUrl: "https://www.flickr.com/services/api/flickr.photos.licenses.getInfo.html",
+          creator: row.ownername, thumbnail: imageUrl
+        });
+      }).filter(Boolean);
+    },
     loc: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       const payload = await getJson(fetchImpl, queryUrl(LOC + "/photos/", {fo: "json", q: query, c: limit}));
@@ -154,10 +227,10 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
-        !Array.isArray(providers) || providers.length > 8) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
+        !Array.isArray(providers) || providers.length > 12) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
     const requested = [...new Set(providers)];
     const tasks = requested.map(async provider => {
       try {
