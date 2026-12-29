@@ -714,3 +714,61 @@ test("NARA adapter requires its API key and does not guess unknown rights", asyn
   assert.equal(result.providers[0].status,"unavailable");
   assert.equal(result.providers[0].reason,"NARA_API_KEY_REQUIRED");
 });
+
+
+test("OpenAerialMap STAC adapter returns matching image assets only with explicit CC BY 4.0 rights", async () => {
+  const calls = [];
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      calls.push(parsed);
+      assert.equal(parsed.hostname, "api.imagery.hotosm.org");
+      assert.equal(parsed.pathname, "/stac/search");
+      assert.equal(parsed.searchParams.get("q"), "coastal forest");
+      return response({features:[
+        {
+          id:"oam-1", collection:"openaerialmap", license:"CC-BY-4.0",
+          properties:{title:"Coastal forest aerial survey", providers:[{name:"Mapping contributor"}]},
+          links:[{rel:"self",href:"https://api.imagery.hotosm.org/stac/collections/openaerialmap/items/oam-1"}],
+          assets:{visual:{href:"https://cdn.example/oam-1.tif",roles:["data"]},thumbnail:{href:"https://cdn.example/oam-1.jpg",roles:["thumbnail"]}}
+        },
+        {
+          id:"oam-2", license:"proprietary", properties:{title:"Coastal forest restricted"},
+          assets:{visual:{href:"https://cdn.example/private.tif",roles:["data"]}}
+        },
+        {
+          id:"oam-3", properties:{title:"Coastal forest unknown licence"},
+          assets:{visual:{href:"https://cdn.example/unknown.tif",roles:["data"]}}
+        },
+        {
+          id:"oam-4", license:"CC-BY-4.0", properties:{title:"Urban industrial aerial image"},
+          assets:{visual:{href:"https://cdn.example/unrelated.tif",roles:["data"]}}
+        }
+      ]});
+    }
+  });
+  const result = await provider.searchAll({query:"coastal forest",mediaType:"image",limit:4,providers:["openAerialMap"]});
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"open-aerial-map");
+  assert.equal(result.results[0].downloadUrl,"https://cdn.example/oam-1.tif");
+  assert.equal(result.results[0].previewUrl,"https://cdn.example/oam-1.jpg");
+  assert.equal(result.results[0].attributionRequired,true);
+  assert.match(result.results[0].licenseName,/CC BY 4.0/);
+  assert.match(result.results[0].attributionText,/contributor attribution/);
+  assert.equal(calls.length,1);
+});
+
+test("OpenAerialMap adapter skips video and rejects items without explicit CC BY 4.0 rights", async () => {
+  let called = false;
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async () => { called = true; return response({features:[]}); }
+  });
+  const video = await provider.searchAll({query:"forest",mediaType:"video",limit:2,providers:["openAerialMap"]});
+  assert.equal(video.providers[0].status,"ok");
+  assert.equal(video.results.length,0);
+  assert.equal(called,false);
+  const image = await provider.searchAll({query:"forest",mediaType:"image",limit:2,providers:["openAerialMap"]});
+  assert.equal(image.providers[0].status,"ok");
+  assert.equal(image.results.length,0);
+});
