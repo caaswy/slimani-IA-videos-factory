@@ -70,11 +70,11 @@ export function buildGroundedStoryboard({
   const sceneCount = Math.min(MAX_SCENES, references.length);
   const referenceGroups = distribute(references, sceneCount);
   const translatedParts = translatedSentences.length >= sceneCount
-    ? distribute(translatedSentences, sceneCount).map(group => group.join(" "))
+    ? distribute(translatedSentences, sceneCount).map(group => group.join(" ").trim())
     : distribute(narration.trim().split(/\\s+/), sceneCount).map(group => group.join(" ").trim());
   const originalParts = originalSentences.length >= sceneCount
-    ? distribute(originalSentences, sceneCount).map(group => group.join(" "))
-    : distribute(sourceText.trim().split(/\\s+/), sceneCount).map(group => group.join(" "));
+    ? distribute(originalSentences, sceneCount).map(group => group.join(" ").trim())
+    : distribute(sourceText.trim().split(/\\s+/), sceneCount).map(group => group.join(" ").trim());
   const sceneDuration = durationSeconds / sceneCount;
   const overallVisualStyle = safeCaption(visualSummary) || "Use only the visual style evidenced by the analysed source frames; do not invent a different style.";
 
