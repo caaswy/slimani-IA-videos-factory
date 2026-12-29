@@ -549,7 +549,7 @@ test("NGA Open Access adapter searches only pre-indexed item-level Open Access i
   assert.equal(result.results[0].licenseUrl,"https://www.nga.gov/artworks/free-images-and-open-access");
   assert.equal(result.results[0].attributionRequired,false);
   assert.equal(result.results[0].reviewRequired,true);
-  assert.match(result.results[0].downloadUrl,/iiif\\/example/);
+  assert.ok(result.results[0].downloadUrl.includes("/iiif/example"));
 });
 
 test("NGA Open Access adapter does not claim to provide video", async () => {
