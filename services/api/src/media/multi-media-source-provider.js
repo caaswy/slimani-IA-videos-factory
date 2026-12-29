@@ -617,7 +617,6 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     },
     noaaSatelliteMaps: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
-      const terms = (query.toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || []);
       const relevant = /weather|cloud|atmosphere|earth|ocean|storm|hurricane|cyclone|climate|satellite|space|water vapor|fire|smoke|volcano|طقس|سحاب|غلاف جوي|أرض|محيط|عاصفة|إعصار|مناخ|قمر صناعي|فضاء|بخار ماء|حريق|دخان|بركان/i.test(query);
       if (!relevant) return [];
       const metadata = await getJson(fetchImpl, queryUrl(NOAA_GOES_IMAGE_SERVER, {f: "pjson"}));
