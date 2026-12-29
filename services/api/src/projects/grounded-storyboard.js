@@ -175,10 +175,6 @@ export function buildGroundedStoryboard({
       sourceSceneIndices: group.map(ref => ref.sceneIndex),
       sourceTimestampsSeconds: group.map(ref => ref.timestampSeconds),
       evidenceAlignment: alignment,
-      sourceTextAlignment: {
-        method: "chronological-proportional-clause-alignment",
-        reviewRequired: true
-      },
       matchingGuidance: alignment.reviewRequired
         ? "Chronology and both uploaded texts are preserved, but the frame captions share no clear keywords with this translated text segment; require review rather than inventing a match."
         : `Visual references share these content keywords with the translated text segment: ${alignment.sharedKeywords.join(", ")}. Preserve the original text context and source-frame chronology.`
