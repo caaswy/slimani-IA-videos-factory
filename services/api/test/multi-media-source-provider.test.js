@@ -482,3 +482,53 @@ test("NOAA Satellite Maps skips unrelated subjects and does not pretend to provi
   assert.equal(video.results.length, 0);
   assert.equal(video.providers[0].status, "ok");
 });
+
+
+test("Wellcome Collection adapter returns only item-level CC0 and CC-BY licensed images", async () => {
+  const calls = [];
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      calls.push(parsed);
+      assert.equal(parsed.hostname, "api.wellcomecollection.org");
+      assert.equal(parsed.pathname, "/catalogue/v2/images");
+      assert.equal(parsed.searchParams.get("query"), "horse");
+      return response({results: [
+        {
+          id: "img-open",
+          source: {title: "Horse study", contributors: [{agent: {label: "Photographer"}}]},
+          thumbnail: {url: "https://iiif.example/open/full/800,/0/default.jpg", credit: "Wellcome", license: {id: "cc-by", label: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/"}},
+          locations: []
+        },
+        {
+          id: "img-nc",
+          source: {title: "Restricted horse"},
+          thumbnail: {url: "https://iiif.example/nc/full/800,/0/default.jpg", license: {id: "cc-by-nc", label: "CC BY-NC 4.0", url: "https://creativecommons.org/licenses/by-nc/4.0/"}},
+          locations: []
+        },
+        {
+          id: "img-unknown",
+          source: {title: "Unclear rights"},
+          thumbnail: {url: "https://iiif.example/unknown/full/800,/0/default.jpg"},
+          locations: []
+        }
+      ]});
+    }
+  });
+  const result = await provider.searchAll({query:"horse",mediaType:"image",limit:3,providers:["wellcome"]});
+  assert.equal(calls.length,1);
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"wellcome-collection");
+  assert.equal(result.results[0].licenseName,"CC BY 4.0");
+  assert.equal(result.results[0].licenseUrl,"https://creativecommons.org/licenses/by/4.0/");
+  assert.equal(result.results[0].attributionRequired,true);
+  assert.equal(result.results[0].reviewRequired,true);
+});
+
+test("Wellcome Collection adapter skips video requests and never infers missing licences", async () => {
+  const provider = createMultiMediaSourceProvider({fetchImpl: async () => { throw new Error("must not fetch"); }});
+  const video = await provider.searchAll({query:"biology",mediaType:"video",limit:2,providers:["wellcome"]});
+  assert.equal(video.providers[0].status,"ok");
+  assert.equal(video.results.length,0);
+});
