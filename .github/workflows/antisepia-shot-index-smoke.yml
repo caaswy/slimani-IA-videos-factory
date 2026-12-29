@@ -18,6 +18,8 @@ jobs:
   antisepia:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      ANTISEPIA_API_KEY: ${{ secrets.ANTISEPIA_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
