@@ -22,7 +22,8 @@ def download(name, target):
 
 def rows(path):
     with open(path, "r", encoding="utf-8-sig", newline="") as handle:
-        yield from csv.DictReader(handle)
+        for row in csv.DictReader(handle):
+            yield {str(key or "").strip().lower(): value for key, value in row.items()}
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:
@@ -33,26 +34,30 @@ def main():
 
         objects = {}
         for row in rows(objects_path):
-            key = row.get("objectID", "")
+            key = row.get("objectid", "")
             if key:
                 objects[key] = {
                     "objectID": key,
                     "title": row.get("title", ""),
-                    "displayDate": row.get("displayDate", ""),
+                    "displayDate": row.get("displaydate", ""),
                     "attribution": row.get("attribution", ""),
                     "medium": row.get("medium", ""),
                     "classification": row.get("classification", ""),
-                    "accessionNum": row.get("accessionNum", ""),
+                    "accessionNum": row.get("accessionnum", ""),
                 }
 
         index = []
         seen = set()
+        print("NGA_OBJECT_ROWS", len(objects))
+        print("NGA_IMAGE_COLUMNS", sorted(next(rows(images_path)).keys()))
+        open_access_rows = 0
         for image in rows(images_path):
             if image.get("openaccess") != "1" or image.get("viewtype", "").lower() != "primary":
                 continue
+            open_access_rows += 1
             object_id = image.get("depictstmsobjectid", "")
             obj = objects.get(object_id)
-            iiif = (image.get("iiifURL") or "").rstrip("/")
+            iiif = (image.get("iiifurl") or "").rstrip("/")
             if not obj or not iiif or object_id in seen:
                 continue
             # The source CSV marks Open Access images explicitly. Do not infer rights from CC0 data licensing.
@@ -61,7 +66,7 @@ def main():
                 **obj,
                 "uuid": image.get("uuid", ""),
                 "imageUrl": image_url,
-                "thumbnailUrl": image.get("iiifThumbURL") or image_url,
+                "thumbnailUrl": image.get("iiifthumburl") or image_url,
                 "assistiveText": image.get("assistivetext", ""),
                 "width": image.get("width", ""),
                 "height": image.get("height", ""),
@@ -69,6 +74,7 @@ def main():
             })
             seen.add(object_id)
 
+        print("NGA_OPEN_ACCESS_PRIMARY_ROWS", open_access_rows)
         OUTPUT.parent.mkdir(parents=True, exist_ok=True)
         with gzip.open(OUTPUT, "wt", encoding="utf-8", compresslevel=9) as handle:
             json.dump(index, handle, ensure_ascii=False, separators=(",", ":"))
