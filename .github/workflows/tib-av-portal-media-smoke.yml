@@ -33,7 +33,7 @@ jobs:
           import {createMultiMediaSourceProvider} from "./src/media/multi-media-source-provider.js";
           const provider = createMultiMediaSourceProvider();
           const result = await provider.searchAll({
-            query: "climate change",
+            query: "science",
             mediaType: "video",
             limit: 3,
             providers: ["tibAvPortal"]
