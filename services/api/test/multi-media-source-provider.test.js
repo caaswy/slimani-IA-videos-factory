@@ -775,3 +775,54 @@ test("OpenAerialMap adapter skips video and rejects items without explicit CC BY
   assert.equal(image.providers[0].status,"ok");
   assert.equal(image.results.length,0);
 });
+
+
+test("Open Images adapter returns directly playable video only with reusable item licence", async () => {
+  const requested = [];
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      requested.push(parsed.href);
+      if (parsed.pathname === "/media.en") {
+        assert.equal(parsed.searchParams.get("q"), "Den Haag");
+        return {ok:true,text:async()=>'<a href="/media/1480524/Opening_nieuwe_passage_arm_in_Den_Haag">Opening nieuwe passage-arm</a><a href="/media/1480525/restricted">Restricted</a>'};
+      }
+      if (parsed.pathname === "/media/1480524") return {ok:true,text:async()=>`
+        <h3>Opening nieuwe passage-arm in Den Haag</h3>
+        <video><source type="video/webm" src="https://openimages.eu/files/sample.webm"/></video>
+        <span class="license"><a href="/media/1480524" rel="cc:attributionURL">Opening nieuwe passage-arm</a>,
+        by <a href="https://www.openbeelden.nl/users/creator" property="cc:attributionName">Archive Creator</a>,
+        is licensed under <a href="https://creativecommons.org/publicdomain/mark/1.0/" rel="license">Public Domain Mark</a>.</span>`};
+      if (parsed.pathname === "/media/1480525") return {ok:true,text:async()=>`
+        <h3>Restricted clip</h3><video><source type="video/webm" src="https://openimages.eu/files/restricted.webm"/></video>
+        <a href="https://creativecommons.org/licenses/by-nc/4.0/" rel="license">CC BY-NC</a>`};
+      throw new Error("Unexpected Open Images URL " + parsed.href);
+    }
+  });
+  const result = await provider.searchAll({query:"Den Haag",mediaType:"video",limit:3,providers:["openImages"]});
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"open-images");
+  assert.equal(result.results[0].downloadUrl,"https://openimages.eu/files/sample.webm");
+  assert.equal(result.results[0].licenseName,"Public Domain Mark");
+  assert.equal(result.results[0].creator,"Archive Creator");
+  assert.equal(result.results[0].attributionRequired,false);
+  assert.equal(requested.length,3);
+});
+
+test("Open Images adapter excludes non-commercial, no-derivatives and unlicensed items", async () => {
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      if (parsed.pathname === "/media.en") return {ok:true,text:async()=>'<a href="/media/1/one">One</a><a href="/media/2/two">Two</a><a href="/media/3/three">Three</a>'};
+      const id = parsed.pathname.split("/").pop();
+      const licence = id === "1" ? "https://creativecommons.org/licenses/by-nc/4.0/" :
+        id === "2" ? "https://creativecommons.org/licenses/by-nd/4.0/" : "";
+      return {ok:true,text:async()=>'<h3>Clip '+id+'</h3><video><source type="video/webm" src="https://openimages.eu/files/'+id+'.webm"/></video>'+
+        (licence ? '<a href="'+licence+'" rel="license">Licence</a>' : "")};
+    }
+  });
+  const result = await provider.searchAll({query:"test",mediaType:"video",limit:3,providers:["openImages"]});
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,0);
+});
