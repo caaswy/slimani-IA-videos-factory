@@ -42,4 +42,13 @@ jobs:
           console.log('NCEI_OER_FIRST_TITLE=' + first.title);
           console.log('NCEI_OER_FIRST_URLS=' + JSON.stringify(urls.slice(0,40)));
           console.log('NCEI_OER_FIRST_METADATA_TEXT=' + plain.slice(0,5000));
+          const landing = 'https://www.nodc.noaa.gov/oer/video/?oerkey=fileIdentifier:' + encodeURIComponent(first.id);
+          const pageResponse = await fetch(landing, {redirect:'follow'});
+          const page = await pageResponse.text();
+          console.log('NOAA_OER_LANDING_HTTP=' + pageResponse.status);
+          console.log('NOAA_OER_LANDING_FINAL_URL=' + pageResponse.url);
+          console.log('NOAA_OER_LANDING_CONTENT_TYPE=' + pageResponse.headers.get('content-type'));
+          const mediaUrls = [...page.matchAll(/https?:\\/\\/[^"'\\s<>]+?\\.(?:mp4|mov)(?:\\?[^"'\\s<>]*)?/gi)].map(m=>m[0].replace(/&amp;/g,'&'));
+          console.log('NOAA_OER_LANDING_MEDIA_URLS=' + JSON.stringify([...new Set(mediaUrls)].slice(0,30)));
+          console.log('NOAA_OER_LANDING_SNIPPET=' + page.replace(/<[^>]+>/g,' ').replace(/\\s+/g,' ').slice(0,3000));
           NODE
