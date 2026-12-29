@@ -66,3 +66,36 @@ test("grounded storyboard rejects missing visual evidence", () => {
     frames: []
   }), /GROUNDED_STORYBOARD_INPUT_INVALID/);
 });
+
+test("aligns Arabic source clauses with the matching English narration segments in chronological order", () => {
+  const sourceText = "في الثامن والعشرين من يونيو عام 1332 للهجرة دوت رصاصتان في شوارع سراييفو. سقط ولي عهد النمسا الأرشيدوق فرانس فرديناند وزوجته صوفي، ومن تلك اللحظة بدأ العالم ينزلق نحو الهاوية. خلال أسابيع تساقطت التحالفات كأحجار الدومينو. ألمانيا والنمسا في جهة، وفرنسا وروسيا وبريطانيا في الجهة الأخرى. زحفت الجيوش الألمانية من بروكسل نحو باريس، لكنها توقفت عند نهر المارن، فحفر الجنود الخنادق وتجمدت الجبهة أربع سنوات، ودخلت الدولة العثمانية الحرب إلى جانب ألمانيا، فامتدت النار إلى الدردنيل وفلسطين والعراق، وظهرت أسلحة لم يعرفها البشر من قبل، الدبابات والطائرات والغاز السام. وفي الحادي عشر من نوفمبر عام 1337 للهجرة صمتت المدافع أخيرا. قتل ملايين الجنود وسقطت أربع إمبراطوريات وتغيرت خريطة العالم إلى الأبد.";
+  const narration = "On 28 June 1914 (1332 AH), two shots rang out in the streets of Sarajevo. Archduke Franz Ferdinand, heir to the Austrian throne, and his wife Sophie fell, and from that moment the world began its slide into the abyss. Within weeks, the alliances toppled into war like dominoes: Germany and Austria on one side; France, Russia and Britain on the other. The German armies marched from Brussels towards Paris, only to be halted at the River Marne. Soldiers dug trenches, and the front remained frozen for four years. The Ottoman Empire entered the war on Germany’s side, and the flames spread to the Dardanelles, Palestine and Iraq. Weapons humanity had never known before appeared: tanks, aircraft and poison gas. On 11 November 1918 (1337 AH), the guns at last fell silent. Millions of soldiers had been killed, four empires had collapsed, and the map of the world had changed forever.";
+  const frames = Array.from({ length: 7 }, (_, index) => ({
+    sceneIndex: index + 1,
+    timestampSeconds: index * 9,
+    caption: `Historical reference scene ${index + 1}`
+  }));
+  const plan = buildGroundedStoryboard({
+    title: "World War I",
+    durationSeconds: 60,
+    narration,
+    sourceText,
+    sourceTextLanguage: "ar",
+    translatedTextLanguage: "en",
+    frames
+  });
+
+  assert.equal(plan.scenes.length, 7);
+  assert.match(plan.scenes[0].sourceTextContext, /سراييفو/);
+  assert.match(plan.scenes[0].sourceTextContext, /فرانس فرديناند/);
+  assert.match(plan.scenes[1].sourceTextContext, /التحالفات/);
+  assert.match(plan.scenes[1].sourceTextContext, /ألمانيا والنمسا/);
+  assert.match(plan.scenes[2].sourceTextContext, /بروكسل/);
+  assert.match(plan.scenes[3].sourceTextContext, /الخنادق/);
+  assert.match(plan.scenes[4].sourceTextContext, /الدبابات والطائرات والغاز السام/);
+  assert.match(plan.scenes[5].sourceTextContext, /الحادي عشر من نوفمبر/);
+  assert.match(plan.scenes[6].sourceTextContext, /أربع إمبراطوريات/);
+  assert.ok(plan.scenes.every(scene => scene.sourceTextAlignment.reviewRequired));
+  assert.equal(plan.scenes.map(scene => scene.sourceTextContext).join(" ").replace(/\\s+/g, " ").trim(),
+    sourceText.replace(/\\s+/g, " ").trim());
+});
