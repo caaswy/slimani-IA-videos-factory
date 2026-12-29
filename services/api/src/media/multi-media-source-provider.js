@@ -727,7 +727,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
       const searchHtml = await getText(fetchImpl, queryUrl(OPEN_IMAGES + "/media.en", {
         q: query, max: Math.min(limit * 5, 30), sf: "date", so: "down"
       }));
-      const ids = [...new Set([...searchHtml.matchAll(/href=["'](?:https?:\/\/openimages\.eu)?\/media\/(\d+)(?:\/[^"'#]*)?["']/gi)]
+      const ids = [...new Set([...searchHtml.matchAll(/href=["'](?:https?:\/\/(?:www\.)?(?:openimages\.eu|openbeelden\.nl))?\/media\/(\d+)(?:\/[^"'#]*)?["']/gi)]
         .map(match => match[1]))].slice(0, Math.min(limit * 5, 30));
       const results = [];
       for (const id of ids) {
