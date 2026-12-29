@@ -663,3 +663,54 @@ test("BHL adapter requires its free API key and never returns video", async () =
 });
 
 // BHL contract coverage: explicit public-domain status and illustration-only page filtering.
+
+
+test("NARA adapter returns only online digital objects with unrestricted use and access status", async () => {
+  const calls = [];
+  const provider = createMultiMediaSourceProvider({
+    naraApiKey: "test-nara-key",
+    fetchImpl: async (url, options) => {
+      const parsed = new URL(url);
+      calls.push({parsed,options});
+      assert.equal(parsed.hostname,"catalog.archives.gov");
+      assert.equal(parsed.pathname,"/api/v2/records/search");
+      assert.equal(options.headers["x-api-key"],"test-nara-key");
+      assert.equal(parsed.searchParams.get("availableOnline"),"true");
+      return response({body:{hits:{hits:[
+        {_id:"123",_source:{record:{
+          naId:123,title:"Historic aircraft photograph",
+          useRestriction:{status:"Unrestricted"},accessRestriction:{status:"Unrestricted"},
+          digitalObjects:[
+            {objectId:1,objectType:"Image",objectFilename:"aircraft.jpg",objectUrl:"https://catalog.archives.gov/media/aircraft.jpg"}
+          ]
+        }}},
+        {_id:"456",_source:{record:{
+          naId:456,title:"Restricted donated photograph",
+          useRestriction:{status:"Restricted"},accessRestriction:{status:"Unrestricted"},
+          digitalObjects:[{objectId:2,objectType:"Image",objectUrl:"https://catalog.archives.gov/media/restricted.jpg"}]
+        }}},
+        {_id:"789",_source:{record:{
+          naId:789,title:"Unknown rights photograph",
+          accessRestriction:{status:"Unrestricted"},
+          digitalObjects:[{objectId:3,objectType:"Image",objectUrl:"https://catalog.archives.gov/media/unknown.jpg"}]
+        }}}
+      ]}}});
+    }
+  });
+  const result=await provider.searchAll({query:"aircraft",mediaType:"image",limit:4,providers:["nara"]});
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"us-national-archives");
+  assert.equal(result.results[0].licenseName,"NARA Use Restrictions: Unrestricted (item-level rights review still required)");
+  assert.equal(result.results[0].attributionRequired,true);
+  assert.match(result.results[0].attributionText,/not endorsed or certified/);
+  assert.equal(result.results[0].downloadUrl,"https://catalog.archives.gov/media/aircraft.jpg");
+  assert.equal(calls.length,1);
+});
+
+test("NARA adapter requires its API key and does not guess unknown rights", async () => {
+  const provider=createMultiMediaSourceProvider({fetchImpl:async()=>{throw new Error("must not fetch");}});
+  const result=await provider.searchAll({query:"history",mediaType:"any",limit:2,providers:["nara"]});
+  assert.equal(result.providers[0].status,"unavailable");
+  assert.equal(result.providers[0].reason,"NARA_API_KEY_REQUIRED");
+});
