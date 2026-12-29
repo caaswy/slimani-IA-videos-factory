@@ -1,3 +1,5 @@
+import { buildUniversalMediaPlan } from "../media/universal-media-intelligence.js";
+
 const MAX_SCENES = 10;
 const ENGLISH_STOP_WORDS = new Set([
   "a","an","and","are","as","at","be","by","for","from","in","into","is","it","of","on","or","that","the","their","this","to","was","were","with"
@@ -177,6 +179,7 @@ export function buildGroundedStoryboard({
         note: "Original-language clauses are grouped in order by relative text length against the translated narration. This is a heuristic, not semantic bilingual alignment; review the paired segments before approval."
       },
       visualPrompt,
+      sourceFrameCaptions: group.map(ref => ref.caption),
       sourceSceneIndices: group.map(ref => ref.sceneIndex),
       sourceTimestampsSeconds: group.map(ref => ref.timestampSeconds),
       evidenceAlignment: alignment,
@@ -185,6 +188,17 @@ export function buildGroundedStoryboard({
         : `Visual references share these content keywords with the translated text segment: ${alignment.sharedKeywords.join(", ")}. Preserve the original text context and source-frame chronology.`
     };
   });
+
+  const mediaIntelligence = buildUniversalMediaPlan({
+    title,
+    translatedText: narration,
+    originalText: sourceText,
+    scenes
+  });
+  const plannedScenes = scenes.map((scene, index) => ({
+    ...scene,
+    mediaSelection: mediaIntelligence.scenePlans[index]
+  }));
 
   return {
     title: title.trim().slice(0, 120),
@@ -197,7 +211,8 @@ export function buildGroundedStoryboard({
     translatedTextProvided: true,
     visualAnalysisProvided: true,
     visualStyleReference: overallVisualStyle,
-    scenes,
+    scenes: plannedScenes,
+    mediaIntelligence,
     sourceVideoUsed: false,
     generationMode: "grounded-reference-storyboard",
     notice: "This draft uses the analysed source video and both user-uploaded TXT files. Weak frame-to-text matches are flagged for review. No source footage is reused and no media assets have been generated yet."
