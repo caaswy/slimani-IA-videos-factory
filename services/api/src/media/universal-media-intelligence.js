@@ -130,6 +130,7 @@ export function buildUniversalMediaPlan({ title = "", translatedText = "", origi
       ...strategy,
       sourceDiscovery: {
         providers: ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation", "bhl", "nara", "openAerialMap", "openImages", "zenodo"],
+        contextualDataProviders: ["allmaps-historical-maps"],
         query: (narrationText + " " + sourceContext).replace(/\\s+/g, " ").trim().slice(0, 180),
         requiresPerAssetLicenseReview: true,
         automaticAssetSelection: false
