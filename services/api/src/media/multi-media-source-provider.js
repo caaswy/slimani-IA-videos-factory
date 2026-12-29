@@ -484,14 +484,12 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         SERVICE: "WMS", REQUEST: "GetCapabilities", VERSION: "1.1.1"
       });
       const xml = await getText(fetchImpl, capabilitiesUrl);
-      const layers = [...xml.matchAll(/<Layer\b[^>]*>([\s\S]*?)<\/Layer>/gi)].map(match => {
-        const body = match[1];
-        const read = tag => {
-          const found = body.match(new RegExp("<" + tag + ">([\s\\S]*?)<\/" + tag + ">", "i"));
-          return found ? safeText(found[1].replace(/<[^>]*>/g, " ")) : "";
-        };
-        return {name: read("Name"), title: read("Title"), abstract: read("Abstract")};
-      }).filter(layer => layer.name && layer.title);
+      const layers = [...xml.matchAll(/<Layer\b[^>]*>(?:(?!<Layer\b)[\s\S])*?<Name>([\s\S]*?)<\/Name>(?:(?!<Layer\b)[\s\S])*?<Title>([\s\S]*?)<\/Title>(?:(?!<Layer\b)[\s\S])*?(?:<Abstract>([\s\S]*?)<\/Abstract>)?/gi)]
+        .map(match => ({
+          name: safeText(match[1].replace(/<[^>]*>/g, " ")),
+          title: safeText(match[2].replace(/<[^>]*>/g, " ")),
+          abstract: safeText((match[3] || "").replace(/<[^>]*>/g, " "))
+        })).filter(layer => layer.name && layer.title);
       const terms = (query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(term => term.length > 2);
       const matches = layers.map(layer => {
         const haystack = (layer.name + " " + layer.title + " " + layer.abstract).toLowerCase();
