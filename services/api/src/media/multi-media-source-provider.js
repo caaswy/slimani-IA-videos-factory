@@ -704,7 +704,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     openAerialMap: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       const payload = await getJson(fetchImpl, queryUrl(OPEN_AERIAL_MAP_STAC + "/search", {
-        q: query, limit: Math.min(limit * 8, 100)
+        collections: "openaerialmap", limit: Math.min(limit * 20, 100)
       }));
       const features = Array.isArray(payload.features) ? payload.features : [];
       const queryTokens = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])].filter(token => token.length > 2);
