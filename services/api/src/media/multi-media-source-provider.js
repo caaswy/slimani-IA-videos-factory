@@ -628,7 +628,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     },
     peerTubeFederation: async ({query, mediaType, limit}) => {
       if (mediaType === "image") return [];
-      const perInstance = await Promise.all(peerTubeInstances.map(async host => {
+      const perInstance = await Promise.allSettled(peerTubeInstances.map(async host => {
         const base = host + "/api/v1";
         const licences = await getJson(fetchImpl, base + "/videos/licences");
         const allowedIds = (Array.isArray(licences) ? licences : Object.values(licences || {}))
@@ -655,14 +655,16 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
             id: video.uuid, provider: "peertube-federation", mediaType: "video",
             title: video.name || query, url: selected.fileUrl,
             pageUrl: video.url, licenseName: licenseLabel + " (declared on source instance; verify creator rights)",
-            licenseUrl: "https://docs.joinpeertube.org/api-rest-reference/api.html",
+            licenseUrl: base + "/videos/licences",
             creator, thumbnail: video.thumbnailPath ? new URL(video.thumbnailPath, host).toString() : null,
             attributionRequired: /attribution|by-sa/i.test(licenseLabel)
           });
         }));
         return results.filter(Boolean);
       }));
-      return perInstance.flat().slice(0, limit);
+      const healthyInstances = perInstance.filter(result => result.status === "fulfilled");
+      if (!healthyInstances.length) throw new Error("PEERTUBE_INSTANCES_UNAVAILABLE");
+      return healthyInstances.flatMap(result => result.value).slice(0, limit);
     },
     ngaOpenAccess: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
