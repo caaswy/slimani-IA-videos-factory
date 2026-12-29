@@ -720,7 +720,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         if (String(payload.Status || "").toLowerCase() !== "ok") return [];
         const record = (payload.Result || [])[0] || {};
         const copyrightStatus = safeText(record.CopyrightStatus || "");
-        // Only explicit public-domain declarations are accepted. "No known copyright",
+        // Commercial-safe discovery: only explicit public-domain declarations are accepted. "No known copyright",
         // blank and all permission/NC statements are intentionally excluded.
         if (!/^(?:NOT_IN_COPYRIGHT|public domain)$/i.test(copyrightStatus.trim())) return [];
         const publication = publications.find(row => String(row.ItemID || "") === id);
