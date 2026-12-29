@@ -5,7 +5,7 @@ const CLEVELAND = "https://openaccess-api.clevelandart.org/api";
 const LOC = "https://www.loc.gov";
 
 function safeText(value) {
-  return String(value || "").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 1000);
+  return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
 }
 function item({id, provider, mediaType, title, url, pageUrl, licenseName, licenseUrl, creator, thumbnail, durationSeconds = null}) {
   if (!url || !pageUrl) return null;
@@ -56,7 +56,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
           if (type === "video") {
             const manifest = await getJson(fetchImpl, row.href);
             const assets = manifest.collection?.items || [];
-            mediaUrl = assets.map(asset => asset.href).find(href => /\\.mp4(?:$|\\?)/i.test(href || "")) || null;
+            mediaUrl = assets.map(asset => asset.href).find(href => /\.mp4(?:$|\\?)/i.test(href || "")) || null;
           }
           return item({
             id: data.nasa_id, provider: "nasa-images", mediaType: type, title: data.title,
