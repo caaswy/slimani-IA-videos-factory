@@ -638,10 +638,10 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         const creator = (record.source?.contributors || []).map(entry => entry.agent?.label).filter(Boolean).join(", ");
         const licenseName = selected.label || (selected.id === "cc0" ? "CC0" : selected.id.replace("cc-", "CC ").toUpperCase());
         const sourceImageUrl = new URL(selected.location.url);
-        const imageUrl = /\\/info\\.json$/i.test(sourceImageUrl.pathname)
-          ? sourceImageUrl.origin + sourceImageUrl.pathname.replace(/\\/info\\.json$/i, "") + "/full/1600,/0/default.jpg"
-          : /\\/image\\/[^/]+$/i.test(sourceImageUrl.pathname)
-            ? sourceImageUrl.toString().replace(/\\/$/, "") + "/full/1600,/0/default.jpg"
+        const imageUrl = /\/info\.json$/i.test(sourceImageUrl.pathname)
+          ? sourceImageUrl.origin + sourceImageUrl.pathname.replace(/\/info\.json$/i, "") + "/full/1600,/0/default.jpg"
+          : /\/image\/[^/]+$/i.test(sourceImageUrl.pathname)
+            ? sourceImageUrl.toString().replace(/\/$/, "") + "/full/1600,/0/default.jpg"
             : sourceImageUrl.toString();
         return [item({
           id: record.id, provider: "wellcome-collection", mediaType: "image",
