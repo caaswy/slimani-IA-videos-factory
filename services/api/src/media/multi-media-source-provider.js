@@ -711,7 +711,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
       }
       const publications = searchPayload.Result || [];
       const itemIds = [...new Set(publications.map(row => String(row.ItemID || ""))
-        .filter(id => /^\\d+$/.test(id)))].slice(0, limit * 3);
+        .filter(id => /^\d+$/.test(id)))].slice(0, limit * 3);
       const details = await Promise.all(itemIds.map(async id => {
         const payload = await getJson(fetchImpl, queryUrl(BHL_API, {
           op: "GetItemMetadata", id, idtype: "bhl", pages: "t",
