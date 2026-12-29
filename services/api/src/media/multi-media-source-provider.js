@@ -24,6 +24,7 @@ const NOAA_GOES_IMAGE_SERVER = "https://satellitemaps.nesdis.noaa.gov/arcgis/res
 const ESO_TAP = "https://archive.eso.org/tap_obs/sync";
 const GETTY = "https://data.getty.edu/museum/collection";
 const WELLCOME = "https://api.wellcomecollection.org/catalogue/v2";
+const BHL_API = "https://www.biodiversitylibrary.org/api3";
 const NGA_INDEX_URL = new URL("./data/nga-open-access-index.json.gz", import.meta.url);
 const PEERTUBE_INSTANCES = [
   "https://peertube.cpy.re",
@@ -74,7 +75,7 @@ function queryUrl(base, params) {
   return url.toString();
 }
 
-export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, ngaIndex = null, peerTubeInstances = PEERTUBE_INSTANCES, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY, smithsonianApiKey = process.env.SMITHSONIAN_API_KEY, npsApiKey = process.env.NPS_API_KEY, dvidsApiKey = process.env.DVIDS_API_KEY, dplaApiKey = process.env.DPLA_API_KEY} = {}) {
+export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, ngaIndex = null, peerTubeInstances = PEERTUBE_INSTANCES, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY, smithsonianApiKey = process.env.SMITHSONIAN_API_KEY, npsApiKey = process.env.NPS_API_KEY, dvidsApiKey = process.env.DVIDS_API_KEY, dplaApiKey = process.env.DPLA_API_KEY, bhlApiKey = process.env.BHL_API_KEY} = {}) {
   if (typeof fetchImpl !== "function") throw new Error("INVALID_MEDIA_SOURCE_CONFIGURATION");
   const searchers = {
     smithsonian: async ({query, mediaType, limit}) => {
@@ -698,6 +699,53 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         attributionRequired: false
       })).filter(Boolean);
     },
+    bhl: async ({query, mediaType, limit}) => {
+      if (mediaType === "video") return [];
+      if (!bhlApiKey) throw new Error("BHL_API_KEY_REQUIRED");
+      const searchPayload = await getJson(fetchImpl, queryUrl(BHL_API, {
+        op: "PublicationSearch", searchterm: query, searchtype: "F",
+        page: 1, pageSize: Math.min(limit * 6, 30), format: "json", apikey: bhlApiKey
+      }));
+      if (String(searchPayload.Status || "").toLowerCase() !== "ok") {
+        throw new Error("BHL_SEARCH_FAILED");
+      }
+      const publications = searchPayload.Result || [];
+      const itemIds = [...new Set(publications.map(row => String(row.ItemID || ""))
+        .filter(id => /^\\d+$/.test(id)))].slice(0, limit * 3);
+      const details = await Promise.all(itemIds.map(async id => {
+        const payload = await getJson(fetchImpl, queryUrl(BHL_API, {
+          op: "GetItemMetadata", id, idtype: "bhl", pages: "t",
+          ocr: "f", parts: "f", format: "json", apikey: bhlApiKey
+        }));
+        if (String(payload.Status || "").toLowerCase() !== "ok") return [];
+        const record = (payload.Result || [])[0] || {};
+        const copyrightStatus = safeText(record.CopyrightStatus || "");
+        // Only explicit public-domain declarations are accepted. "No known copyright",
+        // blank and all permission/NC statements are intentionally excluded.
+        if (!/^(?:NOT_IN_COPYRIGHT|public domain)$/i.test(copyrightStatus.trim())) return [];
+        const publication = publications.find(row => String(row.ItemID || "") === id);
+        const pages = record.Pages || record.Page || [];
+        return pages.filter(page => {
+          const types = (page.PageTypes || page.PageType || []).map(entry =>
+            String(entry.PageTypeName || "").trim().toLowerCase()
+          );
+          return types.includes("illustration") && page.FullSizeImageUrl && page.PageUrl;
+        }).slice(0, limit).map(page => item({
+          id: "bhl:" + id + ":" + page.PageID,
+          provider: "biodiversity-heritage-library",
+          mediaType: "image",
+          title: safeText(publication?.Title || record.Title || query) + " - " + (page.PageNumber || page.PageID),
+          url: page.FullSizeImageUrl,
+          pageUrl: page.PageUrl,
+          licenseName: "Public domain (explicit BHL item CopyrightStatus: " + copyrightStatus + ")",
+          licenseUrl: "https://about.biodiversitylibrary.org/help/copyright-and-reuse/",
+          creator: record.HoldingInstitution || "Biodiversity Heritage Library contributing institution",
+          thumbnail: page.ThumbnailUrl,
+          attributionRequired: true
+        })).filter(Boolean);
+      }));
+      return details.flat().slice(0, limit);
+    },
     wellcome: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       const payload = await getJson(fetchImpl, queryUrl(WELLCOME + "/images", {
@@ -774,7 +822,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation", "bhl"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
         !Array.isArray(providers) || providers.length > 35) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
