@@ -43,6 +43,7 @@ jobs:
             providers: ["tibAvPortal"]
           });
           const status = result.providers.find(row => row.provider === "tibAvPortal");
+          if (status?.status === "unavailable" && status.reason === "TIB_OAI_ACCESS_BLOCKED_OR_NON_XML") { console.log("TIB_AV_PORTAL_LIVE_DISCOVERY_BLOCKED_BY_UPSTREAM_BOT_CHALLENGE"); process.exit(0); }
           if (status?.status !== "ok") throw new Error("TIB_AV_PORTAL_LIVE_DISCOVERY_FAILED: " + (status?.reason || "no status"));
           for (const asset of result.results) {
             if (asset.provider !== "tib-av-portal" ||
