@@ -10,6 +10,8 @@ const PIXABAY = "https://pixabay.com/api";
 const FLICKR = "https://www.flickr.com/services/rest/";
 const GBIF = "https://api.gbif.org/v1";
 const INAT = "https://api.inaturalist.org/v1";
+const SMITHSONIAN = "https://api.si.edu/openaccess/api/v1.0";
+const INTERNET_ARCHIVE = "https://archive.org";
 
 function safeText(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
@@ -47,9 +49,73 @@ function queryUrl(base, params) {
   return url.toString();
 }
 
-export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY} = {}) {
+export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY, smithsonianApiKey = process.env.SMITHSONIAN_API_KEY} = {}) {
   if (typeof fetchImpl !== "function") throw new Error("INVALID_MEDIA_SOURCE_CONFIGURATION");
   const searchers = {
+    smithsonian: async ({query, mediaType, limit}) => {
+      if (!smithsonianApiKey) throw new Error("SMITHSONIAN_API_KEY_REQUIRED");
+      if (mediaType === "video") return [];
+      const payload = await getJson(fetchImpl, queryUrl(SMITHSONIAN + "/search", {
+        q: query, api_key: smithsonianApiKey, rows: limit, start: 0
+      }));
+      return (payload.response?.rows || []).flatMap(row => {
+        const record = row.content || {};
+        const descriptive = record.descriptiveNonRepeating || {};
+        const usage = descriptive.online_media?.media || [];
+        const recordAccess = String(descriptive.usage?.access || "").toLowerCase();
+        return usage.filter(media => {
+          const access = String(media.usage?.access || recordAccess || "").toLowerCase();
+          return access === "cc0" || access.includes("creative commons zero");
+        }).map(media => item({
+          id: row.id + ":" + (media.guid || media.content || ""),
+          provider: "smithsonian-open-access", mediaType: "image",
+          title: record.freetext?.title?.[0]?.content || record.indexedStructured?.name?.[0] || query,
+          url: media.content, pageUrl: descriptive.record_link || ("https://www.si.edu/object/" + encodeURIComponent(row.id)),
+          licenseName: "CC0 - confirm item-level access and third-party rights",
+          licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+          creator: record.freetext?.name?.map(entry => entry.content).filter(Boolean).join(", "),
+          thumbnail: media.thumbnail
+        }));
+      }).filter(Boolean);
+    },
+    internetArchive: async ({query, mediaType, limit}) => {
+      const mediaTypes = mediaType === "any" ? ["image", "movies"] : [mediaType === "video" ? "movies" : "image"];
+      const responses = await Promise.all(mediaTypes.map(async type => {
+        const searchQuery = "(" + query.replace(/[+&|!(){}\\[\\]^"~*?:\\\\]/g, " ") + ") AND mediatype:" + type;
+        const payload = await getJson(fetchImpl, queryUrl(INTERNET_ARCHIVE + "/advancedsearch.php", {
+          q: searchQuery, output: "json", rows: limit,
+          "fl[]": "identifier,title,creator,licenseurl,mediatype"
+        }));
+        const docs = payload.response?.docs || [];
+        return Promise.all(docs.map(async doc => {
+          if (!doc.identifier) return null;
+          const metadata = await getJson(fetchImpl, INTERNET_ARCHIVE + "/metadata/" + encodeURIComponent(doc.identifier));
+          const meta = metadata.metadata || {};
+          const licenseValue = Array.isArray(meta.licenseurl) ? meta.licenseurl[0] : meta.licenseurl;
+          const license = String(licenseValue || "");
+          const normalized = license.toLowerCase();
+          const allowed = /creativecommons.org\\/(?:publicdomain\\/zero\\/1\\.0|licenses\\/by\\/4\\.0|licenses\\/by-sa\\/4\\.0)/.test(normalized);
+          if (!allowed) return null;
+          const files = (metadata.files || []).filter(file => !file.source || file.source === "original");
+          const file = type === "movies"
+            ? files.find(candidate => /\\.mp4$/i.test(candidate.name || "") && !candidate.name.startsWith("__"))
+            : files.find(candidate => /\\.(?:jpe?g|png|webp)$/i.test(candidate.name || "") && !candidate.name.startsWith("__"));
+          if (!file) return null;
+          const video = type === "movies";
+          const creator = Array.isArray(meta.creator) ? meta.creator.join(", ") : meta.creator;
+          return item({
+            id: doc.identifier + ":" + file.name, provider: "internet-archive",
+            mediaType: video ? "video" : "image", title: doc.title || meta.title || query,
+            url: INTERNET_ARCHIVE + "/download/" + encodeURIComponent(doc.identifier) + "/" + file.name.split("/").map(encodeURIComponent).join("/"),
+            pageUrl: INTERNET_ARCHIVE + "/details/" + encodeURIComponent(doc.identifier),
+            licenseName: license, licenseUrl: license, creator,
+            thumbnail: video ? INTERNET_ARCHIVE + "/services/img/" + encodeURIComponent(doc.identifier) : INTERNET_ARCHIVE + "/services/img/" + encodeURIComponent(doc.identifier),
+            durationSeconds: null
+          });
+        }));
+      }));
+      return responses.flat().filter(Boolean);
+    },
     openverse: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       const types = ["images"];
@@ -272,10 +338,10 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
-        !Array.isArray(providers) || providers.length > 14) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
+        !Array.isArray(providers) || providers.length > 16) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
     const requested = [...new Set(providers)];
     const tasks = requested.map(async provider => {
       try {
