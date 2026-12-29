@@ -71,7 +71,7 @@ export function buildGroundedStoryboard({
   const referenceGroups = distribute(references, sceneCount);
   const translatedParts = translatedSentences.length >= sceneCount
     ? distribute(translatedSentences, sceneCount).map(group => group.join(" "))
-    : distribute(narration.trim().split(/\\s+/), sceneCount).map(group => group.join(" "));
+    : distribute(narration.trim().split(/\\s+/), sceneCount).map(group => group.join(" ").trim());
   const originalParts = originalSentences.length >= sceneCount
     ? distribute(originalSentences, sceneCount).map(group => group.join(" "))
     : distribute(sourceText.trim().split(/\\s+/), sceneCount).map(group => group.join(" "));
