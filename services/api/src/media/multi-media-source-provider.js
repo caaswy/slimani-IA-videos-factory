@@ -103,12 +103,13 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
           if (!file) return null;
           const video = type === "movies";
           const creator = Array.isArray(meta.creator) ? meta.creator.join(", ") : meta.creator;
+          const licenseName = normalized.includes("/publicdomain/zero/") ? "CC0" : normalized.includes("/by-sa/") ? "CC BY-SA 4.0" : "CC BY 4.0";
           return item({
             id: doc.identifier + ":" + file.name, provider: "internet-archive",
             mediaType: video ? "video" : "image", title: doc.title || meta.title || query,
             url: INTERNET_ARCHIVE + "/download/" + encodeURIComponent(doc.identifier) + "/" + file.name.split("/").map(encodeURIComponent).join("/"),
             pageUrl: INTERNET_ARCHIVE + "/details/" + encodeURIComponent(doc.identifier),
-            licenseName: license, licenseUrl: license, creator,
+            licenseName, licenseUrl: license, creator,
             thumbnail: video ? INTERNET_ARCHIVE + "/services/img/" + encodeURIComponent(doc.identifier) : INTERNET_ARCHIVE + "/services/img/" + encodeURIComponent(doc.identifier),
             durationSeconds: null
           });
