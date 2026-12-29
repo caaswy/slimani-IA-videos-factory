@@ -12,14 +12,14 @@ const FLICKR = "https://www.flickr.com/services/rest/";
 function safeText(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
 }
-function item({id, provider, mediaType, title, url, pageUrl, licenseName, licenseUrl, creator, thumbnail, durationSeconds = null}) {
+function item({id, provider, mediaType, title, url, pageUrl, licenseName, licenseUrl, creator, thumbnail, durationSeconds = null, attributionRequired}) {
   if (!url || !pageUrl) return null;
   return {
     id: String(id || pageUrl), provider, mediaType, title: safeText(title) || "Untitled media",
     downloadUrl: url, previewUrl: thumbnail || (mediaType === "image" ? url : null),
     filePageUrl: pageUrl, licenseName: safeText(licenseName) || "Rights not stated by API",
     licenseUrl: licenseUrl || null, creator: safeText(creator) || "Creator not identified",
-    attributionRequired: true, durationSeconds, reuseStatus: licenseName ? "license-metadata-found-review-required" : "rights-review-required",
+    attributionRequired: attributionRequired ?? !/^(?:CC0|Public Domain Mark)/i.test(String(licenseName || "")), durationSeconds, reuseStatus: licenseName ? "license-metadata-found-review-required" : "rights-review-required",
     reviewRequired: true
   };
 }
@@ -163,7 +163,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
           return item({
             id: row.id, provider: "pexels", mediaType: "video", title: row.url || query,
             url: file?.link, pageUrl: row.url, licenseName: "Pexels License - verify current terms",
-            licenseUrl: "https://www.pexels.com/license/", creator: row.user?.name,
+            licenseUrl: "https://www.pexels.com/license/", attributionRequired: false, creator: row.user?.name,
             thumbnail: row.image, durationSeconds: row.duration
           });
         }).filter(Boolean);
@@ -184,7 +184,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
             id: row.id, provider: "pixabay", mediaType: type, title: row.tags || query,
             url: type === "video" ? file?.url : row.largeImageURL || row.webformatURL,
             pageUrl: row.pageURL, licenseName: "Pixabay Content License - verify current terms",
-            licenseUrl: "https://pixabay.com/service/license-summary/", creator: row.user,
+            licenseUrl: "https://pixabay.com/service/license-summary/", attributionRequired: false, creator: row.user,
             thumbnail: type === "video" ? null : row.previewURL,
             durationSeconds: row.duration
           });
