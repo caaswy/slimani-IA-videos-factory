@@ -898,3 +898,67 @@ test("Zenodo adapter excludes non-media files, unknown licences and non-open rec
   assert.equal(result.providers[0].status,"ok");
   assert.equal(result.results.length,0);
 });
+
+
+test("Antisepia returns shot-level archive footage with exact cut points and rights review metadata", async () => {
+  let requested;
+  const provider = createMultiMediaSourceProvider({
+    antisepiaApiKey: "test-antisepia-key",
+    fetchImpl: async (url, options) => {
+      requested = {url: new URL(url), options};
+      return {
+        ok: true,
+        json: async () => ({
+          rights: {status:"public-domain",territory:"US"},
+          results: [
+            {
+              id:"ia:newsreel-1960/171605",
+              title:"Crowd at Political Event",
+              description:"A crowd cheers at a public event",
+              film:"newsreel-1960",
+              film_title:"News Highlights of 1960",
+              t0:171.605,
+              t1:173.273,
+              duration:1.668,
+              original_url:"https://archive.org/download/newsreel-1960/newsreel.mp4",
+              source_name:"Universal Newsreels",
+              source_url:"https://archive.org/details/newsreel-1960",
+              thumb_url:"https://antisepia.com/thumbs/shot.jpg",
+              credit:"News Highlights of 1960, Internet Archive",
+              license:"Public domain"
+            },
+            {
+              id:"bad-url",
+              title:"Unsafe URL",
+              t0:0,t1:2,
+              original_url:"https://evil.example/video.mp4",
+              source_url:"https://archive.org/details/evil"
+            }
+          ]
+        })
+      };
+    }
+  });
+  const result = await provider.searchAll({query:"crowd at a public event",mediaType:"video",limit:3,providers:["antisepia"]});
+  assert.equal(requested.url.origin,"https://antisepia.com");
+  assert.equal(requested.url.pathname,"/api/v1/search");
+  assert.equal(requested.url.searchParams.get("q"),"crowd at a public event");
+  assert.equal(requested.options.headers.authorization,"Bearer test-antisepia-key");
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"antisepia-shot-index");
+  assert.equal(result.results[0].clipStartSeconds,171.605);
+  assert.equal(result.results[0].clipEndSeconds,173.273);
+  assert.equal(result.results[0].rightsReviewRequired,true);
+  assert.match(result.results[0].licenseName,/territorial status review required/);
+});
+
+test("Antisepia reports missing API key without making an upstream request", async () => {
+  let called = false;
+  const provider = createMultiMediaSourceProvider({fetchImpl:async()=>{called=true;throw new Error("unexpected");}});
+  const result = await provider.searchAll({query:"ocean waves",mediaType:"video",limit:2,providers:["antisepia"]});
+  assert.equal(called,false);
+  assert.equal(result.providers[0].status,"unavailable");
+  assert.equal(result.providers[0].reason,"ANTISEPIA_API_KEY_REQUIRED");
+  assert.equal(result.results.length,0);
+});
