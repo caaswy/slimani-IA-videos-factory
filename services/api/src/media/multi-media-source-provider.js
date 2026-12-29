@@ -26,6 +26,7 @@ const GETTY = "https://data.getty.edu/museum/collection";
 const WELLCOME = "https://api.wellcomecollection.org/catalogue/v2";
 const BHL_API = "https://www.biodiversitylibrary.org/api3";
 const NARA_API = "https://catalog.archives.gov/api/v2/records/search";
+const OPEN_AERIAL_MAP_STAC = "https://api.imagery.hotosm.org/stac";
 const NGA_INDEX_URL = new URL("./data/nga-open-access-index.json.gz", import.meta.url);
 const PEERTUBE_INSTANCES = [
   "https://peertube.cpy.re",
@@ -700,6 +701,52 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         attributionRequired: false
       })).filter(Boolean);
     },
+    openAerialMap: async ({query, mediaType, limit}) => {
+      if (mediaType === "video") return [];
+      const payload = await getJson(fetchImpl, queryUrl(OPEN_AERIAL_MAP_STAC + "/search", {
+        q: query, limit: Math.min(limit * 8, 100)
+      }));
+      const features = Array.isArray(payload.features) ? payload.features : [];
+      const queryTokens = [...new Set(query.toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || [])].filter(token => token.length > 2);
+      const results = [];
+      for (const feature of features) {
+        const properties = feature.properties || {};
+        const license = safeText(feature.license || properties.license || "");
+        // Current OAM documentation says each image has its own licence.
+        // Accept only an explicit CC BY 4.0 declaration; reject missing/other rights.
+        if (!/^(?:CC-BY-4\\.0|CC BY 4\\.0|CC-BY 4\\.0|CC BY-SA 4\\.0)$/i.test(license)) continue;
+        const metadataText = [feature.id, feature.collection, properties.title, properties.description,
+          ...(Array.isArray(properties.keywords) ? properties.keywords : [])].join(" ").toLowerCase();
+        if (queryTokens.length && !queryTokens.some(token => metadataText.includes(token))) continue;
+        const assets = feature.assets || {};
+        const assetEntries = Object.entries(assets);
+        const visual = assetEntries.find(([key, asset]) => key === "visual" || (asset.roles || []).includes("data")) ||
+          assetEntries.find(([, asset]) => (asset.roles || []).includes("data"));
+        if (!visual?.[1]?.href) continue;
+        const [assetKey, asset] = visual;
+        const thumbnail = assetEntries.find(([key, entry]) => key === "thumbnail" || (entry.roles || []).includes("thumbnail"));
+        const pageUrl = feature.links?.find(link => link.rel === "self")?.href ||
+          feature.links?.find(link => link.rel === "parent")?.href ||
+          (feature.id ? "https://imagery.hotosm.org/map?item=" + encodeURIComponent(feature.id) : null);
+        const result = item({
+          id: "open-aerial-map:" + feature.id,
+          provider: "open-aerial-map",
+          mediaType: "image",
+          title: properties.title || properties.description || feature.id || query,
+          url: asset.href,
+          pageUrl,
+          licenseName: "CC BY 4.0 (OpenAerialMap item metadata; verify attribution and any item-specific conditions)",
+          licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+          creator: properties.providers?.map(entry => entry.name || entry).filter(Boolean).join(", ") ||
+            properties.platform || "Open Imagery Network contributor",
+          thumbnail: thumbnail?.[1]?.href || asset.href,
+          attributionRequired: true
+        });
+        if (result) results.push({...result, assetKey, attributionText: "Open Imagery Network contributor attribution; retain the item's creator/provider credit and source link."});
+        if (results.length >= limit) break;
+      }
+      return results;
+    },
     nara: async ({query, mediaType, limit}) => {
       if (!naraApiKey) throw new Error("NARA_API_KEY_REQUIRED");
       const materialTypes = mediaType === "image" ? ["Photographs and other Graphic Materials"]
@@ -875,7 +922,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation", "bhl", "nara"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation", "bhl", "nara", "openAerialMap"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
         !Array.isArray(providers) || providers.length > 35) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
