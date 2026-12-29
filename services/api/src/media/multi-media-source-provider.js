@@ -707,14 +707,14 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         q: query, limit: Math.min(limit * 8, 100)
       }));
       const features = Array.isArray(payload.features) ? payload.features : [];
-      const queryTokens = [...new Set(query.toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || [])].filter(token => token.length > 2);
+      const queryTokens = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])].filter(token => token.length > 2);
       const results = [];
       for (const feature of features) {
         const properties = feature.properties || {};
         const license = safeText(feature.license || properties.license || "");
         // Current OAM documentation says each image has its own licence.
         // Accept only an explicit CC BY 4.0 declaration; reject missing/other rights.
-        if (!/^(?:CC-BY-4\\.0|CC BY 4\\.0|CC-BY 4\\.0|CC BY-SA 4\\.0)$/i.test(license)) continue;
+        if (!/^(?:CC-BY-4\.0|CC BY 4\.0|CC-BY 4\.0)$/i.test(license)) continue;
         const metadataText = [feature.id, feature.collection, properties.title, properties.description,
           ...(Array.isArray(properties.keywords) ? properties.keywords : [])].join(" ").toLowerCase();
         if (queryTokens.length && !queryTokens.some(token => metadataText.includes(token))) continue;
