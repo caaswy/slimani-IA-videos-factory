@@ -19,6 +19,7 @@ const DPLA = "https://api.dp.la/v2";
 const RIJKSMUSEUM = "https://data.rijksmuseum.nl";
 const NASA_GIBS_WMS = "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi";
 const ESO_TAP = "https://archive.eso.org/tap_obs/sync";
+const GETTY = "https://data.getty.edu/museum/collection";
 
 function safeText(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
@@ -529,6 +530,54 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
       }));
       return assets.filter(Boolean);
     },
+    getty: async ({query, mediaType, limit}) => {
+      if (mediaType === "video") return [];
+      const escapedQuery = query.replace(/\\/g, " ").replace(/"/g, "\\\"").slice(0, 160);
+      const sparql = [
+        "PREFIX crm: <http://www.cidoc-crm.org/cidoc-crm/>",
+        "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>",
+        "SELECT DISTINCT ?obj ?label ?img WHERE {",
+        "?obj a crm:E22_Human-Made_Object .",
+        "?obj rdfs:label ?label .",
+        "?obj crm:P138i_has_representation ?img .",
+        "FILTER(CONTAINS(LCASE(STR(?label)), LCASE(\"" + escapedQuery + "\")))",
+        "} LIMIT " + Math.min(limit * 5, 40)
+      ].join("\n");
+      const payload = await getJson(fetchImpl, queryUrl(GETTY + "/sparql", {query: sparql}));
+      const bindings = payload.results?.bindings || [];
+      const candidates = bindings.slice(0, Math.min(limit * 5, 40));
+      const assets = await Promise.all(candidates.map(async binding => {
+        const objectUrl = binding.obj?.value;
+        const imageUrl = binding.img?.value;
+        if (!objectUrl || !imageUrl || !/^https:\/\/media\\.getty\\.edu\/iiif\/image\//i.test(imageUrl)) return null;
+        const record = await getJson(fetchImpl, objectUrl, {accept: "application/ld+json, application/json"});
+        const nodes = [];
+        const visit = (value, depth = 0) => {
+          if (!value || typeof value !== "object" || depth > 12) return;
+          if (Array.isArray(value)) { value.forEach(entry => visit(entry, depth + 1)); return; }
+          nodes.push(value);
+          Object.values(value).forEach(entry => visit(entry, depth + 1));
+        };
+        visit(record);
+        const imageRecord = nodes.find(node => String(node.id || node["@id"] || "") === imageUrl);
+        const rights = imageRecord?.subject_to || imageRecord?.subjectTo || [];
+        const isCC0 = rights.some(right =>
+          (right.classified_as || right.classifiedAs || []).some(type =>
+            String(type.id || type["@id"] || "").replace(/\\/$/, "") === "https://creativecommons.org/publicdomain/zero/1.0"
+          )
+        );
+        if (!isCC0) return null;
+        const title = binding.label?.value || query;
+        return item({
+          id: objectUrl + ":" + imageUrl, provider: "getty-museum", mediaType: "image",
+          title, url: imageUrl, pageUrl: objectUrl,
+          licenseName: "CC0 - Getty Open Content image (item-level rights verified)",
+          licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+          creator: "J. Paul Getty Museum", thumbnail: imageUrl, attributionRequired: false
+        });
+      }));
+      return assets.filter(Boolean).slice(0, limit);
+    },
     nasaGibs: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       const capabilitiesUrl = queryUrl(NASA_GIBS_WMS, {
@@ -576,7 +625,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "eso"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "eso", "getty"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
         !Array.isArray(providers) || providers.length > 25) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
