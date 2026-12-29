@@ -3,6 +3,8 @@ const NASA = "https://images-api.nasa.gov";
 const MET = "https://collectionapi.metmuseum.org/public/collection";
 const CLEVELAND = "https://openaccess-api.clevelandart.org/api";
 const LOC = "https://www.loc.gov";
+const AIC = "https://api.artic.edu/api/v1";
+const EUROPEANA = "https://api.europeana.eu/record/v2";
 
 function safeText(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
@@ -29,7 +31,7 @@ function queryUrl(base, params) {
   return url.toString();
 }
 
-export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider} = {}) {
+export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, europeanaApiKey = process.env.EUROPEANA_API_KEY} = {}) {
   if (typeof fetchImpl !== "function") throw new Error("INVALID_MEDIA_SOURCE_CONFIGURATION");
   const searchers = {
     openverse: async ({query, mediaType, limit}) => {
@@ -90,6 +92,46 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         creator: row.creators?.map(creator => creator.description).join(", "), thumbnail: row.images.web.url
       })).filter(Boolean);
     },
+    artic: async ({query, mediaType, limit}) => {
+      if (mediaType === "video") return [];
+      const params = new URLSearchParams({
+        q: query,
+        limit: String(limit),
+        fields: "id,title,artist_display,image_id,is_public_domain",
+        "query[term][is_public_domain]": "true"
+      });
+      const payload = await getJson(fetchImpl, AIC + "/artworks/search?" + params.toString(), {
+        "AIC-User-Agent": "SlimaniAIVideosFactory (media discovery)"
+      });
+      return (payload.data || []).filter(row => row.is_public_domain && row.image_id).map(row => {
+        const imageUrl = "https://www.artic.edu/iiif/2/" + encodeURIComponent(row.image_id) + "/full/843,/0/default.jpg";
+        return item({
+          id: row.id, provider: "art-institute-chicago", mediaType: "image", title: row.title,
+          url: imageUrl, pageUrl: "https://www.artic.edu/artworks/" + row.id,
+          licenseName: "CC0 / public domain (verify artwork record)",
+          licenseUrl: "https://api.artic.edu/docs/", creator: row.artist_display, thumbnail: imageUrl
+        });
+      }).filter(Boolean);
+    },
+    europeana: async ({query, mediaType, limit}) => {
+      if (!europeanaApiKey) throw new Error("EUROPEANA_API_KEY_REQUIRED");
+      const payload = await getJson(fetchImpl, queryUrl(EUROPEANA + "/search.json", {
+        query, wskey: europeanaApiKey, media: true, reusability: "open", rows: limit
+      }));
+      return (payload.items || []).map(row => {
+        const mediaUrl = row.edmIsShownBy?.[0] || row.edmPreview?.[0];
+        const recordType = String(row.type || "").toLowerCase();
+        const inferredType = recordType.includes("video") ? "video" : "image";
+        if (mediaType !== "any" && inferredType !== mediaType) return null;
+        return item({
+          id: row.id, provider: "europeana", mediaType: inferredType, title: row.title?.[0],
+          url: mediaUrl, pageUrl: row.guid || ("https://www.europeana.eu/item" + row.id),
+          licenseName: row.rights?.[0] || "Open reusability flag - inspect item rights",
+          licenseUrl: row.rights?.[0] || null, creator: row.dcCreator?.[0],
+          thumbnail: row.edmPreview?.[0]
+        });
+      }).filter(Boolean);
+    },
     loc: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       const payload = await getJson(fetchImpl, queryUrl(LOC + "/photos/", {fo: "json", q: query, c: limit}));
@@ -101,7 +143,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
         !Array.isArray(providers) || providers.length > 8) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
