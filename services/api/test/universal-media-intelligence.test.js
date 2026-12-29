@@ -51,6 +51,10 @@ test("creates scene-specific mixed-media recommendations with rights and free-us
   assert.equal(plan.scenePlans.length, 2);
   for (const scene of plan.scenePlans) {
     assert.ok(scene.recommendedTypes.length > 0);
+    assert.equal(scene.sourceDiscovery.providers.includes("wikimedia-commons"), true);
+    assert.equal(scene.sourceDiscovery.automaticAssetSelection, false);
+    assert.equal(scene.candidates.find(item => item.type === "ai-generated-video").available, false);
+    assert.equal(scene.recommendedTypes.includes("ai-generated-video"), false);
     assert.equal(scene.rightsPolicy.rejectUnknownRights, true);
     assert.equal(scene.generationPolicy.paidProvidersEnabled, false);
     assert.equal(scene.generationPolicy.requireExplicitApprovalBeforePaidUsage, true);
