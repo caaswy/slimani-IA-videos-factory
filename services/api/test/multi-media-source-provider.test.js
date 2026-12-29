@@ -61,7 +61,7 @@ test("isolates unavailable providers without losing successful source results", 
 test("rejects invalid requests and prevents unbounded provider fan-out", async () => {
   const provider = createMultiMediaSourceProvider();
   await assert.rejects(provider.searchAll({query: "x", limit: 3}), /INVALID_MEDIA_SEARCH_REQUEST/);
-  await assert.rejects(provider.searchAll({query: "valid query", limit: 3, providers: Array(17).fill("openverse")}), /INVALID_MEDIA_SEARCH_REQUEST/);
+  await assert.rejects(provider.searchAll({query: "valid query", limit: 3, providers: Array(19).fill("openverse")}), /INVALID_MEDIA_SEARCH_REQUEST/);
 });
 
 test("supports public-domain Art Institute records and Europeana open-reuse records", async () => {
@@ -193,4 +193,49 @@ test("Internet Archive verifies item licence before returning a matching media f
   assert.equal(result.results[0].licenseName,"CC BY 4.0");
   assert.equal(result.results[0].licenseUrl,"https://creativecommons.org/licenses/by/4.0/");
   assert.match(result.results[0].downloadUrl,/ocean\.mp4$/);
+});
+
+
+test("NPS adapter returns park images with item-level rights review metadata", async () => {
+  const provider = createMultiMediaSourceProvider({
+    npsApiKey: "test-nps-key",
+    fetchImpl: async (url, options) => {
+      assert.equal(new URL(url).hostname, "developer.nps.gov");
+      assert.equal(options.headers.Authorization, "test-nps-key");
+      return response({data:[{id:"yell",fullName:"Yellowstone National Park",parkCode:"yell",images:[
+        {url:"https://images.example/yellowstone.jpg",title:"Grand Prismatic Spring",credit:"NPS"}
+      ]}]});
+    }
+  });
+  const result = await provider.searchAll({query:"Yellowstone",mediaType:"image",limit:2,providers:["nps"]});
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"national-park-service");
+  assert.match(result.results[0].licenseName,/verify item-level/);
+});
+
+test("DVIDS adapter fetches detail records and selects a real MP4 file", async () => {
+  const provider = createMultiMediaSourceProvider({
+    dvidsApiKey: "test-dvids-key",
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      if (parsed.pathname === "/search") return response({results:[{id:"video:123",title:"Ocean research",url:"https://www.dvidshub.net/video/123"}]});
+      if (parsed.pathname === "/asset") return response({results:{
+        id:"video:123",title:"Ocean research",url:"https://www.dvidshub.net/video/123",
+        files:[{src:"https://media.example/ocean-low.mp4",type:"video/mp4",width:640},{src:"https://media.example/ocean-hd.mp4",type:"video/mp4",width:1280}],
+        credit:[{name:"DVIDS creator"}],duration:40,thumbnail:{url:"https://media.example/thumb.jpg"}
+      }});
+      throw new Error("unexpected endpoint " + parsed.pathname);
+    }
+  });
+  const result = await provider.searchAll({query:"ocean",mediaType:"video",limit:2,providers:["dvids"]});
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].downloadUrl,"https://media.example/ocean-hd.mp4");
+  assert.equal(result.results[0].durationSeconds,40);
+  assert.equal(result.results[0].reviewRequired,true);
+});
+
+test("NPS and DVIDS remain unavailable without keys and never use paid fallback", async () => {
+  const provider = createMultiMediaSourceProvider({fetchImpl:async()=>{throw new Error("must not call");}});
+  const result = await provider.searchAll({query:"nature",mediaType:"image",limit:2,providers:["nps","dvids"]});
+  assert.deepEqual(result.providers.map(row=>row.reason),["NPS_API_KEY_REQUIRED","DVIDS_API_KEY_REQUIRED"]);
 });
