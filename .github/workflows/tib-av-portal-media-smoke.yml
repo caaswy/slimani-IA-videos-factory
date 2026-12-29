@@ -1,0 +1,52 @@
+name: TIB AV-Portal media source checks
+
+on:
+  push:
+    branches:
+      - fix/london-place-name-translation-qa
+    paths:
+      - "services/api/src/media/multi-media-source-provider.js"
+      - "services/api/src/media/universal-media-intelligence.js"
+      - "services/api/test/multi-media-source-provider.test.js"
+      - ".github/workflows/tib-av-portal-media-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tib-av-portal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run TIB AV-Portal adapter tests
+        working-directory: services/api
+        run: node --test --test-name-pattern="TIB AV-Portal" test/multi-media-source-provider.test.js
+      - name: Live TIB AV-Portal OAI-PMH discovery
+        working-directory: services/api
+        run: |
+          node --input-type=module <<'NODE'
+          import {createMultiMediaSourceProvider} from "./src/media/multi-media-source-provider.js";
+          const provider = createMultiMediaSourceProvider();
+          const result = await provider.searchAll({
+            query: "climate change",
+            mediaType: "video",
+            limit: 3,
+            providers: ["tibAvPortal"]
+          });
+          const status = result.providers.find(row => row.provider === "tibAvPortal");
+          if (status?.status !== "ok") throw new Error("TIB_AV_PORTAL_LIVE_DISCOVERY_FAILED: " + (status?.reason || "no status"));
+          for (const asset of result.results) {
+            if (asset.provider !== "tib-av-portal" ||
+                !asset.downloadUrl?.startsWith("https://") ||
+                !asset.filePageUrl?.startsWith("https://av.tib.eu/media/") ||
+                !asset.licenseUrl || !asset.licenseName) {
+              throw new Error("TIB_AV_PORTAL_ASSET_PROVENANCE_OR_LICENSE_CHECK_FAILED");
+            }
+          }
+          console.log("TIB_AV_PORTAL_LIVE_DISCOVERY_OK eligible_videos=" + result.results.length);
+          NODE
