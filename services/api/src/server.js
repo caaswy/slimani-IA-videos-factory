@@ -7,6 +7,7 @@ import { validateCreateProject } from "../../../packages/contracts/src/productio
 import { createSupabaseAuth, AuthenticationError } from "./auth/supabase-auth.js";
 import { createSupabaseProjectStore } from "./projects/supabase-project-store.js";
 import { buildGroundedStoryboard } from "./projects/grounded-storyboard.js";
+import { createMediaSourceProvider } from "./media/media-source-provider.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../");
 const dataDir = process.env.DATA_DIR || path.join(root, "data");
@@ -28,6 +29,7 @@ const supabaseAuth = hasSupabaseUrl
 const supabaseProjects = hasSupabaseUrl
   ? createSupabaseProjectStore({ supabaseUrl: process.env.SUPABASE_URL, anonKey: process.env.SUPABASE_ANON_KEY })
   : null;
+const mediaSourceProvider = createMediaSourceProvider();
 
 let writeQueue = Promise.resolve();
 
@@ -91,6 +93,32 @@ export const server = createServer(async (request, response) => {
         authentication: supabaseAuth ? "supabase-auth" : "disabled-local-development-only",
         timestamp: new Date().toISOString()
       });
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/media/search") {
+      if (!supabaseAuth) return json(response, 503, { error: "AUTHENTICATION_NOT_CONFIGURED" });
+      const identity = await supabaseAuth.authenticate(request);
+      if (!identity?.id) return json(response, 401, { error: "AUTHENTICATION_REQUIRED" });
+      const query = url.searchParams.get("query") || "";
+      const mediaType = url.searchParams.get("type") || "any";
+      const rawLimit = url.searchParams.get("limit") || "8";
+      if (!/^[1-9]$|^1[0-2]$/.test(rawLimit)) {
+        return json(response, 400, { error: "INVALID_MEDIA_SEARCH_LIMIT" });
+      }
+      try {
+        const discovery = await mediaSourceProvider.searchCommons({
+          query, mediaType, limit: Number(rawLimit)
+        });
+        return json(response, 200, {
+          discovery,
+          usage: "Discovery only. Results are not automatically downloaded, selected, or inserted into a production video."
+        });
+      } catch (error) {
+        const code = /^[A-Z0-9_]{1,100}$/.test(error?.message || "")
+          ? error.message : "MEDIA_DISCOVERY_FAILED";
+        const status = code === "INVALID_MEDIA_SEARCH_REQUEST" ? 400 : 502;
+        return json(response, status, { error: code });
+      }
     }
 
     const deleteProjectRoute = /^\/api\/projects\/([0-9a-f-]{36})$/i.exec(url.pathname);
