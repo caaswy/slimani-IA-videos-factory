@@ -53,7 +53,8 @@ async function getText(fetchImpl, url) {
   const response = await fetchImpl(url, {headers: {accept: "application/xml, text/xml"}, signal: AbortSignal.timeout(18000)});
   if (!response.ok) throw new Error("UPSTREAM_HTTP_" + response.status);
   return response.text();
-}\nfunction queryUrl(base, params) {
+}
+function queryUrl(base, params) {
   const url = new URL(base);
   for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
   return url.toString();
@@ -483,7 +484,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         SERVICE: "WMS", REQUEST: "GetCapabilities", VERSION: "1.1.1"
       });
       const xml = await getText(fetchImpl, capabilitiesUrl);
-      const layers = [...xml.matchAll(/<Layer\b[^>]*>([\s\\S]*?)<\/Layer>/gi)].map(match => {
+      const layers = [...xml.matchAll(/<Layer\b[^>]*>([\s\S]*?)<\/Layer>/gi)].map(match => {
         const body = match[1];
         const read = tag => {
           const found = body.match(new RegExp("<" + tag + ">([\s\\S]*?)<\/" + tag + ">", "i"));
