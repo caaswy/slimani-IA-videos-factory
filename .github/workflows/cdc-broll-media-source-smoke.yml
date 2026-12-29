@@ -26,9 +26,15 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import { createMultiMediaSourceProvider } from "./services/api/src/media/multi-media-source-provider.js";
+          const archiveResponse = await fetch("https://archive.cdc.gov/www_cdc_gov/globalhealth/newsroom/b-roll/index.html", {
+            headers: {"user-agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"}
+          });
+          const archiveHtml = await archiveResponse.text();
+          console.log("CDC_ARCHIVE_ROOT_HTTP=" + archiveResponse.status);
+          console.log("CDC_ARCHIVE_ROOT_MP4_LINKS=" + JSON.stringify([...archiveHtml.matchAll(/href=["']([^"']+\.mp4[^"']*)["']/gi)].map(x=>x[1]).slice(0,15)));
           const provider = createMultiMediaSourceProvider();
           const result = await provider.searchAll({
-            query: "Ebola",
+            query: "mosquito",
             mediaType: "video",
             limit: 5,
             providers: ["cdcBroll"]
