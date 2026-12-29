@@ -558,3 +558,52 @@ test("NGA Open Access adapter does not claim to provide video", async () => {
   assert.equal(result.providers[0].status,"ok");
   assert.equal(result.results.length,0);
 });
+
+
+test("PeerTube federation discovers only videos with item-declared reusable licences and direct files", async () => {
+  const calls = [];
+  const provider = createMultiMediaSourceProvider({
+    peerTubeInstances:["https://peer.example"],
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      calls.push(parsed);
+      if (parsed.pathname === "/api/v1/videos/licences") {
+        return response([{id:1,label:"Attribution"}, {id:2,label:"Attribution - Share Alike"}, {id:3,label:"All rights reserved"}, {id:4,label:"Attribution - Non Commercial"}]);
+      }
+      if (parsed.pathname === "/api/v1/search/videos") {
+        assert.equal(parsed.searchParams.get("nsfw"),"false");
+        assert.match(parsed.searchParams.get("licenceOneOf"),/1/);
+        return response({data:[
+          {uuid:"licensed-uuid",url:"https://peer.example/videos/watch/licensed-uuid",name:"Open science film",licence:{id:2,label:"Attribution - Share Alike"},account:{displayName:"Creator"},thumbnailPath:"/lazy-static/thumbnails/a.jpg"},
+          {uuid:"reserved-uuid",url:"https://peer.example/videos/watch/reserved-uuid",name:"Copyrighted clip",licence:{id:3,label:"All rights reserved"}}
+        ]});
+      }
+      if (parsed.pathname === "/api/v1/videos/licensed-uuid") {
+        return response({files:[{fileUrl:"https://peer.example/static/web-videos/licensed.mp4",fileDownloadUrl:"https://peer.example/download/videos/licensed.mp4",resolution:{id:720}}]});
+      }
+      throw new Error("UNEXPECTED_PEERTUBE_REQUEST");
+    }
+  });
+  const result = await provider.searchAll({query:"open science",mediaType:"video",limit:4,providers:["peerTubeFederation"]});
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"peertube-federation");
+  assert.equal(result.results[0].licenseName,"Attribution - Share Alike (declared on source instance; verify creator rights)");
+  assert.equal(result.results[0].attributionRequired,true);
+  assert.equal(result.results[0].downloadUrl,"https://peer.example/static/web-videos/licensed.mp4");
+  assert.ok(calls.length >= 3);
+});
+
+test("PeerTube federation returns no images and rejects instances with no reusable licence declarations", async () => {
+  const provider = createMultiMediaSourceProvider({
+    peerTubeInstances:["https://peer.example"],
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      if (parsed.pathname === "/api/v1/videos/licences") return response([{id:1,label:"All rights reserved"}]);
+      throw new Error("NO_SEARCH_ALLOWED_WITHOUT_REUSABLE_LICENCE");
+    }
+  });
+  const result = await provider.searchAll({query:"wildlife",mediaType:"image",limit:2,providers:["peerTubeFederation"]});
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,0);
+});
