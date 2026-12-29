@@ -4,7 +4,7 @@ const ENGLISH_STOP_WORDS = new Set([
 ]);
 
 function splitSentences(text) {
-  const normalized = text.replace(/\\s+/g, " ").trim();
+  const normalized = text.replace(/\s+/g, " ").trim();
   const sentences = normalized.match(/[^.!?؟。]+[.!?؟。]?/g)?.map(part => part.trim()).filter(Boolean) || [];
   return sentences.length ? sentences : [normalized];
 }
@@ -19,12 +19,12 @@ function distribute(items, count) {
 }
 
 function splitSourceClauses(text) {
-  const normalized = text.replace(/\\s+/g, " ").trim();
-  return normalized.split(/(?<=[.!?؟。،,;؛])\\s+/u).map(part => part.trim()).filter(Boolean);
+  const normalized = text.replace(/\s+/g, " ").trim();
+  return normalized.split(/(?<=[.!?؟。،,;؛])\s+/u).map(part => part.trim()).filter(Boolean);
 }
 
 function tokenWeight(text) {
-  return (String(text || "").match(/[\\p{L}\\p{N}]+/gu) || []).length;
+  return (String(text || "").match(/[\p{L}\p{N}]+/gu) || []).length;
 }
 
 /**
@@ -79,11 +79,11 @@ function alignSourceClauses(sourceText, translatedParts) {
 }
 
 function safeCaption(value) {
-  return String(value || "").replace(/\\s+/g, " ").trim().slice(0, 280);
+  return String(value || "").replace(/\s+/g, " ").trim().slice(0, 280);
 }
 
 function contentWords(value) {
-  return new Set((String(value || "").toLocaleLowerCase().match(/[\\p{L}\\p{N}]{3,}/gu) || [])
+  return new Set((String(value || "").toLocaleLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])
     .filter(word => !ENGLISH_STOP_WORDS.has(word)));
 }
 
@@ -131,7 +131,7 @@ export function buildGroundedStoryboard({
   const referenceGroups = distribute(references, sceneCount);
   const translatedParts = translatedSentences.length >= sceneCount
     ? distribute(translatedSentences, sceneCount).map(group => group.join(" ").trim())
-    : distribute(narration.trim().split(/\\s+/), sceneCount).map(group => group.join(" ").trim());
+    : distribute(narration.trim().split(/\s+/), sceneCount).map(group => group.join(" ").trim());
   const originalParts = alignSourceClauses(sourceText, translatedParts);
   const sceneDuration = durationSeconds / sceneCount;
   const overallVisualStyle = safeCaption(visualSummary) || "Use only the visual style evidenced by the analysed source frames; do not invent a different style.";
