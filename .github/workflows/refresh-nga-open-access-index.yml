@@ -55,5 +55,6 @@ jobs:
             echo "NGA_INDEX_UNCHANGED"
           else
             git commit -m "Refresh NGA Open Access media index"
+            git pull --rebase origin fix/london-place-name-translation-qa
             git push
           fi
