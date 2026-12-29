@@ -98,7 +98,7 @@ function queryUrl(base, params) {
   return url.toString();
 }
 
-export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, ngaIndex = null, peerTubeInstances = PEERTUBE_INSTANCES, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY, smithsonianApiKey = process.env.SMITHSONIAN_API_KEY, npsApiKey = process.env.NPS_API_KEY, dvidsApiKey = process.env.DVIDS_API_KEY, dplaApiKey = process.env.DPLA_API_KEY, bhlApiKey = process.env.BHL_API_KEY, naraApiKey = process.env.NARA_API_KEY} = {}) {
+export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, ngaIndex = null, peerTubeInstances = PEERTUBE_INSTANCES, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY, smithsonianApiKey = process.env.SMITHSONIAN_API_KEY, npsApiKey = process.env.NPS_API_KEY, dvidsApiKey = process.env.DVIDS_API_KEY, dplaApiKey = process.env.DPLA_API_KEY, bhlApiKey = process.env.BHL_API_KEY, naraApiKey = process.env.NARA_API_KEY, antisepiaApiKey = process.env.ANTISEPIA_API_KEY} = {}) {
   if (typeof fetchImpl !== "function") throw new Error("INVALID_MEDIA_SOURCE_CONFIGURATION");
   const searchers = {
     smithsonian: async ({query, mediaType, limit}) => {
@@ -722,6 +722,49 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         attributionRequired: false
       })).filter(Boolean);
     },
+    antisepia: async ({query, mediaType, limit}) => {
+      if (!antisepiaApiKey) throw new Error("ANTISEPIA_API_KEY_REQUIRED");
+      if (mediaType === "image") return [];
+      const payload = await getJson(fetchImpl, queryUrl("https://antisepia.com/api/v1/search", {
+        q: query, n: Math.min(limit, 10), sort: "rel", safe: true
+      }), {authorization: "Bearer " + antisepiaApiKey});
+      const results = [];
+      for (const shot of payload.results || []) {
+        const originalUrl = shot.original_url;
+        const start = Number(shot.t0);
+        const end = Number(shot.t1);
+        if (!originalUrl || !/^https:\/\/archive\.org\/download\//i.test(originalUrl) ||
+            !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start ||
+            !shot.id || !shot.source_url) continue;
+        results.push(item({
+          id: "antisepia:" + shot.id,
+          provider: "antisepia-shot-index",
+          mediaType: "video",
+          title: shot.title || shot.description || query,
+          url: originalUrl,
+          pageUrl: shot.source_url,
+          licenseName: "Public domain - Antisepia API assertion; territorial status review required",
+          licenseUrl: "https://antisepia.com/docs",
+          creator: shot.credit || shot.source_name || "Internet Archive source; creator not identified",
+          thumbnail: shot.thumb_url || null,
+          attributionRequired: false,
+          durationSeconds: end - start
+        }));
+        const last = results[results.length - 1];
+        last.clipStartSeconds = start;
+        last.clipEndSeconds = end;
+        last.sourceFilmId = shot.film || null;
+        last.sourceFilmTitle = shot.film_title || null;
+        last.sourceArchive = shot.source_name || "Internet Archive";
+        last.sourcePageUrl = shot.source_url;
+        last.shotIndexService = "Antisepia";
+        last.downloadPolicy = "Download the original archive.org file and cut only between clipStartSeconds and clipEndSeconds; API does not provide the video binary.";
+        last.rightsEvidence = payload.rights || null;
+        last.rightsReviewRequired = true;
+        if (results.length >= limit) break;
+      }
+      return results;
+    },
     zenodo: async ({query, mediaType, limit}) => {
       const payload = await getJson(fetchImpl, queryUrl("https://zenodo.org/api/records/", {
         q: query, size: Math.min(limit * 4, 25), sort: "mostrecent"
@@ -1042,7 +1085,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation", "bhl", "nara", "openAerialMap", "openImages", "zenodo"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation", "bhl", "nara", "openAerialMap", "openImages", "zenodo", "antisepia"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
         !Array.isArray(providers) || providers.length > 35) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
