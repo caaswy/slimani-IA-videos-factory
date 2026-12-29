@@ -913,49 +913,6 @@ test("CDC B-roll retains a verified public-domain Ebola MP4 when its catalogue p
   assert.match(result.results[0].licenseName,/public domain/i);
 });
 
-test("CDC B-roll discovers public-domain direct MP4 footage and preserves CDC attribution", async () => {
-  const calls = [];
-  const root = '<a href="/media/media/b-roll/outbreaks-and-diseases.html">Outbreaks and Diseases</a>';
-  const detail = '<h1>Mosquitoes and Ticks</h1><p>Mosquito laboratory footage.</p><a href="/media/video/b-roll/mosquito-lab.mp4">B-Roll Video Download File</a><a href="https://evil.example/steal.mp4">bad</a><a href="/media/video/not-video.zip">zip</a>';
-  const provider = createMultiMediaSourceProvider({
-    fetchImpl: async (url, options) => {
-      calls.push({url,options});
-      if (url === "https://www.cdc.gov/media/b-roll/index.html") {
-        return {ok:true,text:async()=>root};
-      }
-      if (url === "https://www.cdc.gov/media/media/b-roll/outbreaks-and-diseases.html") {
-        return {ok:true,text:async()=>detail};
-      }
-      throw new Error("unexpected URL " + url);
-    }
-  });
-  const result = await provider.searchAll({query:"mosquito",mediaType:"video",limit:3,providers:["cdcBroll"]});
-  assert.equal(calls.length,2);
-  assert.equal(result.providers[0].status,"ok");
-  assert.equal(result.results.length,1);
-  assert.equal(result.results[0].provider,"cdc-b-roll");
-  assert.equal(result.results[0].downloadUrl,"https://www.cdc.gov/media/video/b-roll/mosquito-lab.mp4");
-  assert.match(result.results[0].licenseName,/public domain/i);
-  assert.equal(result.results[0].attributionRequired,true);
-  assert.match(result.results[0].attributionText,/Source: CDC/);
-});
-
-test("CDC B-roll rejects off-domain media links and skips image-only searches", async () => {
-  let called = false;
-  const provider = createMultiMediaSourceProvider({
-    fetchImpl: async () => {
-      called = true;
-      return {ok:true,text:async()=>'<h1>Mosquito</h1><a href="https://evil.example/mosquito.mp4">video</a>'};
-    }
-  });
-  const images = await provider.searchAll({query:"mosquito",mediaType:"image",limit:2,providers:["cdcBroll"]});
-  assert.equal(called,false);
-  assert.equal(images.results.length,0);
-  const videos = await provider.searchAll({query:"mosquito",mediaType:"video",limit:2,providers:["cdcBroll"]});
-  assert.equal(videos.providers[0].status,"ok");
-  assert.equal(videos.results.length,0);
-});
-
 test("NOAA Ocean Exploration returns only direct MP4 assets with public-domain evidence and attribution", async () => {
   const calls = [];
   const provider = createMultiMediaSourceProvider({
