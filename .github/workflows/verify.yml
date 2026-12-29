@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - rebuild/clean-foundation
+      - fix/london-place-name-translation-qa
   pull_request:
     branches:
       - rebuild/clean-foundation
