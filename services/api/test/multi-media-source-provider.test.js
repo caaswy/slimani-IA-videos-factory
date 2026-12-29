@@ -290,7 +290,7 @@ test("Rijksmuseum resolves image records and only returns explicit CC0 or CC BY 
   const provider = createMultiMediaSourceProvider({
     fetchImpl: async url => {
       const parsed = new URL(url);
-      if (parsed.hostname !== "data.rijksmuseum.nl") throw new Error("unexpected host");
+      if (!["data.rijksmuseum.nl", "id.rijksmuseum.nl"].includes(parsed.hostname)) throw new Error("unexpected host");
       if (parsed.pathname === "/search/collection") return response({orderedItems:[
         {id:"https://id.rijksmuseum.nl/200100988"},
         {id:"https://id.rijksmuseum.nl/200100989"}
