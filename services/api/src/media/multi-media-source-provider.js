@@ -74,7 +74,7 @@ function queryUrl(base, params) {
   return url.toString();
 }
 
-export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, ngaIndex = null, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY, smithsonianApiKey = process.env.SMITHSONIAN_API_KEY, npsApiKey = process.env.NPS_API_KEY, dvidsApiKey = process.env.DVIDS_API_KEY, dplaApiKey = process.env.DPLA_API_KEY} = {}) {
+export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, ngaIndex = null, peerTubeInstances = PEERTUBE_INSTANCES, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY, smithsonianApiKey = process.env.SMITHSONIAN_API_KEY, npsApiKey = process.env.NPS_API_KEY, dvidsApiKey = process.env.DVIDS_API_KEY, dplaApiKey = process.env.DPLA_API_KEY} = {}) {
   if (typeof fetchImpl !== "function") throw new Error("INVALID_MEDIA_SOURCE_CONFIGURATION");
   const searchers = {
     smithsonian: async ({query, mediaType, limit}) => {
@@ -628,7 +628,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     },
     peerTubeFederation: async ({query, mediaType, limit}) => {
       if (mediaType === "image") return [];
-      const perInstance = await Promise.all(PEERTUBE_INSTANCES.map(async host => {
+      const perInstance = await Promise.all(peerTubeInstances.map(async host => {
         const base = host + "/api/v1";
         const licences = await getJson(fetchImpl, base + "/videos/licences");
         const allowedIds = (Array.isArray(licences) ? licences : Object.values(licences || {}))
