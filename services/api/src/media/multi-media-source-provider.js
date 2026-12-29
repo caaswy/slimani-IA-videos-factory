@@ -27,6 +27,7 @@ const WELLCOME = "https://api.wellcomecollection.org/catalogue/v2";
 const BHL_API = "https://www.biodiversitylibrary.org/api3";
 const NARA_API = "https://catalog.archives.gov/api/v2/records/search";
 const OPEN_AERIAL_MAP_STAC = "https://api.imagery.hotosm.org/stac";
+const OPEN_IMAGES = "https://openimages.eu";
 const NGA_INDEX_URL = new URL("./data/nga-open-access-index.json.gz", import.meta.url);
 const PEERTUBE_INSTANCES = [
   "https://peertube.cpy.re",
@@ -71,7 +72,26 @@ async function getText(fetchImpl, url) {
   if (!response.ok) throw new Error("UPSTREAM_HTTP_" + response.status);
   return response.text();
 }
-function queryUrl(base, params) {
+
+function decodeHtml(value) {
+  return String(value || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&#(\\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)));
+}
+function htmlText(value) {
+  return decodeHtml(String(value || "").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ")).trim();
+}
+function openImagesLicense(url) {
+  const value = String(url || "").toLowerCase();
+  if (/publicdomain\\/(?:mark|zero)/.test(value) || /creativecommons\\.org\\/publicdomain\\/mark/.test(value)) {
+    return {name: /zero/.test(value) ? "CC0" : "Public Domain Mark", url};
+  }
+  const match = value.match(/creativecommons\\.org\\/licenses\\/(by(?:-sa)?)\\/(2\\.0|3\\.0|4\\.0)(?:\\/|$)/);
+  if (!match || /-nc(?:-|\\/)|-nd(?:-|\\/)/.test(value)) return null;
+  return {name: "CC " + match[1].toUpperCase() + " " + match[2], url};
+}
+\nfunction queryUrl(base, params) {
   const url = new URL(base);
   for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
   return url.toString();
@@ -701,6 +721,45 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         attributionRequired: false
       })).filter(Boolean);
     },
+    openImages: async ({query, mediaType, limit}) => {
+      if (mediaType === "image") return [];
+      const searchHtml = await getText(fetchImpl, queryUrl(OPEN_IMAGES + "/media.en", {
+        q: query, max: Math.min(limit * 5, 30), sf: "date", so: "down"
+      }));
+      const ids = [...new Set([...searchHtml.matchAll(/href=["'](?:https?:\\/\\/openimages\\.eu)?\\/media\\/(\\d+)(?:\\/[^"'#]*)?["']/gi)]
+        .map(match => match[1]))].slice(0, Math.min(limit * 5, 30));
+      const results = [];
+      for (const id of ids) {
+        const pageUrl = OPEN_IMAGES + "/media/" + id;
+        const html = await getText(fetchImpl, pageUrl);
+        const titleMatch = html.match(/<h[1-4][^>]*>([\\s\\S]*?)<\\/h[1-4]>/i);
+        const licenseMatch = html.match(/<a[^>]*href=["'](https?:\\/\\/creativecommons\\.org\\/[^"']+)["'][^>]*rel=["']license["'][^>]*>/i) ||
+          html.match(/<a[^>]*rel=["']license["'][^>]*href=["'](https?:\\/\\/creativecommons\\.org\\/[^"']+)["'][^>]*>/i);
+        const license = openImagesLicense(licenseMatch?.[1]);
+        if (!license) continue;
+        const sources = [...html.matchAll(/<source\\b([^>]*)>/gi)].map(match => {
+          const attrs = match[1];
+          const src = attrs.match(/\\bsrc=["']([^"']+)["']/i)?.[1];
+          const type = attrs.match(/\\btype=["']([^"']+)["']/i)?.[1] || "";
+          return {src: decodeHtml(src), type};
+        }).filter(entry => entry.src && /^https:\\/\\//i.test(entry.src) && /video\\//i.test(entry.type));
+        const video = sources.find(entry => /webm/i.test(entry.type)) || sources[0];
+        if (!video) continue;
+        const creatorMatch = html.match(/<a[^>]*property=["']cc:attributionName["'][^>]*>([\\s\\S]*?)<\\/a>/i);
+        const attributionUrlMatch = html.match(/<a[^>]*rel=["']cc:attributionURL["'][^>]*href=["']([^"']+)["']/i);
+        const creator = htmlText(creatorMatch?.[1]) || "Creator not identified";
+        const asset = item({
+          id: "open-images:" + id, provider: "open-images",
+          mediaType: "video", title: htmlText(titleMatch?.[1]) || query,
+          url: video.src, pageUrl: attributionUrlMatch?.[1] || pageUrl,
+          licenseName: license.name, licenseUrl: license.url,
+          creator, thumbnail: null, attributionRequired: license.name !== "CC0" && license.name !== "Public Domain Mark"
+        });
+        if (asset) results.push({...asset, attributionText: creator + " — " + (attributionUrlMatch?.[1] || pageUrl) + " — " + license.name});
+        if (results.length >= limit) break;
+      }
+      return results;
+    },
     openAerialMap: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       const queryTokens = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])]
@@ -930,7 +989,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation", "bhl", "nara", "openAerialMap"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation", "bhl", "nara", "openAerialMap", "openImages"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
         !Array.isArray(providers) || providers.length > 35) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
