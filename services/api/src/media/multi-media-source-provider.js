@@ -18,6 +18,7 @@ const USGS_NIMS = "https://api.waterdata.usgs.gov/nims/v0";
 const DPLA = "https://api.dp.la/v2";
 const RIJKSMUSEUM = "https://data.rijksmuseum.nl";
 const NASA_GIBS_WMS = "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi";
+const NOAA_GOES_IMAGE_SERVER = "https://satellitemaps.nesdis.noaa.gov/arcgis/rest/services/Most_Recent_MERGEDGC/ImageServer";
 const ESO_TAP = "https://archive.eso.org/tap_obs/sync";
 const GETTY = "https://data.getty.edu/museum/collection";
 
@@ -614,6 +615,33 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         });
       }).filter(Boolean);
     },
+    noaaSatelliteMaps: async ({query, mediaType, limit}) => {
+      if (mediaType === "video") return [];
+      const terms = (query.toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || []);
+      const relevant = /weather|cloud|atmosphere|earth|ocean|storm|hurricane|cyclone|climate|satellite|space|water vapor|fire|smoke|volcano|طقس|سحاب|غلاف جوي|أرض|محيط|عاصفة|إعصار|مناخ|قمر صناعي|فضاء|بخار ماء|حريق|دخان|بركان/i.test(query);
+      if (!relevant) return [];
+      const metadata = await getJson(fetchImpl, queryUrl(NOAA_GOES_IMAGE_SERVER, {f: "pjson"}));
+      const description = String(metadata.serviceDescription || metadata.description || "");
+      if (!/GOES East and West.*GeoColor|Merged GOES.*GeoColor/i.test(description) ||
+          !metadata.extent || !metadata.timeInfo) throw new Error("NOAA_GOES_SERVICE_METADATA_UNEXPECTED");
+      const imageUrl = queryUrl(NOAA_GOES_IMAGE_SERVER + "/exportImage", {
+        bbox: "-180,-76,180,76", bboxSR: 4326, size: "1600,680",
+        imageSR: 4326, format: "jpg", f: "image"
+      });
+      return [item({
+        id: "noaa-goes-most-recent-merged-geocolor",
+        provider: "noaa-goes-satellite-maps",
+        mediaType: "image",
+        title: "NOAA GOES East and West - Latest merged GeoColor satellite imagery",
+        url: imageUrl,
+        pageUrl: "https://www.nesdis.noaa.gov/imagery/interactive-maps/how-use-the-interactive-satellite-maps",
+        licenseName: "NOAA open imagery - not copyrighted; cite NOAA and retain source permalink",
+        licenseUrl: "https://www.nesdis.noaa.gov/imagery/interactive-maps/how-use-the-interactive-satellite-maps",
+        creator: "NOAA NESDIS",
+        thumbnail: imageUrl,
+        attributionRequired: true
+      })].filter(Boolean).slice(0, limit);
+    },
     loc: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       const payload = await getJson(fetchImpl, queryUrl(LOC + "/photos/", {fo: "json", q: query, c: limit}));
@@ -625,7 +653,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "eso", "getty"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
         !Array.isArray(providers) || providers.length > 25) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
