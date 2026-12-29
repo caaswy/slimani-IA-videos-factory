@@ -49,7 +49,11 @@ function scoreResult(query, result) {
   const score = Math.round((relevance * 0.75 + rights * 0.15 + provenance * 0.10) * 100);
   return {...result, relevanceScore: Math.round(relevance * 100), rightsMetadataScore: Math.round(rights * 100), rankingScore: score};
 }
-async function getText(fetchImpl, url) {\n  const response = await fetchImpl(url, {headers: {accept: "application/xml, text/xml"}, signal: AbortSignal.timeout(18000)});\n  if (!response.ok) throw new Error("UPSTREAM_HTTP_" + response.status);\n  return response.text();\n}\nfunction queryUrl(base, params) {
+async function getText(fetchImpl, url) {
+  const response = await fetchImpl(url, {headers: {accept: "application/xml, text/xml"}, signal: AbortSignal.timeout(18000)});
+  if (!response.ok) throw new Error("UPSTREAM_HTTP_" + response.status);
+  return response.text();
+}\nfunction queryUrl(base, params) {
   const url = new URL(base);
   for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
   return url.toString();
@@ -479,15 +483,15 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         SERVICE: "WMS", REQUEST: "GetCapabilities", VERSION: "1.1.1"
       });
       const xml = await getText(fetchImpl, capabilitiesUrl);
-      const layers = [...xml.matchAll(/<Layer\\b[^>]*>([\\s\\S]*?)<\\/Layer>/gi)].map(match => {
+      const layers = [...xml.matchAll(/<Layer\b[^>]*>([\s\\S]*?)<\/Layer>/gi)].map(match => {
         const body = match[1];
         const read = tag => {
-          const found = body.match(new RegExp("<" + tag + ">([\\s\\S]*?)<\\/" + tag + ">", "i"));
+          const found = body.match(new RegExp("<" + tag + ">([\s\\S]*?)<\/" + tag + ">", "i"));
           return found ? safeText(found[1].replace(/<[^>]*>/g, " ")) : "";
         };
         return {name: read("Name"), title: read("Title"), abstract: read("Abstract")};
       }).filter(layer => layer.name && layer.title);
-      const terms = (query.toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || []).filter(term => term.length > 2);
+      const terms = (query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(term => term.length > 2);
       const matches = layers.map(layer => {
         const haystack = (layer.name + " " + layer.title + " " + layer.abstract).toLowerCase();
         const score = terms.filter(term => haystack.includes(term)).length;
