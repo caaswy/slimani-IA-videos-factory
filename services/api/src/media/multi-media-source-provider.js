@@ -631,7 +631,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
           throw error;
         }
       }
-      const terms = query.toLowerCase().split(/\\s+/).map(term => term.replace(/[^\\p{L}\\p{N}]/gu, "")).filter(term => term.length > 2);
+      const terms = query.toLowerCase().split(/\s+/).map(term => term.replace(/[^\p{L}\p{N}]/gu, "")).filter(term => term.length > 2);
       const ranked = (Array.isArray(index) ? index : []).map(record => {
         const haystack = [record.title, record.attribution, record.medium, record.classification, record.displayDate, record.assistiveText].join(" ").toLowerCase();
         const score = terms.filter(term => haystack.includes(term)).length;
