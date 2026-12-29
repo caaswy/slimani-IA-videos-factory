@@ -33,7 +33,8 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
   if (typeof fetchImpl !== "function") throw new Error("INVALID_MEDIA_SOURCE_CONFIGURATION");
   const searchers = {
     openverse: async ({query, mediaType, limit}) => {
-      const types = mediaType === "video" ? ["videos"] : mediaType === "image" ? ["images"] : ["images", "videos"];
+      if (mediaType === "video") return [];
+      const types = ["images"];
       const responses = await Promise.all(types.map(async type => {
         const payload = await getJson(fetchImpl, queryUrl(OPENVERSE + "/" + type + "/", {q: query, page_size: limit}));
         return (payload.results || []).map(row => item({
