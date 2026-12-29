@@ -94,7 +94,7 @@ export function buildGroundedStoryboard({
 
   const translatedSentences = splitSentences(narration);
   const originalSentences = splitSentences(sourceText);
-  const sceneCount = Math.min(MAX_SCENES, references.length, translatedSentences.length);
+  const sceneCount = Math.min(MAX_SCENES, references.length, translatedSentences.length, splitSourceClauses(sourceText).length);
   const referenceGroups = distribute(references, sceneCount);
   const translatedParts = translatedSentences.length >= sceneCount
     ? distribute(translatedSentences, sceneCount).map(group => group.join(" ").trim())
