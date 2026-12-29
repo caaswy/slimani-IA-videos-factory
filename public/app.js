@@ -607,7 +607,7 @@ function renderProjects(projects) {
           if (mediaSelection?.sourceDiscovery?.query) {
             const mediaSearchButton = element("button", "secondary upload-button", "Find real images and videos for this scene");
             mediaSearchButton.type = "button";
-            const mediaSearchStatus = element("p", "muted", "Searches Wikimedia Commons. Each result must be checked for its licence and attribution.");
+            const mediaSearchStatus = element("p", "muted", "Searches several real-media libraries. Compare relevance and quality, then check each item licence and attribution.");
             const mediaResults = element("div", "media-search-results");
             mediaSearchButton.addEventListener("click", async () => {
               mediaSearchButton.disabled = true;
@@ -620,11 +620,11 @@ function renderProjects(projects) {
                 if (!items.length) {
                   mediaSearchStatus.textContent = "No suitable licence-labelled results were found. Do not substitute unrelated footage.";
                 } else {
-                  mediaSearchStatus.textContent = items.length + " candidate(s) found. Review each source and its licence before using it.";
+                  mediaSearchStatus.textContent = items.length + " candidate(s) found across connected sources. Compare scene relevance and visual quality; review each item licence before using it.";
                   for (const item of items) {
                     const resultCard = element("div", "media-search-result");
                     resultCard.append(element("strong", "", item.title || "Untitled media"));
-                    resultCard.append(element("p", "muted", (item.mediaType || "media") + " · " + (item.licenseName || "Licence unavailable")));
+                    resultCard.append(element("p", "muted", (item.provider || "source") + " · " + (item.mediaType || "media") + " · " + (item.licenseName || "Licence unavailable")));
                     resultCard.append(element("p", "muted", "Creator: " + (item.creator || "Not identified") + (item.attributionRequired ? " · Attribution required" : "")));
                     const sourceLink = element("a", "text-link", "Open source file and licence details");
                     sourceLink.href = item.filePageUrl;
