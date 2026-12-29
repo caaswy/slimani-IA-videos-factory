@@ -1007,3 +1007,14 @@ test("TIB AV-Portal returns no assets for image-only searches", async () => {
   assert.equal(result.providers[0].status,"ok");
   assert.equal(result.results.length,0);
 });
+
+
+test("TIB AV-Portal reports bot challenge HTML as unavailable instead of an empty successful search", async () => {
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async () => ({ok:true,text:async()=>'<html><title>Making sure you are not a bot</title></html>'})
+  });
+  const result = await provider.searchAll({query:"science",mediaType:"video",limit:2,providers:["tibAvPortal"]});
+  assert.equal(result.providers[0].status,"unavailable");
+  assert.equal(result.providers[0].reason,"TIB_OAI_ACCESS_BLOCKED_OR_NON_XML");
+  assert.equal(result.results.length,0);
+});
