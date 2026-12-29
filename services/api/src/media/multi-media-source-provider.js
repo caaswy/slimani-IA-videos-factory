@@ -21,6 +21,7 @@ const NASA_GIBS_WMS = "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi
 const NOAA_GOES_IMAGE_SERVER = "https://satellitemaps.nesdis.noaa.gov/arcgis/rest/services/Most_Recent_MERGEDGC/ImageServer";
 const ESO_TAP = "https://archive.eso.org/tap_obs/sync";
 const GETTY = "https://data.getty.edu/museum/collection";
+const WELLCOME = "https://api.wellcomecollection.org/catalogue/v2";
 
 function safeText(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
@@ -615,6 +616,39 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         });
       }).filter(Boolean);
     },
+    wellcome: async ({query, mediaType, limit}) => {
+      if (mediaType === "video") return [];
+      const payload = await getJson(fetchImpl, queryUrl(WELLCOME + "/images", {
+        query, pageSize: Math.min(limit * 4, 40), include: "source.contributors"
+      }));
+      return (payload.results || []).flatMap(record => {
+        const locations = [record.thumbnail, ...(record.locations || [])].filter(Boolean);
+        const usable = locations.map(location => {
+          const license = location.license || {};
+          const id = String(license.id || "").toLowerCase();
+          const label = String(license.label || "");
+          const url = String(license.url || "");
+          const allowed = id === "cc0" || id === "cc-by" || id === "cc-by-sa" ||
+            /creativecommons.org\/(?:publicdomain\/zero|licenses\/(?:by|by-sa))\//i.test(url);
+          if (!allowed || !location.url) return null;
+          return {location, license, id, label, url};
+        }).filter(Boolean);
+        const selected = usable.find(entry => entry.location.locationType?.id === "iiif") || usable[0];
+        if (!selected) return [];
+        const creator = (record.source?.contributors || []).map(entry => entry.agent?.label).filter(Boolean).join(", ");
+        const licenseName = selected.label || (selected.id === "cc0" ? "CC0" : selected.id.replace("cc-", "CC ").toUpperCase());
+        const imageUrl = selected.location.url;
+        return [item({
+          id: record.id, provider: "wellcome-collection", mediaType: "image",
+          title: record.source?.title || record.id || query,
+          url: imageUrl, pageUrl: "https://wellcomecollection.org/images/" + encodeURIComponent(record.id),
+          licenseName, licenseUrl: selected.url || null,
+          creator: selected.location.credit || creator || "Wellcome Collection",
+          thumbnail: record.thumbnail?.url || imageUrl,
+          attributionRequired: selected.id !== "cc0"
+        })].filter(Boolean);
+      });
+    },
     noaaSatelliteMaps: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       const relevant = /weather|cloud|atmosphere|earth|ocean|storm|hurricane|cyclone|climate|satellite|space|water vapor|fire|smoke|volcano|طقس|سحاب|غلاف جوي|أرض|محيط|عاصفة|إعصار|مناخ|قمر صناعي|فضاء|بخار ماء|حريق|دخان|بركان/i.test(query);
@@ -652,7 +686,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
         !Array.isArray(providers) || providers.length > 25) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
