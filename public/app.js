@@ -249,9 +249,41 @@ function renderProjects(projects) {
       finally { analysisRefreshButton.disabled = false; }
     });
     const analysisOutput = element("div", "plan-preview");
-    const textReviewStatus = element("p", "status", "Your two TXT files are uploaded separately with independent language selections. No automatic translation is performed.");
+    let uploadedTexts = null;
+    let analysisReady = false;
+    const textReviewStatus = element("p", "status", "Load your two uploaded TXT files to review their contents and language selections.");
     const textReviewPanel = element("section", "text-review-panel");
-    textReviewPanel.append(element("h4", "", "Review uploaded texts"), textReviewStatus);
+    const textReviewButton = element("button", "secondary upload-button", "Load and review uploaded TXT files");
+    textReviewButton.type = "button";
+    textReviewPanel.append(element("h4", "", "Review uploaded texts"), textReviewStatus, textReviewButton);
+    const refreshUploadedTexts = async () => {
+      textReviewButton.disabled = true;
+      textReviewStatus.textContent = "Reading your uploaded TXT files…";
+      uploadedTexts = null;
+      try {
+        const result = await api(`/api/projects/${project.id}/source-texts`);
+        uploadedTexts = result.texts;
+        const languageName = code => TEXT_LANGUAGES.find(item => item[0] === code)?.[1] || code;
+        textReviewPanel.replaceChildren(element("h4", "", "Review uploaded texts"), textReviewStatus, textReviewButton);
+        textReviewStatus.textContent = "Both files were read from private storage. The contents below are the files you supplied; no translation or rewriting has been performed.";
+        for (const [kind, label] of [["original", "Original text"], ["translated", "Your translation"]]) {
+          const file = uploadedTexts[kind];
+          const section = element("section", "plan-scene");
+          section.append(element("strong", "", `${label} · ${languageName(file.language)} · ${file.fileName}`));
+          section.append(element("pre", "plan-narration", file.text));
+          textReviewPanel.append(section);
+        }
+        planButton.disabled = !analysisReady;
+        if (analysisReady) planStatus.textContent = "Video analysis and both user-uploaded TXT files are ready. The storyboard will use your translation as narration.";
+      } catch (error) {
+        textReviewPanel.replaceChildren(element("h4", "", "Review uploaded texts"), textReviewStatus, textReviewButton);
+        textReviewStatus.textContent = "Could not read both uploaded TXT files: " + error.message;
+        planButton.disabled = true;
+      } finally {
+        textReviewButton.disabled = false;
+      }
+    };
+    textReviewButton.addEventListener("click", refreshUploadedTexts);
     const refreshAnalysis = async () => {
       const result = await api(`/api/projects/${project.id}/source-video/analysis`);
       const analysis = result.analysis;
@@ -264,12 +296,13 @@ function renderProjects(projects) {
       if (analysis.status === "completed") {
         updateStage("analysis", "Analysis completed successfully", false, "Completed");
         const detectedLanguage = (analysis.detectedLanguage || "").toLowerCase();
-        updateStage("review", "Review the two uploaded TXT files and their selected languages", true, "Review uploaded texts", () => textReviewPanel.scrollIntoView({ behavior: "smooth", block: "center" }));
+        updateStage("review", "Review the two uploaded TXT files and their selected languages", true, "Review uploaded texts", () => { textReviewPanel.scrollIntoView({ behavior: "smooth", block: "center" }); refreshUploadedTexts(); });
         analysisRunLink.hidden = true;
         analysisRefreshButton.hidden = true;
         analysisButton.hidden = true;
         analysisOutput.replaceChildren(element("h4", "", "Detected speech transcript"));
         analysisOutput.append(element("p", "plan-narration", analysis.transcript || ""));
+        analysisOutput.append(element("p", "muted", "This automatic speech transcript is diagnostic only. It is not used as your script or narration; your uploaded TXT files are authoritative."));
         analysisOutput.append(element("h4", "", "Speaker review"));
         analysisOutput.append(element("p", "muted", "Confirm each speaker category. This is a human-confirmed label, not an automatic age or gender prediction. Voice assignment and dubbing are not enabled yet."));
         const speakers = Array.isArray(analysis.speakers) ? analysis.speakers : [];
@@ -326,8 +359,9 @@ function renderProjects(projects) {
           analysisOutput.append(element("p", "muted",
             `Reference scene ${sceneNumber} · ${frame.timestampSeconds}s: ${frame.caption}. New scene must keep the same subject, action and setting, while using newly generated visuals.`));
         }
-        planStatus.textContent = "Speech and visual analysis are ready. The scene references can now be turned into a grounded storyboard.";
-        planButton.disabled = false;
+        analysisReady = true;
+        planStatus.textContent = "Visual analysis is ready. Load and review both uploaded TXT files before creating the storyboard.";
+        planButton.disabled = !uploadedTexts;
         planButton.textContent = "Create scene-by-scene storyboard";
       }
     };
@@ -560,8 +594,8 @@ function renderProjects(projects) {
         approvePlanButton.disabled = false;
         approvePlanButton.hidden = false;
         planStatus.textContent = result.notice || plan.notice;
-        if (plan.generationMode) planStatus.textContent += " This stage uses the source transcript and visual captions; it does not generate images or video yet.";
-        planOutput.append(element("h4", "", "English narration draft"));
+        if (plan.generationMode) planStatus.textContent += " This stage uses your uploaded translation and original text with the visual references; it does not generate images or video yet.";
+        planOutput.append(element("h4", "", "Narration from your uploaded translated TXT"));
         planOutput.append(element("p", "plan-narration", plan.narration));
         planOutput.append(element("h4", "", "Original scene outline"));
         for (const scene of plan.scenes) {
