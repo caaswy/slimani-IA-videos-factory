@@ -51,4 +51,16 @@ jobs:
           const mediaUrls = [...page.matchAll(/https?:\/\/[^"'\s<>]+?\.(?:mp4|mov)(?:\?[^"'\s<>]*)?/gi)].map(m=>m[0].replace(/&amp;/g,'&'));
           console.log('NOAA_OER_LANDING_MEDIA_URLS=' + JSON.stringify([...new Set(mediaUrls)].slice(0,30)));
           console.log('NOAA_OER_LANDING_SNIPPET=' + page.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').slice(0,3000));
+          const scripts = [...page.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)].map(m=>new URL(m[1], pageResponse.url).href);
+          const interesting = page.split(/\r?\n/).filter(line=>/download|order|media|video|granule|rest api|api\/search/i.test(line)).slice(0,100);
+          console.log('NOAA_OER_SCRIPT_URLS=' + JSON.stringify(scripts));
+          console.log('NOAA_OER_RELEVANT_HTML_LINES=' + JSON.stringify(interesting));
+          for (const scriptUrl of scripts) {
+            const sr = await fetch(scriptUrl);
+            const js = await sr.text();
+            if (/download|order|media|video|granule|api\/search/i.test(js)) {
+              const hits = [...js.matchAll(/.{0,100}(?:download|order|media|video|granule|api\/search).{0,180}/gi)].slice(0,50).map(m=>m[0]);
+              console.log('NOAA_OER_SCRIPT_HITS=' + JSON.stringify({url:scriptUrl,status:sr.status,hits}));
+            }
+          }
           NODE
