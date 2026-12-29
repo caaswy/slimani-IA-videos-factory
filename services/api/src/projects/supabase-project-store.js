@@ -58,6 +58,126 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       return rows.map(mapSourceVideo);
     },
 
+    async getSourceTexts({ userId, accessToken, projectId }) {
+      if (typeof userId !== "string" || !UUID.test(userId) ||
+          typeof projectId !== "string" || !UUID.test(projectId)) {
+        const error = new Error("INVALID_PROJECT_TEXT_REFERENCE"); error.statusCode = 400; throw error;
+      }
+      const query = new URLSearchParams({
+        select: "id,kind,language,storage_path,file_name,size_bytes,created_at",
+        owner_id: `eq.${userId}`, project_id: `eq.${projectId}`, order: "created_at.desc"
+      });
+      const rows = await request("source_texts", `?${query}`, { accessToken });
+      if (!Array.isArray(rows)) throw new Error("DATABASE_INVALID_RESPONSE");
+      const latest = new Map();
+      for (const row of rows) {
+        if ((row.kind === "original" || row.kind === "translated") && !latest.has(row.kind)) latest.set(row.kind, row);
+      }
+      if (!latest.has("original") || !latest.has("translated")) {
+        const error = new Error("BOTH_USER_TEXT_FILES_REQUIRED"); error.statusCode = 409; throw error;
+      }
+      async function readText(row, kind) {
+        const expectedPath = new RegExp(`^${userId}/${projectId}/${kind}-[0-9a-f-]{36}\\.txtconst UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SOURCE_VIDEO_MIME_TYPES = Object.freeze({ "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov", "video/3gpp": "3gp" });
+
+function mapProject(row) {
+  return { id: row.id, title: row.title, language: row.language, durationSeconds: row.duration_seconds, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at };
+}
+
+function mapSourceVideo(row) {
+  return { id: row.id, projectId: row.project_id, fileName: row.file_name, mimeType: row.mime_type, sizeBytes: Number(row.size_bytes), purpose: row.purpose, createdAt: row.created_at };
+}
+
+export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = fetch }) {
+  if (!supabaseUrl || !anonKey) throw new Error("SUPABASE_DATABASE_CONFIGURATION_REQUIRED");
+  const baseUrl = new URL(supabaseUrl);
+  if (baseUrl.protocol !== "https:" && !(baseUrl.protocol === "http:" && ["localhost", "127.0.0.1"].includes(baseUrl.hostname))) throw new Error("SUPABASE_URL_MUST_USE_HTTPS");
+  const endpoint = baseUrl.origin;
+
+  async function request(table, path, { accessToken, method = "GET", body } = {}) {
+    if (typeof accessToken !== "string" || !accessToken) throw new Error("USER_ACCESS_TOKEN_REQUIRED");
+    let response;
+    try {
+      response = await fetchImpl(`${endpoint}/rest/v1/${table}${path}`, {
+        method,
+        headers: { apikey: anonKey, authorization: `Bearer ${accessToken}`, accept: "application/json",
+          ...(body ? { "content-type": "application/json", prefer: "return=representation" } : {}),
+          ...(method === "DELETE" ? { prefer: "return=representation" } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+        signal: AbortSignal.timeout(8000)
+      });
+    } catch { const error = new Error("DATABASE_SERVICE_UNAVAILABLE"); error.statusCode = 503; throw error; }
+    if (!response.ok) { const error = new Error(response.status >= 500 ? "DATABASE_SERVICE_UNAVAILABLE" : "DATABASE_REQUEST_REJECTED"); error.statusCode = response.status >= 500 ? 503 : response.status; throw error; }
+    return response.json();
+  }
+
+  return Object.freeze({
+    async create({ userId, accessToken, title, durationSeconds = 60 }) {
+      if (typeof userId !== "string" || !UUID.test(userId)) throw new Error("VERIFIED_USER_REQUIRED");
+      const rows = await request("projects", "", { accessToken, method: "POST", body: { owner_id: userId, title, language: "en", duration_seconds: durationSeconds, status: "created" } });
+      if (!Array.isArray(rows) || rows.length !== 1) throw new Error("DATABASE_INVALID_RESPONSE");
+      return mapProject(rows[0]);
+    },
+
+    async list({ userId, accessToken }) {
+      if (typeof userId !== "string" || !UUID.test(userId)) throw new Error("VERIFIED_USER_REQUIRED");
+      const query = new URLSearchParams({ select: "id,title,language,duration_seconds,status,created_at,updated_at", owner_id: `eq.${userId}`, order: "created_at.desc" });
+      const rows = await request("projects", `?${query}`, { accessToken });
+      if (!Array.isArray(rows)) throw new Error("DATABASE_INVALID_RESPONSE");
+      return rows.map(mapProject);
+    },
+
+    async listSourceVideos({ userId, accessToken, projectId }) {
+      if (typeof userId !== "string" || !UUID.test(userId) || typeof projectId !== "string" || !UUID.test(projectId)) {
+        const error = new Error("INVALID_PROJECT_REFERENCE"); error.statusCode = 400; throw error;
+      }
+      const query = new URLSearchParams({ select: "id,project_id,file_name,mime_type,size_bytes,purpose,created_at", project_id: `eq.${projectId}`, owner_id: `eq.${userId}`, order: "created_at.desc" });
+      const rows = await request("source_videos", `?${query}`, { accessToken });
+      if (!Array.isArray(rows)) throw new Error("DATABASE_INVALID_RESPONSE");
+      return rows.map(mapSourceVideo);
+    },
+
+, "i");
+        if (typeof row.storage_path !== "string" || !expectedPath.test(row.storage_path)) {
+          throw new Error("INVALID_SOURCE_TEXT_STORAGE_PATH");
+        }
+        let response;
+        const objectPath = row.storage_path.split("/").map(encodeURIComponent).join("/");
+        try {
+          response = await fetchImpl(`${endpoint}/storage/v1/object/authenticated/source-texts/${objectPath}`, {
+            headers: { apikey: anonKey, authorization: `Bearer ${accessToken}`, accept: "text/plain" },
+            signal: AbortSignal.timeout(10000)
+          });
+        } catch {
+          const error = new Error("SOURCE_TEXT_STORAGE_UNAVAILABLE"); error.statusCode = 503; throw error;
+        }
+        if (!response.ok) {
+          const error = new Error(response.status >= 500 ? "SOURCE_TEXT_STORAGE_UNAVAILABLE" : "SOURCE_TEXT_FILE_NOT_FOUND");
+          error.statusCode = response.status >= 500 ? 503 : 404; throw error;
+        }
+        let content;
+        try {
+          const bytes = await response.arrayBuffer();
+          if (bytes.byteLength > 5242880) throw new Error("SOURCE_TEXT_FILE_TOO_LARGE");
+          content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        } catch (cause) {
+          const error = new Error(cause?.message === "SOURCE_TEXT_FILE_TOO_LARGE" ? "SOURCE_TEXT_FILE_TOO_LARGE" : "SOURCE_TEXT_FILE_INVALID_UTF8");
+          error.statusCode = cause?.message === "SOURCE_TEXT_FILE_TOO_LARGE" ? 413 : 422; throw error;
+        }
+        if (!content.trim()) { const error = new Error("SOURCE_TEXT_FILE_EMPTY"); error.statusCode = 422; throw error; }
+        if (content.length > 20000) { const error = new Error("SOURCE_TEXT_EXCEEDS_20000_CHARACTERS"); error.statusCode = 413; throw error; }
+        return {
+          id: row.id, kind, language: row.language, fileName: row.file_name,
+          sizeBytes: Number(row.size_bytes), text: content
+        };
+      }
+      const [original, translated] = await Promise.all([
+        readText(latest.get("original"), "original"),
+        readText(latest.get("translated"), "translated")
+      ]);
+      return { original, translated };
+    },
+
     async createSourceVideoAnalysis({ userId, accessToken, projectId, sourceVideoId }) {
       if (typeof userId !== "string" || !UUID.test(userId) ||
           typeof projectId !== "string" || !UUID.test(projectId) ||
