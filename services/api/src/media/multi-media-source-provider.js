@@ -17,6 +17,7 @@ const DVIDS = "https://api.dvidshub.net";
 const USGS_NIMS = "https://api.waterdata.usgs.gov/nims/v0";
 const DPLA = "https://api.dp.la/v2";
 const RIJKSMUSEUM = "https://data.rijksmuseum.nl";
+const NASA_GIBS_WMS = "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi";
 
 function safeText(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
@@ -48,7 +49,7 @@ function scoreResult(query, result) {
   const score = Math.round((relevance * 0.75 + rights * 0.15 + provenance * 0.10) * 100);
   return {...result, relevanceScore: Math.round(relevance * 100), rightsMetadataScore: Math.round(rights * 100), rankingScore: score};
 }
-function queryUrl(base, params) {
+async function getText(fetchImpl, url) {\n  const response = await fetchImpl(url, {headers: {accept: "application/xml, text/xml"}, signal: AbortSignal.timeout(18000)});\n  if (!response.ok) throw new Error("UPSTREAM_HTTP_" + response.status);\n  return response.text();\n}\nfunction queryUrl(base, params) {
   const url = new URL(base);
   for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
   return url.toString();
@@ -472,6 +473,44 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         });
       }).filter(Boolean);
     },
+    nasaGibs: async ({query, mediaType, limit}) => {
+      if (mediaType === "video") return [];
+      const capabilitiesUrl = queryUrl(NASA_GIBS_WMS, {
+        SERVICE: "WMS", REQUEST: "GetCapabilities", VERSION: "1.1.1"
+      });
+      const xml = await getText(fetchImpl, capabilitiesUrl);
+      const layers = [...xml.matchAll(/<Layer\\b[^>]*>([\\s\\S]*?)<\\/Layer>/gi)].map(match => {
+        const body = match[1];
+        const read = tag => {
+          const found = body.match(new RegExp("<" + tag + ">([\\s\\S]*?)<\\/" + tag + ">", "i"));
+          return found ? safeText(found[1].replace(/<[^>]*>/g, " ")) : "";
+        };
+        return {name: read("Name"), title: read("Title"), abstract: read("Abstract")};
+      }).filter(layer => layer.name && layer.title);
+      const terms = (query.toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || []).filter(term => term.length > 2);
+      const matches = layers.map(layer => {
+        const haystack = (layer.name + " " + layer.title + " " + layer.abstract).toLowerCase();
+        const score = terms.filter(term => haystack.includes(term)).length;
+        return {...layer, score};
+      }).filter(layer => layer.score > 0).sort((a, b) => b.score - a.score).slice(0, limit);
+      return matches.map(layer => {
+        const mapUrl = queryUrl(NASA_GIBS_WMS, {
+          SERVICE: "WMS", VERSION: "1.1.1", REQUEST: "GetMap",
+          LAYERS: layer.name, STYLES: "", SRS: "EPSG:4326",
+          BBOX: "-180,-90,180,90", WIDTH: 1600, HEIGHT: 900,
+          FORMAT: "image/jpeg", TRANSPARENT: "FALSE"
+        });
+        return item({
+          id: "nasa-gibs:" + layer.name, provider: "nasa-gibs", mediaType: "image",
+          title: layer.title, url: mapUrl,
+          pageUrl: "https://nasa-gibs.github.io/gibs-api-docs/available-visualizations/",
+          licenseName: "NASA GIBS imagery - NASA open data guidance; preserve NASA acknowledgement and verify underlying product notices",
+          licenseUrl: "https://nasa-gibs.github.io/gibs-api-docs/",
+          creator: "NASA Earth Science Data and Information System (ESDIS)",
+          thumbnail: mapUrl, attributionRequired: true
+        });
+      }).filter(Boolean);
+    },
     loc: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       const payload = await getJson(fetchImpl, queryUrl(LOC + "/photos/", {fo: "json", q: query, c: limit}));
@@ -483,7 +522,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
         !Array.isArray(providers) || providers.length > 25) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
