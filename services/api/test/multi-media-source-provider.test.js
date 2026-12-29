@@ -724,7 +724,8 @@ test("OpenAerialMap STAC adapter returns matching image assets only with explici
       calls.push(parsed);
       assert.equal(parsed.hostname, "api.imagery.hotosm.org");
       assert.equal(parsed.pathname, "/stac/search");
-      assert.equal(parsed.searchParams.get("q"), "coastal forest");
+      assert.equal(parsed.searchParams.get("collections"), "openaerialmap");
+      assert.equal(parsed.searchParams.get("limit"), "80");
       return response({features:[
         {
           id:"oam-1", collection:"openaerialmap", license:"CC-BY-4.0",
