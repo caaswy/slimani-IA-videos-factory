@@ -603,6 +603,45 @@ function renderProjects(projects) {
           sceneCard.append(element("strong", "", `Scene ${scene.number}: ${scene.title} (${scene.startSeconds}–${scene.endSeconds}s)`));
           sceneCard.append(element("p", "", scene.narrationPurpose));
           sceneCard.append(element("p", "muted", scene.visualPrompt));
+          const mediaSelection = scene.mediaSelection;
+          if (mediaSelection?.sourceDiscovery?.query) {
+            const mediaSearchButton = element("button", "secondary upload-button", "Find real images and videos for this scene");
+            mediaSearchButton.type = "button";
+            const mediaSearchStatus = element("p", "muted", "Searches Wikimedia Commons. Each result must be checked for its licence and attribution.");
+            const mediaResults = element("div", "media-search-results");
+            mediaSearchButton.addEventListener("click", async () => {
+              mediaSearchButton.disabled = true;
+              mediaSearchStatus.textContent = "Searching rights-labelled media…";
+              mediaResults.replaceChildren();
+              try {
+                const query = mediaSelection.sourceDiscovery.query;
+                const found = await api("/api/media/search?query=" + encodeURIComponent(query) + "&type=any&limit=8");
+                const items = found.discovery?.results || [];
+                if (!items.length) {
+                  mediaSearchStatus.textContent = "No suitable licence-labelled results were found. Do not substitute unrelated footage.";
+                } else {
+                  mediaSearchStatus.textContent = items.length + " candidate(s) found. Review each source and its licence before using it.";
+                  for (const item of items) {
+                    const resultCard = element("div", "media-search-result");
+                    resultCard.append(element("strong", "", item.title || "Untitled media"));
+                    resultCard.append(element("p", "muted", (item.mediaType || "media") + " · " + (item.licenseName || "Licence unavailable")));
+                    resultCard.append(element("p", "muted", "Creator: " + (item.creator || "Not identified") + (item.attributionRequired ? " · Attribution required" : "")));
+                    const sourceLink = element("a", "text-link", "Open source file and licence details");
+                    sourceLink.href = item.filePageUrl;
+                    sourceLink.target = "_blank";
+                    sourceLink.rel = "noopener noreferrer";
+                    resultCard.append(sourceLink);
+                    mediaResults.append(resultCard);
+                  }
+                }
+              } catch (error) {
+                mediaSearchStatus.textContent = "Media search failed: " + error.message;
+              } finally {
+                mediaSearchButton.disabled = false;
+              }
+            });
+            sceneCard.append(mediaSearchButton, mediaSearchStatus, mediaResults);
+          }
           planOutput.append(sceneCard);
         }
       } catch (error) {
