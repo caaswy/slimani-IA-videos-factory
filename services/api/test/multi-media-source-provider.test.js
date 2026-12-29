@@ -410,3 +410,41 @@ test("NASA GIBS does not pretend to provide video footage", async () => {
   assert.equal(result.results.length,0);
   assert.equal(result.providers[0].status,"ok");
 });
+
+
+test("Getty Museum returns only image records whose item-level rights explicitly allow CC0 reuse", async () => {
+  const imageUrl = "https://media.getty.edu/iiif/image/open-image/full/full/0/default.jpg";
+  const restrictedUrl = "https://media.getty.edu/iiif/image/restricted-image/full/full/0/default.jpg";
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      if (parsed.hostname === "data.getty.edu" && parsed.pathname.endsWith("/sparql")) {
+        assert.match(parsed.searchParams.get("query"), /P138i_has_representation/);
+        return response({results:{bindings:[
+          {obj:{value:"https://data.getty.edu/museum/collection/object/open"},label:{value:"Open landscape"},img:{value:imageUrl}},
+          {obj:{value:"https://data.getty.edu/museum/collection/object/restricted"},label:{value:"Restricted landscape"},img:{value:restrictedUrl}}
+        ]}});
+      }
+      if (parsed.pathname.endsWith("/object/open")) return response({representation:[{
+        id:imageUrl,subject_to:[{classified_as:[{id:"https://creativecommons.org/publicdomain/zero/1.0/"}]}]
+      }]});
+      if (parsed.pathname.endsWith("/object/restricted")) return response({representation:[{
+        id:restrictedUrl,subject_to:[{classified_as:[{id:"https://creativecommons.org/licenses/by/4.0/"}]}]
+      }]});
+      throw new Error("unexpected Getty endpoint " + parsed.href);
+    }
+  });
+  const result = await provider.searchAll({query:"landscape",mediaType:"image",limit:3,providers:["getty"]});
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].provider,"getty-museum");
+  assert.equal(result.results[0].downloadUrl,imageUrl);
+  assert.equal(result.results[0].licenseName,"CC0 - Getty Open Content image (item-level rights verified)");
+  assert.equal(result.results[0].attributionRequired,false);
+});
+
+test("Getty Museum does not return videos or images without explicit CC0 image rights", async () => {
+  const provider = createMultiMediaSourceProvider({fetchImpl:async()=>{throw new Error("must not fetch");}});
+  const result = await provider.searchAll({query:"landscape",mediaType:"video",limit:2,providers:["getty"]});
+  assert.equal(result.results.length,0);
+  assert.equal(result.providers[0].status,"ok");
+});
