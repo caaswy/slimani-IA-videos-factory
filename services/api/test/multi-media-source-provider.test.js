@@ -826,3 +826,75 @@ test("Open Images adapter excludes non-commercial, no-derivatives and unlicensed
   assert.equal(result.providers[0].status,"ok");
   assert.equal(result.results.length,0);
 });
+
+
+test("Zenodo adapter returns direct image and video files only from open records with approved item licences", async () => {
+  const calls = [];
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      calls.push(parsed);
+      assert.equal(parsed.hostname, "zenodo.org");
+      assert.equal(parsed.pathname, "/api/records/");
+      assert.equal(parsed.searchParams.get("q"), "wildlife");
+      assert.equal(parsed.searchParams.get("size"), "12");
+      return response({hits:{hits:[
+        {id:"100",metadata:{
+          title:"Wildlife camera trap image",access:{right:"open"},
+          license:{id:"cc-by-4.0"},creators:[{name:"Research Team"}]
+        },links:{html:"https://zenodo.org/records/100"},files:[
+          {key:"camera-trap.jpg",type:"image/jpeg",links:{download:"https://zenodo.org/records/100/files/camera-trap.jpg"}}
+        ]},
+        {id:"200",metadata:{
+          title:"Wildlife field video",access:{right:"open"},
+          license:{id:"cc0-1.0"},creators:[{name:"Field Lab"}]
+        },links:{html:"https://zenodo.org/records/200"},files:[
+          {key:"field-video.mp4",type:"video/mp4",links:{self:"https://zenodo.org/api/records/200/files/field-video.mp4"}}
+        ]},
+        {id:"300",metadata:{
+          title:"Restricted wildlife image",access:{right:"restricted"},
+          license:{id:"cc0-1.0"}
+        },links:{html:"https://zenodo.org/records/300"},files:[
+          {key:"restricted.jpg",type:"image/jpeg",links:{download:"https://example.test/restricted.jpg"}}
+        ]},
+        {id:"400",metadata:{
+          title:"Non-commercial wildlife image",access:{right:"open"},
+          license:{id:"cc-by-nc-4.0"}
+        },links:{html:"https://zenodo.org/records/400"},files:[
+          {key:"nc.jpg",type:"image/jpeg",links:{download:"https://example.test/nc.jpg"}}
+        ]}
+      ]}});
+    }
+  });
+  const result = await provider.searchAll({query:"wildlife",mediaType:"any",limit:3,providers:["zenodo"]});
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,2);
+  assert.equal(result.results[0].provider,"zenodo");
+  assert.equal(result.results[0].mediaType,"image");
+  assert.equal(result.results[0].licenseName,"CC BY 4.0");
+  assert.equal(result.results[0].creator,"Research Team");
+  assert.equal(result.results[0].attributionRequired,true);
+  assert.equal(result.results[1].mediaType,"video");
+  assert.equal(result.results[1].licenseName,"CC0 1.0");
+  assert.equal(result.results[1].attributionRequired,false);
+  assert.equal(calls.length,1);
+});
+
+test("Zenodo adapter excludes non-media files, unknown licences and non-open records", async () => {
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async () => response({hits:{hits:[
+      {id:"1",metadata:{title:"Dataset",access:{right:"open"},license:{id:"cc-by-4.0"}},links:{html:"https://zenodo.org/records/1"},files:[
+        {key:"dataset.zip",type:"application/zip",links:{download:"https://example.test/dataset.zip"}}
+      ]},
+      {id:"2",metadata:{title:"Unknown rights image",access:{right:"open"}},links:{html:"https://zenodo.org/records/2"},files:[
+        {key:"unknown.jpg",type:"image/jpeg",links:{download:"https://example.test/unknown.jpg"}}
+      ]},
+      {id:"3",metadata:{title:"Embargoed image",access:{right:"embargoed"},license:{id:"cc0-1.0"}},links:{html:"https://zenodo.org/records/3"},files:[
+        {key:"embargoed.jpg",type:"image/jpeg",links:{download:"https://example.test/embargoed.jpg"}}
+      ]}
+    ]}})
+  });
+  const result = await provider.searchAll({query:"wildlife",mediaType:"any",limit:3,providers:["zenodo"]});
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,0);
+});
