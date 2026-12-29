@@ -722,6 +722,64 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         attributionRequired: false
       })).filter(Boolean);
     },
+    tibAvPortal: async ({query, mediaType, limit}) => {
+      if (mediaType === "image") return [];
+      const xml = await getText(fetchImpl, queryUrl("https://www.tib.eu/oai/public/repository/open", {
+        verb: "ListRecords", metadataPrefix: "oai_dc"
+      }));
+      if (/<(?:\w+:)?error\b/i.test(xml)) throw new Error("TIB_OAI_HARVEST_ERROR");
+      const readFields = (record, field) => [...record.matchAll(new RegExp("<(?:[\\w.-]+:)?" + field + "(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?" + field + "\\s*>", "gi"))]
+        .map(match => htmlText(match[1]));
+      const terms = [...new Set(query.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) || [])].filter(term => term.length > 2);
+      const records = [...xml.matchAll(/<record\b[\s\S]*?<\/record>/gi)].map(match => match[0]);
+      const candidates = records.map(record => {
+        const title = readFields(record, "title")[0] || "";
+        const description = readFields(record, "description").join(" ");
+        const creators = readFields(record, "creator");
+        const identifiers = readFields(record, "identifier");
+        const rights = readFields(record, "rights");
+        const haystack = (title + " " + description + " " + creators.join(" ")).toLocaleLowerCase();
+        const matches = terms.filter(term => haystack.includes(term)).length;
+        const pageUrl = identifiers.find(value => /^https:\/\/(?:av\.tib\.eu|av\.getinfo\.de)\/media\/\d+/i.test(value));
+        return {title, description, creator: creators.join("; "), identifiers, rights, pageUrl, matches};
+      }).filter(record => record.pageUrl && record.matches > 0)
+        .sort((a, b) => b.matches - a.matches).slice(0, Math.min(limit * 3, 24));
+      const results = [];
+      for (const record of candidates) {
+        const html = await getText(fetchImpl, record.pageUrl);
+        const licenseMatch = html.match(/<a\b[^>]*href=["'](https?:\/\/creativecommons\.org\/[^"']+)["'][^>]*rel=["']license["'][^>]*>/i) ||
+          html.match(/<a\b[^>]*rel=["']license["'][^>]*href=["'](https?:\/\/creativecommons\.org\/[^"']+)["'][^>]*>/i);
+        const license = openImagesLicense(licenseMatch?.[1]) ||
+          (record.rights.map(value => openImagesLicense(value)).find(Boolean) || null);
+        if (!license) continue;
+        const sources = [...html.matchAll(/<source\b([^>]*)>/gi)].map(match => {
+          const attrs = match[1];
+          const src = attrs.match(/\bsrc=["']([^"']+)["']/i)?.[1];
+          const type = attrs.match(/\btype=["']([^"']+)["']/i)?.[1] || "";
+          return {src: decodeHtml(src), type};
+        }).filter(entry => entry.src && /video\//i.test(entry.type));
+        const direct = sources.find(entry => /mp4/i.test(entry.type)) || sources[0];
+        if (!direct) continue;
+        const mediaUrl = new URL(direct.src, record.pageUrl).toString();
+        if (!/^https:\/\//i.test(mediaUrl)) continue;
+        const asset = item({
+          id: "tib-av-portal:" + record.pageUrl.split("/").filter(Boolean).pop(),
+          provider: "tib-av-portal",
+          mediaType: "video",
+          title: record.title || query,
+          url: mediaUrl,
+          pageUrl: record.pageUrl,
+          licenseName: license.name,
+          licenseUrl: license.url,
+          creator: record.creator || "Creator not identified",
+          thumbnail: null,
+          attributionRequired: license.name !== "CC0" && license.name !== "Public Domain Mark"
+        });
+        if (asset) results.push({...asset, attributionText: (record.creator || "Creator not identified") + " — " + record.pageUrl + " — " + license.name});
+        if (results.length >= limit) break;
+      }
+      return results;
+    },
     antisepia: async ({query, mediaType, limit}) => {
       if (!antisepiaApiKey) throw new Error("ANTISEPIA_API_KEY_REQUIRED");
       if (mediaType === "image") return [];
@@ -1085,7 +1143,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation", "bhl", "nara", "openAerialMap", "openImages", "zenodo", "antisepia"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation", "bhl", "nara", "openAerialMap", "openImages", "zenodo", "antisepia", "tibAvPortal"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
         !Array.isArray(providers) || providers.length > 35) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
