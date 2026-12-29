@@ -637,14 +637,19 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         if (!selected) return [];
         const creator = (record.source?.contributors || []).map(entry => entry.agent?.label).filter(Boolean).join(", ");
         const licenseName = selected.label || (selected.id === "cc0" ? "CC0" : selected.id.replace("cc-", "CC ").toUpperCase());
-        const imageUrl = selected.location.url;
+        const sourceImageUrl = new URL(selected.location.url);
+        const imageUrl = /\\/info\\.json$/i.test(sourceImageUrl.pathname)
+          ? sourceImageUrl.origin + sourceImageUrl.pathname.replace(/\\/info\\.json$/i, "") + "/full/1600,/0/default.jpg"
+          : /\\/image\\/[^/]+$/i.test(sourceImageUrl.pathname)
+            ? sourceImageUrl.toString().replace(/\\/$/, "") + "/full/1600,/0/default.jpg"
+            : sourceImageUrl.toString();
         return [item({
           id: record.id, provider: "wellcome-collection", mediaType: "image",
           title: record.source?.title || record.id || query,
           url: imageUrl, pageUrl: "https://wellcomecollection.org/images/" + encodeURIComponent(record.id),
           licenseName, licenseUrl: selected.url || null,
           creator: selected.location.credit || creator || "Wellcome Collection",
-          thumbnail: record.thumbnail?.url || imageUrl,
+          thumbnail: imageUrl,
           attributionRequired: selected.id !== "cc0"
         })].filter(Boolean);
       });
