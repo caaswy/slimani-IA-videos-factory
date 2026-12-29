@@ -83,19 +83,21 @@ function chooseMediaStrategy({ narrationText, sourceContext = "", frameCaptions 
     /theory|molecule|quantum|planet|galaxy|robot|algorithm|نظرية|جزيء|كوكب|مجرة|روبوت/.test(text);
 
   const candidates = [
-    { type: "licensed-real-video", reason: "Use a relevant real clip when a trustworthy, rights-cleared source exists.", base: historical || natural || performance ? 0.82 : 0.58 },
-    { type: "licensed-real-image", reason: "Use an authentic still image when it explains a real person, place, object, or event.", base: historical || natural ? 0.8 : 0.55 },
-    { type: "ai-generated-image", reason: "Create an original still when real media is unavailable, unsuitable, or visually misleading.", base: abstract || performance ? 0.82 : 0.68 },
-    { type: "ai-generated-video", reason: "Create motion only when movement materially improves this scene and a configured provider is available.", base: abstract || performance ? 0.76 : 0.52 }
+    { type: "licensed-real-video", provider: "wikimedia-commons", available: true, reason: "Search Wikimedia Commons for a relevant video and retain its per-file license and attribution metadata.", base: historical || natural || performance ? 0.82 : 0.58 },
+    { type: "licensed-real-image", provider: "wikimedia-commons", available: true, reason: "Search Wikimedia Commons for a relevant image and retain its per-file license and attribution metadata.", base: historical || natural ? 0.8 : 0.55 },
+    { type: "ai-generated-image", provider: "worker-free-image-provider", available: true, reason: "Create an original still when real media is unavailable, unsuitable, or visually misleading; upstream free-service availability is not guaranteed.", base: abstract || performance ? 0.82 : 0.68 },
+    { type: "ai-generated-video", provider: null, available: false, reason: "Video generation is not configured in the current worker; do not select or promise it yet.", base: abstract || performance ? 0.76 : 0.52 }
   ].map(item => ({
     type: item.type,
+    provider: item.provider,
+    available: item.available,
     score: Number(Math.min(0.99, item.base + (evidenceScore > 0 ? 0.04 : 0)).toFixed(2)),
     reason: item.reason
   })).sort((a, b) => b.score - a.score);
 
   return {
     candidates,
-    recommendedTypes: candidates.slice(0, 2).map(item => item.type),
+    recommendedTypes: candidates.filter(item => item.available).slice(0, 2).map(item => item.type),
     evidenceRelevance: evidenceScore,
     selectionMode: "scene-contextual-not-fixed-ratio",
     fallback: "If no suitable licensed asset or configured generator is available, flag the scene for review; never silently substitute unrelated media."
@@ -126,6 +128,12 @@ export function buildUniversalMediaPlan({ title = "", translatedText = "", origi
       sceneNumber: Number.isInteger(scene.number) ? scene.number : index + 1,
       subjectSummary: unique(words(narrationText + " " + sourceContext)).slice(0, 10).join(" "),
       ...strategy,
+      sourceDiscovery: {
+        providers: ["wikimedia-commons"],
+        query: (narrationText + " " + sourceContext).replace(/\\s+/g, " ").trim().slice(0, 180),
+        requiresPerAssetLicenseReview: true,
+        automaticAssetSelection: false
+      },
       rightsPolicy: {
         requireSourceUrl: true,
         requireLicenseOrPublicDomainEvidence: true,
@@ -136,7 +144,9 @@ export function buildUniversalMediaPlan({ title = "", translatedText = "", origi
         preferFreeOptions: true,
         paidProvidersEnabled: false,
         requireExplicitApprovalBeforePaidUsage: true,
-        providerStatus: "not-connected-by-this-planner"
+        imageProviderStatus: "worker-provider-present-subject-to-upstream-availability",
+        videoProviderStatus: "not-configured",
+        providerStatus: "image-only-provider-present"
       }
     };
   });
