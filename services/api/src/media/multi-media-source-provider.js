@@ -785,46 +785,58 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     },
     cdcBroll: async ({query, mediaType, limit}) => {
       if (mediaType === "image") return [];
-      const rootUrl = "https://www.cdc.gov/media/b-roll/index.html";
-      const rootResponse = await fetchImpl(rootUrl, {headers:{accept:"text/html"},signal:AbortSignal.timeout(18000)});
-      if (!rootResponse.ok) throw new Error("UPSTREAM_HTTP_" + rootResponse.status);
-      const rootHtml = await rootResponse.text();
-      const pageUrls = [rootUrl, ...[...rootHtml.matchAll(/href=["']([^"']*\/media\/media\/b-roll\/[^"']+\.html?)["']/gi)]
-        .map(match => new URL(decodeHtml(match[1]), rootUrl).toString())];
-      const uniquePages = [...new Set(pageUrls)].slice(0, 12);
+      const seedUrls = [
+        "https://www.cdc.gov/media/b-roll/index.html",
+        "https://archive.cdc.gov/www_cdc_gov/globalhealth/newsroom/b-roll/index.html"
+      ];
+      const headers = {
+        accept:"text/html,application/xhtml+xml",
+        "user-agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+        "accept-language":"en-US,en;q=0.9"
+      };
+      const pages = [];
+      for (const seedUrl of seedUrls) {
+        try {
+          const response = await fetchImpl(seedUrl,{headers,signal:AbortSignal.timeout(18000)});
+          if (!response.ok) continue;
+          const html = await response.text();
+          pages.push({url:seedUrl,html});
+          for (const match of html.matchAll(/href=["']([^"']*\/media\/media\/b-roll\/[^"']+\.html?)["']/gi)) {
+            pages.push({url:new URL(decodeHtml(match[1]),seedUrl).toString(),html:null});
+          }
+          if (pages.length >= 2) break;
+        } catch {}
+      }
+      if (!pages.length) throw new Error("CDC_BROLL_UPSTREAM_UNAVAILABLE");
+      const uniquePages = [...new Map(pages.map(page=>[page.url,page])).values()].slice(0,12);
       const wanted = (query.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(token => token.length > 2);
       const results = [];
-      for (const pageUrl of uniquePages) {
-        const response = pageUrl === rootUrl ? {ok:true,text:async()=>rootHtml} :
-          await fetchImpl(pageUrl, {headers:{accept:"text/html"},signal:AbortSignal.timeout(18000)});
-        if (!response.ok) continue;
-        const html = await response.text();
+      for (const page of uniquePages) {
+        let html = page.html;
+        if (html === null) {
+          try {
+            const response = await fetchImpl(page.url,{headers,signal:AbortSignal.timeout(18000)});
+            if (!response.ok) continue;
+            html = await response.text();
+          } catch { continue; }
+        }
         const pageText = htmlText(html);
-        const matched = wanted.length === 0 || wanted.some(token => pageText.toLocaleLowerCase().includes(token));
-        if (!matched) continue;
+        if (wanted.length && !wanted.some(token=>pageText.toLocaleLowerCase().includes(token))) continue;
         const heading = [...html.matchAll(/<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/gi)]
-          .map(match => htmlText(match[1])).filter(Boolean).slice(-1)[0] || pageText.slice(0,120);
+          .map(match=>htmlText(match[1])).filter(Boolean).slice(-1)[0] || pageText.slice(0,120);
         for (const match of html.matchAll(/<a\b([^>]*?)href=["']([^"']+\.mp4(?:\?[^"']*)?)["']([^>]*)>([\s\S]*?)<\/a>/gi)) {
-          const mediaUrl = new URL(decodeHtml(match[2]), pageUrl).toString();
+          const mediaUrl = new URL(decodeHtml(match[2]),page.url).toString();
           const host = new URL(mediaUrl).hostname.toLowerCase();
           if (!["www.cdc.gov","cdc.gov","archive.cdc.gov","ftp.cdc.gov"].includes(host)) continue;
-          const context = htmlText(html.slice(Math.max(0, match.index - 1600), match.index));
-          const title = heading || context.slice(-180) || query;
+          const title = heading || htmlText(html.slice(Math.max(0,match.index-1600),match.index)).slice(-180) || query;
           const asset = item({
-            id:"cdc-b-roll:" + mediaUrl,
-            provider:"cdc-b-roll",
-            mediaType:"video",
-            title,
-            url:mediaUrl,
-            pageUrl,
-            licenseName:"U.S. Government public domain (CDC B-roll; verify any third-party elements and territorial use)",
+            id:"cdc-b-roll:"+mediaUrl,provider:"cdc-b-roll",mediaType:"video",title,url:mediaUrl,pageUrl:page.url,
+            licenseName:"U.S. Government public domain (CDC B-roll; verify third-party elements and territorial use)",
             licenseUrl:"https://www.cdc.gov/other/imagereuse.html",
-            creator:"Centers for Disease Control and Prevention",
-            thumbnail:null,
-            attributionRequired:true
+            creator:"Centers for Disease Control and Prevention",thumbnail:null,attributionRequired:true
           });
-          if (asset) results.push({...asset,attributionText:"Source: CDC. This material does not imply CDC or U.S. Government endorsement."});
-          if (results.length >= limit) return results;
+          if(asset) results.push({...asset,attributionText:"Source: CDC. This material does not imply CDC or U.S. Government endorsement."});
+          if(results.length>=limit) return results;
         }
       }
       return results;
