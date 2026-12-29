@@ -55,7 +55,7 @@ jobs:
           if (!status || status.status !== "ok") throw new Error("CDC_BROLL_DISCOVERY_UNAVAILABLE");
           const asset = result.results.find(row => row.provider === "cdc-b-roll");
           if (!asset) throw new Error("CDC_BROLL_NO_MATCHING_VIDEO");
-if (!/^https:\/\/(?:www\.cdc\.gov|archive\.cdc\.gov)\//i.test(asset.downloadUrl) ||
+          if (!/^https:\/\/(?:www\.cdc\.gov|archive\.cdc\.gov)\//i.test(asset.downloadUrl) ||
               !/\.mp4(?:\?|$)/i.test(asset.downloadUrl)) throw new Error("CDC_BROLL_INVALID_DIRECT_MP4_URL");
           if (!/public domain/i.test(asset.licenseName) || !asset.licenseUrl ||
               asset.attributionRequired !== true || !asset.attributionText) {
