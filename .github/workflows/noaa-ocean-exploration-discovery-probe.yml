@@ -7,6 +7,9 @@ on:
       - fix/london-place-name-translation-qa
     paths:
       - ".github/workflows/noaa-ocean-exploration-discovery-probe.yml"
+      - "services/api/src/media/multi-media-source-provider.js"
+      - "services/api/src/media/universal-media-intelligence.js"
+      - "services/api/test/multi-media-source-provider.test.js"
 
 permissions:
   contents: read
