@@ -32,8 +32,8 @@ jobs:
           node --input-type=module <<'NODE'
           const raw = await fetch("https://www.tib.eu/oai/public/repository/open?verb=ListRecords&metadataPrefix=oai_dc");
           const rawXml = await raw.text();
-          console.log("TIB_OAI_HTTP=" + raw.status + " chars=" + rawXml.length + " records=" + (rawXml.match(/<record\\b/gi) || []).length);
-          console.log("TIB_OAI_SAMPLE=" + rawXml.slice(0, 2200).replace(/\\s+/g, " "));
+          console.log("TIB_OAI_HTTP=" + raw.status + " chars=" + rawXml.length + " records=" + (rawXml.match(/<record\b/gi) || []).length);
+          console.log("TIB_OAI_SAMPLE=" + rawXml.slice(0, 2200).replace(/\s+/g, " "));
           import {createMultiMediaSourceProvider} from "./src/media/multi-media-source-provider.js";
           const provider = createMultiMediaSourceProvider();
           const result = await provider.searchAll({
