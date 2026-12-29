@@ -17,36 +17,41 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Verify official NOAA GOES metadata and image bytes
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify NOAA through the actual media provider adapter
         run: |
           node --input-type=module <<'NODE'
-          const base = "https://satellitemaps.nesdis.noaa.gov/arcgis/rest/services/Most_Recent_MERGEDGC/ImageServer";
-          const metadataResponse = await fetch(base + "?f=pjson", { signal: AbortSignal.timeout(30000) });
-          if (!metadataResponse.ok) throw new Error("NOAA_METADATA_HTTP_" + metadataResponse.status);
-          const metadata = await metadataResponse.json();
-          if (!/GOES East and West/i.test(metadata.serviceDescription || "")) {
-            throw new Error("NOAA_GOES_METADATA_MISMATCH");
+          import { createMultiMediaSourceProvider } from "./services/api/src/media/multi-media-source-provider.js";
+          const provider = createMultiMediaSourceProvider();
+          const discovery = await provider.searchAll({
+            query: "weather satellite clouds storm",
+            mediaType: "image",
+            limit: 1,
+            providers: ["noaaSatelliteMaps"]
+          });
+          const status = discovery.providers.find(row => row.provider === "noaaSatelliteMaps");
+          if (!status || status.status !== "ok") {
+            throw new Error("NOAA_ADAPTER_UNAVAILABLE_" + (status?.reason || status?.status || "MISSING"));
           }
-          if (!metadata.timeInfo || !metadata.extent) throw new Error("NOAA_GOES_METADATA_INCOMPLETE");
-          console.log("NOAA_METADATA_OK", metadata.serviceDescription);
+          const asset = discovery.results.find(row => row.provider === "noaa-goes-satellite-maps");
+          if (!asset || !asset.downloadUrl || !asset.filePageUrl || !asset.licenseUrl ||
+              !asset.creator || asset.attributionRequired !== true || asset.reviewRequired !== true) {
+            throw new Error("NOAA_ADAPTER_ASSET_METADATA_INCOMPLETE");
+          }
+          console.log("NOAA_ADAPTER_METADATA_OK", asset.title);
 
-          const params = new URLSearchParams({
-            bbox: "-180,-76,180,76",
-            bboxSR: "4326",
-            size: "1600,680",
-            imageSR: "4326",
-            format: "jpg",
-            f: "image"
-          });
-          const imageResponse = await fetch(base + "/exportImage?" + params, {
-            signal: AbortSignal.timeout(60000)
-          });
-          if (!imageResponse.ok) throw new Error("NOAA_IMAGE_HTTP_" + imageResponse.status);
-          const type = imageResponse.headers.get("content-type") || "";
-          const bytes = new Uint8Array(await imageResponse.arrayBuffer());
-          if (!type.toLowerCase().includes("image/")) throw new Error("NOAA_IMAGE_CONTENT_TYPE_" + type);
-          if (bytes.length < 1000 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
-            throw new Error("NOAA_IMAGE_BYTES_INVALID length=" + bytes.length);
+          const response = await fetch(asset.downloadUrl, { signal: AbortSignal.timeout(60000) });
+          if (!response.ok) throw new Error("NOAA_IMAGE_HTTP_" + response.status);
+          const type = response.headers.get("content-type") || "";
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          if (!type.toLowerCase().includes("image/") || bytes.length < 1000 ||
+              bytes[0] !== 0xff || bytes[1] !== 0xd8) {
+            throw new Error("NOAA_IMAGE_BYTES_INVALID type=" + type + " length=" + bytes.length);
           }
-          console.log("NOAA_IMAGE_OK", "content_type=" + type, "bytes=" + bytes.length);
+          console.log("NOAA_ADAPTER_IMAGE_OK", "content_type=" + type, "bytes=" + bytes.length);
           NODE
