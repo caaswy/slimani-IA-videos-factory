@@ -783,6 +783,68 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
       }
       return results;
     },
+    noaaOceanExploration: async ({query, mediaType, limit}) => {
+      if (mediaType === "image") return [];
+      const body = {
+        queries: [{type: "queryText", value: query}],
+        sort: [{beginDate: "desc"}],
+        filters: [
+          {type: "facet", name: "projects", values: ["NOAAOceanExploration"]},
+          {type: "facet", name: "dataFormats", values: [
+            "MP4 WRAPPED/.MP4, CODEC=H.264, 360P, 1.5MBPS",
+            "HIGH RESOLUTION FILE: MP4 (MPEG 4), CODEC=H.264, 720X480 PIXELS, 63MB/MIN, AUDIO 48 KHZ & 128 KBPS. LOW RESOLUTION: MP4 WRAPPED/.MP4, CODEC=H.264, 360P, 1.5MBPS."
+          ]}
+        ],
+        facets: false,
+        page: {max: Math.min(limit * 5, 25), offset: 0},
+        summary: false
+      };
+      const response = await fetchImpl("https://data.noaa.gov/onestop/api/search/search/granule", {
+        method: "POST",
+        headers: {accept: "application/json", "content-type": "application/json"},
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(18000)
+      });
+      if (!response.ok) throw new Error("UPSTREAM_HTTP_" + response.status);
+      const payload = await response.json();
+      const results = [];
+      for (const record of payload.data || []) {
+        const attrs = record.attributes || {};
+        const links = Array.isArray(attrs.links) ? attrs.links : [];
+        const directLinks = links.filter(link => {
+          const url = String(link.linkUrl || link.uri || link.href || "");
+          return /^https:\/\/www\.ncei\.noaa\.gov\/data\/oceans\/oer\/video\/.+\.mp4(?:\?.*)?$/i.test(url) ||
+            (/^https:\/\/www\.ncei\.noaa\.gov\//i.test(url) && /\.mp4(?:\?.*)?$/i.test(url));
+        });
+        const pageLink = links.find(link => /oer\/video\/\?oerkey=/i.test(String(link.linkUrl || "")));
+        for (const link of directLinks) {
+          const mediaUrl = link.linkUrl || link.uri || link.href;
+          const filePageUrl = pageLink?.linkUrl || ("https://www.ncei.noaa.gov/access/ocean-exploration/video/");
+          const creator = attrs.publisher || attrs.creator || "NOAA Ocean Exploration";
+          const asset = item({
+            id: "noaa-ocean-exploration:" + (record.id || mediaUrl),
+            provider: "noaa-ocean-exploration",
+            mediaType: "video",
+            title: attrs.title || attrs.description || query,
+            url: mediaUrl,
+            pageUrl: filePageUrl,
+            licenseName: "Public Domain (NOAA Ocean Exploration; verify item-level notices and applicable jurisdiction)",
+            licenseUrl: "https://www.ncei.noaa.gov/access/ocean-exploration/video/",
+            creator,
+            thumbnail: attrs.thumbnail || null,
+            attributionRequired: true
+          });
+          if (asset) {
+            asset.attributionText = "Courtesy of NOAA Ocean Exploration";
+            asset.rightsReviewRequired = true;
+            asset.rightsEvidence = "NOAA Ocean Exploration portal states its video content is public domain; review item record before reuse.";
+            results.push(asset);
+          }
+          if (results.length >= limit) return results;
+        }
+      }
+      return results;
+    },
     antisepia: async ({query, mediaType, limit}) => {
       if (!antisepiaApiKey) throw new Error("ANTISEPIA_API_KEY_REQUIRED");
       if (mediaType === "image") return [];
@@ -1146,7 +1208,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation", "bhl", "nara", "openAerialMap", "openImages", "zenodo", "antisepia"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation", "bhl", "nara", "openAerialMap", "openImages", "zenodo", "antisepia", "noaaOceanExploration"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
         !Array.isArray(providers) || providers.length > 35) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
