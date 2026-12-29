@@ -217,7 +217,10 @@ export const server = createServer(async (request, response) => {
       }
       const plan = buildGroundedStoryboard({
         title: project.title, durationSeconds: project.durationSeconds,
-        narration: texts.translated.text, sourceText: texts.original.text, frames: analysis.frames
+        narration: texts.translated.text, sourceText: texts.original.text, frames: analysis.frames,
+        visualSummary: analysis.visualSummary,
+        sourceTextLanguage: texts.original.language,
+        translatedTextLanguage: texts.translated.language
       });
       const savedPlan = await supabaseProjects.saveProductionPlan({
         userId: identity.id, accessToken: identity.accessToken, projectId: project.id,
