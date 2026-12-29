@@ -25,6 +25,7 @@ const ESO_TAP = "https://archive.eso.org/tap_obs/sync";
 const GETTY = "https://data.getty.edu/museum/collection";
 const WELLCOME = "https://api.wellcomecollection.org/catalogue/v2";
 const BHL_API = "https://www.biodiversitylibrary.org/api3";
+const NARA_API = "https://catalog.archives.gov/api/v2/records/search";
 const NGA_INDEX_URL = new URL("./data/nga-open-access-index.json.gz", import.meta.url);
 const PEERTUBE_INSTANCES = [
   "https://peertube.cpy.re",
@@ -75,7 +76,7 @@ function queryUrl(base, params) {
   return url.toString();
 }
 
-export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, ngaIndex = null, peerTubeInstances = PEERTUBE_INSTANCES, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY, smithsonianApiKey = process.env.SMITHSONIAN_API_KEY, npsApiKey = process.env.NPS_API_KEY, dvidsApiKey = process.env.DVIDS_API_KEY, dplaApiKey = process.env.DPLA_API_KEY, bhlApiKey = process.env.BHL_API_KEY} = {}) {
+export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, ngaIndex = null, peerTubeInstances = PEERTUBE_INSTANCES, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY, smithsonianApiKey = process.env.SMITHSONIAN_API_KEY, npsApiKey = process.env.NPS_API_KEY, dvidsApiKey = process.env.DVIDS_API_KEY, dplaApiKey = process.env.DPLA_API_KEY, bhlApiKey = process.env.BHL_API_KEY, naraApiKey = process.env.NARA_API_KEY} = {}) {
   if (typeof fetchImpl !== "function") throw new Error("INVALID_MEDIA_SOURCE_CONFIGURATION");
   const searchers = {
     smithsonian: async ({query, mediaType, limit}) => {
@@ -699,6 +700,58 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         attributionRequired: false
       })).filter(Boolean);
     },
+    nara: async ({query, mediaType, limit}) => {
+      if (!naraApiKey) throw new Error("NARA_API_KEY_REQUIRED");
+      const materialTypes = mediaType === "image" ? ["Photographs and other Graphic Materials"]
+        : mediaType === "video" ? ["Moving Images"]
+        : ["Photographs and other Graphic Materials", "Moving Images"];
+      const payloads = await Promise.all(materialTypes.map(typeOfMaterials =>
+        getJson(fetchImpl, queryUrl(NARA_API, {
+          q: query, availableOnline: "true", typeOfMaterials,
+          rows: Math.min(limit * 4, 40)
+        }), {"x-api-key": naraApiKey})
+      ));
+      const records = payloads.flatMap(payload => payload.body?.hits?.hits || []);
+      const results = [];
+      for (const hit of records) {
+        const record = hit._source?.record || {};
+        const useStatus = safeText(record.useRestriction?.status || "");
+        const accessStatus = safeText(record.accessRestriction?.status || "");
+        // NARA warns that donated/third-party records may remain copyrighted.
+        // Only explicitly unrestricted records are surfaced, and still require human rights review.
+        if (useStatus.toLowerCase() !== "unrestricted" || accessStatus.toLowerCase() !== "unrestricted") continue;
+        const naId = record.naId || hit._id;
+        if (!naId) continue;
+        const objects = record.digitalObjects || [];
+        for (const object of objects) {
+          const objectType = safeText(object.objectType || "");
+          const isVideo = /moving image|video|film/i.test(objectType);
+          const isImage = /photograph|image|graphic/i.test(objectType);
+          if ((mediaType === "image" && !isImage) || (mediaType === "video" && !isVideo) ||
+              (mediaType === "any" && !isImage && !isVideo) || !object.objectUrl) continue;
+          const pageUrl = "https://catalog.archives.gov/id/" + encodeURIComponent(naId);
+          const creator = (record.creators || []).map(entry => entry.heading).filter(Boolean).join(", ");
+          const asset = item({
+            id: "nara:" + naId + ":" + (object.objectId || object.objectFilename || ""),
+            provider: "us-national-archives",
+            mediaType: isVideo ? "video" : "image",
+            title: record.title || object.objectFilename || query,
+            url: object.objectUrl,
+            pageUrl,
+            licenseName: "NARA Use Restrictions: Unrestricted (item-level rights review still required)",
+            licenseUrl: "https://www.archives.gov/research/catalog/help/api",
+            creator: creator || "U.S. National Archives and Records Administration",
+            attributionRequired: true
+          });
+          if (asset) results.push({
+            ...asset,
+            attributionText: "This product uses the National Archives Catalog API but is not endorsed or certified by the National Archives and Records Administration."
+          });
+          if (results.length >= limit) return results;
+        }
+      }
+      return results;
+    },
     bhl: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       if (!bhlApiKey) throw new Error("BHL_API_KEY_REQUIRED");
@@ -822,7 +875,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation", "bhl"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess", "peerTubeFederation", "bhl", "nara"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
         !Array.isArray(providers) || providers.length > 35) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
