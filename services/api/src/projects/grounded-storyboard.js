@@ -39,43 +39,10 @@ function alignSourceClauses(sourceText, translatedParts) {
     return distribute(splitSentences(sourceText), groupCount).map(group => group.join(" ").trim());
   }
 
-  const sourceWeights = clauses.map(tokenWeight);
-  const targetWeights = translatedParts.map(tokenWeight);
-  const sourcePrefix = [0];
-  const targetPrefix = [0];
-  sourceWeights.forEach(weight => sourcePrefix.push(sourcePrefix.at(-1) + weight));
-  targetWeights.forEach(weight => targetPrefix.push(targetPrefix.at(-1) + weight));
-  const sourceTotal = Math.max(1, sourcePrefix.at(-1));
-  const targetTotal = Math.max(1, targetPrefix.at(-1));
-  const memo = new Map();
-
-  function chooseBoundary(groupIndex, startClause) {
-    if (groupIndex === groupCount - 1) return clauses.length;
-    const key = `${groupIndex}:${startClause}`;
-    if (memo.has(key)) return memo.get(key);
-    const minEnd = startClause + 1;
-    const maxEnd = clauses.length - (groupCount - groupIndex - 1);
-    const targetProgress = targetPrefix[groupIndex + 1] / targetTotal;
-    let best = null;
-    for (let end = minEnd; end <= maxEnd; end += 1) {
-      const sourceProgress = sourcePrefix[end] / sourceTotal;
-      const localCost = (sourceProgress - targetProgress) ** 2;
-      const next = chooseBoundary(groupIndex + 1, end);
-      const cost = localCost + next.cost;
-      if (!best || cost < best.cost) best = { cost, end };
-    }
-    memo.set(key, best);
-    return best;
-  }
-
-  const groups = [];
-  let start = 0;
-  for (let groupIndex = 0; groupIndex < groupCount; groupIndex += 1) {
-    const end = chooseBoundary(groupIndex, start).end;
-    groups.push(clauses.slice(start, end).join(" ").trim());
-    start = end;
-  }
-  return groups;
+  // Keep source clauses in chronological order and distribute them evenly
+  // across narration groups. Text-length weighting can split a single event
+  // across adjacent scenes and is not evidence of semantic correspondence.
+  return distribute(clauses, groupCount).map(group => group.join(" ").trim());
 }
 
 function safeCaption(value) {
