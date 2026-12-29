@@ -825,7 +825,7 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         const heading = [...html.matchAll(/<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/gi)]
           .map(match=>htmlText(match[1])).filter(Boolean).slice(-1)[0] || pageText.slice(0,120);
         for (const match of html.matchAll(/<a\b([^>]*?)href=["']([^"']+\.mp4(?:\?[^"']*)?)["']([^>]*)>([\s\S]*?)<\/a>/gi)) {
-          const mediaUrl = new URL(decodeHtml(match[2]),page.url).toString();
+          const mediaUrl = new URL(decodeHtml(match[2]), page.url.startsWith("https://archive.cdc.gov/") ? "https://www.cdc.gov" : page.url).toString();
           const host = new URL(mediaUrl).hostname.toLowerCase();
           if (!["www.cdc.gov","cdc.gov","archive.cdc.gov","ftp.cdc.gov"].includes(host)) continue;
           const title = heading || htmlText(html.slice(Math.max(0,match.index-1600),match.index)).slice(-180) || query;
