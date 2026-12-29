@@ -61,7 +61,7 @@ test("isolates unavailable providers without losing successful source results", 
 test("rejects invalid requests and prevents unbounded provider fan-out", async () => {
   const provider = createMultiMediaSourceProvider();
   await assert.rejects(provider.searchAll({query: "x", limit: 3}), /INVALID_MEDIA_SEARCH_REQUEST/);
-  await assert.rejects(provider.searchAll({query: "valid query", limit: 3, providers: Array(9).fill("openverse")}), /INVALID_MEDIA_SEARCH_REQUEST/);
+  await assert.rejects(provider.searchAll({query: "valid query", limit: 3, providers: Array(15).fill("openverse")}), /INVALID_MEDIA_SEARCH_REQUEST/);
 });
 
 test("supports public-domain Art Institute records and Europeana open-reuse records", async () => {
