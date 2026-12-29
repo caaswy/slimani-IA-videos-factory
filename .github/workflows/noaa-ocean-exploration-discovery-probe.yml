@@ -1,0 +1,39 @@
+name: NOAA Ocean Exploration metadata API probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/london-place-name-translation-qa
+    paths:
+      - ".github/workflows/noaa-ocean-exploration-discovery-probe.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Probe official NCEI granule OpenSearch API
+        run: |
+          node --input-type=module <<'NODE'
+          const url = 'https://www.ncei.noaa.gov/metadata/granule/geoportal/opensearch?q=%22OER%22&f=pjson';
+          const response = await fetch(url, {headers:{accept:'application/json'}});
+          const body = await response.text();
+          console.log('NCEI_OER_OPENSEARCH_HTTP=' + response.status);
+          console.log('NCEI_OER_OPENSEARCH_CONTENT_TYPE=' + response.headers.get('content-type'));
+          console.log('NCEI_OER_OPENSEARCH_BODY_PREFIX=' + body.slice(0,5000).replace(/\\s+/g,' '));
+          if (!response.ok) throw new Error('NCEI_OER_OPENSEARCH_HTTP_' + response.status);
+          let data;
+          try { data = JSON.parse(body); } catch { throw new Error('NCEI_OER_OPENSEARCH_NON_JSON'); }
+          const rows = data.results || data.Result || data.items || [];
+          console.log('NCEI_OER_OPENSEARCH_TOP_KEYS=' + Object.keys(data).join(','));
+          console.log('NCEI_OER_OPENSEARCH_RESULT_COUNT=' + rows.length);
+          if (rows[0]) console.log('NCEI_OER_OPENSEARCH_FIRST_RESULT=' + JSON.stringify(rows[0]).slice(0,5000));
+          NODE
