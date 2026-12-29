@@ -14,6 +14,8 @@ const SMITHSONIAN = "https://api.si.edu/openaccess/api/v1.0";
 const INTERNET_ARCHIVE = "https://archive.org";
 const NPS = "https://developer.nps.gov/api/v1";
 const DVIDS = "https://api.dvidshub.net";
+const USGS_NIMS = "https://api.waterdata.usgs.gov/nims/v0";
+const DPLA = "https://api.dp.la/v2";
 
 function safeText(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
@@ -51,7 +53,7 @@ function queryUrl(base, params) {
   return url.toString();
 }
 
-export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY, smithsonianApiKey = process.env.SMITHSONIAN_API_KEY, npsApiKey = process.env.NPS_API_KEY, dvidsApiKey = process.env.DVIDS_API_KEY} = {}) {
+export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY, smithsonianApiKey = process.env.SMITHSONIAN_API_KEY, npsApiKey = process.env.NPS_API_KEY, dvidsApiKey = process.env.DVIDS_API_KEY, dplaApiKey = process.env.DPLA_API_KEY} = {}) {
   if (typeof fetchImpl !== "function") throw new Error("INVALID_MEDIA_SOURCE_CONFIGURATION");
   const searchers = {
     smithsonian: async ({query, mediaType, limit}) => {
@@ -371,6 +373,69 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
       }));
       return responses.flat().filter(Boolean);
     },
+    usgsNims: async ({query, mediaType, limit}) => {
+      const cameraPayload = await getJson(fetchImpl, queryUrl(USGS_NIMS + "/cameras", {
+        returnFields: "camId,camName,siteId,overlayDir,smallDir,thumbDir,tlDir,newestImageDT"
+      }));
+      const terms = query.toLowerCase().split(/\\s+/).filter(Boolean);
+      const cameras = (Array.isArray(cameraPayload) ? cameraPayload : cameraPayload.cameras || [])
+        .filter(camera => terms.some(term => (String(camera.camName || "") + " " + String(camera.camId || "") + " " + String(camera.siteId || "")).toLowerCase().includes(term)))
+        .slice(0, limit);
+      const rows = await Promise.all(cameras.map(async camera => {
+        const camId = camera.camId;
+        if (!camId) return null;
+        if (mediaType === "video") {
+          if (!camera.tlDir) return null;
+          const videoUrl = camera.tlDir + camId + "_720.mp4";
+          return item({
+            id: camId + ":timelapse", provider: "usgs-nims", mediaType: "video",
+            title: (camera.camName || camId) + " - USGS camera time-lapse",
+            url: videoUrl, pageUrl: "https://api.waterdata.usgs.gov/docs/nims/",
+            licenseName: "USGS NIMS imagery - verify camera-specific rights and usage restrictions",
+            licenseUrl: "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+            creator: "U.S. Geological Survey", thumbnail: null
+          });
+        }
+        const files = await getJson(fetchImpl, queryUrl(USGS_NIMS + "/listFiles", {camId, limit: 1, recent: true}));
+        const filename = Array.isArray(files) ? files[0] : files.files?.[0];
+        if (!filename || !camera.smallDir) return null;
+        return item({
+          id: camId + ":" + filename, provider: "usgs-nims", mediaType: "image",
+          title: (camera.camName || camId) + " - " + filename,
+          url: camera.smallDir + filename, pageUrl: "https://api.waterdata.usgs.gov/docs/nims/",
+          licenseName: "USGS NIMS imagery - verify camera-specific rights and usage restrictions",
+          licenseUrl: "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+          creator: "U.S. Geological Survey", thumbnail: camera.thumbDir ? camera.thumbDir + filename : camera.smallDir + filename
+        });
+      }));
+      return rows.filter(Boolean);
+    },
+    dpla: async ({query, mediaType, limit}) => {
+      if (!dplaApiKey) throw new Error("DPLA_API_KEY_REQUIRED");
+      const payload = await getJson(fetchImpl, queryUrl(DPLA + "/items", {
+        q: query, api_key: dplaApiKey, page_size: limit,
+        fields: "id,object,isShownAt,sourceResource,rights"
+      }));
+      return (payload.docs || []).map(record => {
+        const source = record.sourceResource || {};
+        const rights = String(record.rights || "");
+        const normalized = rights.toLowerCase();
+        const isOpen = /public domain|cc0|creativecommons\\.org\\/(?:publicdomain\\/zero|licenses\\/(?:by|by-sa)\\/)/i.test(rights);
+        if (!isOpen) return null;
+        const objectUrl = typeof record.object === "string" ? record.object : record.object?.url;
+        const format = String(source.type || "").toLowerCase() + " " + String(source.format || "").toLowerCase();
+        const inferredType = /video|moving image|film/.test(format) ? "video" : "image";
+        if (!objectUrl || (mediaType !== "any" && inferredType !== mediaType)) return null;
+        const creator = Array.isArray(source.creator) ? source.creator.map(entry => typeof entry === "string" ? entry : entry.name).filter(Boolean).join(", ") : source.creator?.name || source.creator;
+        const title = Array.isArray(source.title) ? source.title[0] : source.title;
+        return item({
+          id: record.id, provider: "digital-public-library-of-america", mediaType: inferredType,
+          title: title || query, url: objectUrl, pageUrl: record.isShownAt || ("https://dp.la/item/" + record.id),
+          licenseName: rights, licenseUrl: /^https?:\\/\\//i.test(rights) ? rights : null,
+          creator, thumbnail: inferredType === "image" ? objectUrl : null
+        });
+      }).filter(Boolean);
+    },
     loc: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       const payload = await getJson(fetchImpl, queryUrl(LOC + "/photos/", {fo: "json", q: query, c: limit}));
@@ -382,10 +447,10 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
-        !Array.isArray(providers) || providers.length > 18) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
+        !Array.isArray(providers) || providers.length > 20) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
     const requested = [...new Set(providers)];
     const tasks = requested.map(async provider => {
       try {
