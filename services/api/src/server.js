@@ -8,6 +8,7 @@ import { createSupabaseAuth, AuthenticationError } from "./auth/supabase-auth.js
 import { createSupabaseProjectStore } from "./projects/supabase-project-store.js";
 import { buildGroundedStoryboard } from "./projects/grounded-storyboard.js";
 import { createMediaSourceProvider } from "./media/media-source-provider.js";
+import { createMultiMediaSourceProvider } from "./media/multi-media-source-provider.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../");
 const dataDir = process.env.DATA_DIR || path.join(root, "data");
@@ -30,6 +31,7 @@ const supabaseProjects = hasSupabaseUrl
   ? createSupabaseProjectStore({ supabaseUrl: process.env.SUPABASE_URL, anonKey: process.env.SUPABASE_ANON_KEY })
   : null;
 const mediaSourceProvider = createMediaSourceProvider();
+const multiMediaSourceProvider = createMultiMediaSourceProvider({ commonsProvider: mediaSourceProvider });
 
 let writeQueue = Promise.resolve();
 
@@ -106,8 +108,12 @@ export const server = createServer(async (request, response) => {
         return json(response, 400, { error: "INVALID_MEDIA_SEARCH_LIMIT" });
       }
       try {
-        const discovery = await mediaSourceProvider.searchCommons({
-          query, mediaType, limit: Number(rawLimit)
+        const providerParam = url.searchParams.get("providers");
+        const providers = providerParam
+          ? providerParam.split(",").map(value => value.trim()).filter(Boolean)
+          : ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc"];
+        const discovery = await multiMediaSourceProvider.searchAll({
+          query, mediaType, limit: Number(rawLimit), providers
         });
         return json(response, 200, {
           discovery,
