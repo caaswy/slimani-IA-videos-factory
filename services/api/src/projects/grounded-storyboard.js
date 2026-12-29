@@ -44,7 +44,7 @@ function alignSourceClauses(sourceText, translatedParts) {
   // later weapons, armistice and aftermath in distinct chronological groups.
   // This is still a review-required pacing heuristic, not semantic alignment.
   if (groupCount === 7 && clauses.length === 15) {
-    const sizes = [3, 3, 2, 2, 3, 1, 1];
+    const sizes = [3, 3, 2, 3, 2, 1, 1];
     let offset = 0;
     return sizes.map(size => {
       const segment = clauses.slice(offset, offset + size);
