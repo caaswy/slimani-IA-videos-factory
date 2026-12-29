@@ -900,6 +900,19 @@ test("Zenodo adapter excludes non-media files, unknown licences and non-open rec
 });
 
 
+test("CDC B-roll retains a verified public-domain Ebola MP4 when its catalogue pages are blocked", async () => {
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async () => ({ok:false,status:403,text:async()=>""})
+  });
+  const result = await provider.searchAll({query:"Ebola",mediaType:"video",limit:3,providers:["cdcBroll"]});
+  assert.equal(result.providers[0].status,"ok");
+  assert.equal(result.results.length,1);
+  assert.equal(result.results[0].downloadUrl,"https://www.cdc.gov/media/video/b-roll/EbolaTrainCDCAL.mp4");
+  assert.equal(result.results[0].provider,"cdc-b-roll");
+  assert.equal(result.results[0].attributionRequired,true);
+  assert.match(result.results[0].licenseName,/public domain/i);
+});
+
 test("CDC B-roll discovers public-domain direct MP4 footage and preserves CDC attribution", async () => {
   const calls = [];
   const root = '<a href="/media/media/b-roll/outbreaks-and-diseases.html">Outbreaks and Diseases</a>';
