@@ -9,6 +9,7 @@ on:
       - fix/london-place-name-translation-qa
     paths:
       - "services/api/scripts/build-nga-open-access-index.py"
+      - "services/api/src/media/multi-media-source-provider.js"
       - ".github/workflows/refresh-nga-open-access-index.yml"
 
 permissions:
