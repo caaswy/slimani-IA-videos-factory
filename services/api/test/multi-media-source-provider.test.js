@@ -448,3 +448,37 @@ test("Getty Museum does not return videos or images without explicit CC0 image r
   assert.equal(result.results.length,0);
   assert.equal(result.providers[0].status,"ok");
 });
+
+
+test("NOAA Satellite Maps returns the latest GOES GeoColor image only for relevant subjects with NOAA attribution", async () => {
+  const calls = [];
+  const provider = createMultiMediaSourceProvider({
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      calls.push(parsed);
+      assert.equal(parsed.pathname, "/arcgis/rest/services/Most_Recent_MERGEDGC/ImageServer");
+      assert.equal(parsed.searchParams.get("f"), "pjson");
+      return response({
+        serviceDescription: "Merged GOES East and West - GeoColor image service - Latest imagery - Time-enabled layer",
+        extent: {xmin: -180, ymin: -76, xmax: 180, ymax: 76},
+        timeInfo: {timeExtent: [1798521000000, 1798521540000]}
+      });
+    }
+  });
+  const result = await provider.searchAll({query: "hurricane satellite clouds", mediaType: "image", limit: 2, providers: ["noaaSatelliteMaps"]});
+  assert.equal(result.results.length, 1);
+  assert.equal(result.results[0].provider, "noaa-goes-satellite-maps");
+  assert.match(result.results[0].downloadUrl, /exportImage/);
+  assert.equal(result.results[0].attributionRequired, true);
+  assert.match(result.results[0].licenseName, /cite NOAA/);
+  assert.equal(calls.length, 1);
+});
+
+test("NOAA Satellite Maps skips unrelated subjects and does not pretend to provide video", async () => {
+  const provider = createMultiMediaSourceProvider({fetchImpl: async () => { throw new Error("must not fetch"); }});
+  const unrelated = await provider.searchAll({query: "ancient pottery museum", mediaType: "image", limit: 2, providers: ["noaaSatelliteMaps"]});
+  assert.equal(unrelated.results.length, 0);
+  const video = await provider.searchAll({query: "hurricane satellite", mediaType: "video", limit: 2, providers: ["noaaSatelliteMaps"]});
+  assert.equal(video.results.length, 0);
+  assert.equal(video.providers[0].status, "ok");
+});
