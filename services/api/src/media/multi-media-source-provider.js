@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
-import { fileURLToPath } from "node:url";
 const OPENVERSE = "https://api.openverse.org/v1";
 const NASA = "https://images-api.nasa.gov";
 const MET = "https://collectionapi.metmuseum.org/public/collection";
@@ -68,7 +67,7 @@ function queryUrl(base, params) {
   return url.toString();
 }
 
-export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY, smithsonianApiKey = process.env.SMITHSONIAN_API_KEY, npsApiKey = process.env.NPS_API_KEY, dvidsApiKey = process.env.DVIDS_API_KEY, dplaApiKey = process.env.DPLA_API_KEY} = {}) {
+export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvider, ngaIndex = null, europeanaApiKey = process.env.EUROPEANA_API_KEY, pexelsApiKey = process.env.PEXELS_API_KEY, pixabayApiKey = process.env.PIXABAY_API_KEY, flickrApiKey = process.env.FLICKR_API_KEY, smithsonianApiKey = process.env.SMITHSONIAN_API_KEY, npsApiKey = process.env.NPS_API_KEY, dvidsApiKey = process.env.DVIDS_API_KEY, dplaApiKey = process.env.DPLA_API_KEY} = {}) {
   if (typeof fetchImpl !== "function") throw new Error("INVALID_MEDIA_SOURCE_CONFIGURATION");
   const searchers = {
     smithsonian: async ({query, mediaType, limit}) => {
@@ -622,13 +621,15 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     },
     ngaOpenAccess: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
-      let index;
-      try {
-        const compressed = await readFile(NGA_INDEX_PATH);
-        index = JSON.parse(gunzipSync(compressed).toString("utf8"));
-      } catch (error) {
-        if (error?.code === "ENOENT") throw new Error("NGA_OPEN_ACCESS_INDEX_NOT_BUILT");
-        throw error;
+      let index = ngaIndex;
+      if (!Array.isArray(index)) {
+        try {
+          const compressed = await readFile(NGA_INDEX_PATH);
+          index = JSON.parse(gunzipSync(compressed).toString("utf8"));
+        } catch (error) {
+          if (error?.code === "ENOENT") throw new Error("NGA_OPEN_ACCESS_INDEX_NOT_BUILT");
+          throw error;
+        }
       }
       const terms = (query.toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || []).filter(term => term.length > 2);
       const ranked = (Array.isArray(index) ? index : []).map(record => {
