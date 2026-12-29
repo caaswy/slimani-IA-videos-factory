@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { gunzipSync } from "node:zlib";
+import { fileURLToPath } from "node:url";
 const OPENVERSE = "https://api.openverse.org/v1";
 const NASA = "https://images-api.nasa.gov";
 const MET = "https://collectionapi.metmuseum.org/public/collection";
@@ -22,6 +25,7 @@ const NOAA_GOES_IMAGE_SERVER = "https://satellitemaps.nesdis.noaa.gov/arcgis/res
 const ESO_TAP = "https://archive.eso.org/tap_obs/sync";
 const GETTY = "https://data.getty.edu/museum/collection";
 const WELLCOME = "https://api.wellcomecollection.org/catalogue/v2";
+const NGA_INDEX_PATH = fileURLToPath(new URL("./data/nga-open-access-index.json.gz", import.meta.url));
 
 function safeText(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
@@ -616,6 +620,36 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         });
       }).filter(Boolean);
     },
+    ngaOpenAccess: async ({query, mediaType, limit}) => {
+      if (mediaType === "video") return [];
+      let index;
+      try {
+        const compressed = await readFile(NGA_INDEX_PATH);
+        index = JSON.parse(gunzipSync(compressed).toString("utf8"));
+      } catch (error) {
+        if (error?.code === "ENOENT") throw new Error("NGA_OPEN_ACCESS_INDEX_NOT_BUILT");
+        throw error;
+      }
+      const terms = (query.toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || []).filter(term => term.length > 2);
+      const ranked = (Array.isArray(index) ? index : []).map(record => {
+        const haystack = [record.title, record.attribution, record.medium, record.classification, record.displayDate, record.assistiveText].join(" ").toLowerCase();
+        const score = terms.filter(term => haystack.includes(term)).length;
+        return {...record, score};
+      }).filter(record => record.score > 0).sort((a,b) => b.score-a.score).slice(0,limit);
+      return ranked.map(record => item({
+        id: record.uuid || record.objectID,
+        provider: "national-gallery-of-art-open-access",
+        mediaType: "image",
+        title: record.title || record.assistiveText || query,
+        url: record.imageUrl,
+        pageUrl: record.pageUrl,
+        licenseName: "NGA Open Access - item flagged openaccess=1; image rights subject to NGA Open Access Policy",
+        licenseUrl: "https://www.nga.gov/artworks/free-images-and-open-access",
+        creator: record.attribution || "Artist not listed",
+        thumbnail: record.thumbnailUrl || record.imageUrl,
+        attributionRequired: false
+      })).filter(Boolean);
+    },
     wellcome: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
       const payload = await getJson(fetchImpl, queryUrl(WELLCOME + "/images", {
@@ -692,10 +726,10 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     }
   };
 
-  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome"]}) {
+  async function searchAll({query, mediaType = "any", limit = 8, providers = ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana", "pexels", "pixabay", "flickr", "gbif", "inaturalist", "smithsonian", "internetArchive", "nps", "dvids", "usgsNims", "dpla", "rijksmuseum", "nasaGibs", "noaaSatelliteMaps", "eso", "getty", "wellcome", "ngaOpenAccess"]}) {
     if (typeof query !== "string" || query.trim().length < 2 || query.length > 180 ||
         !["any", "image", "video"].includes(mediaType) || !Number.isInteger(limit) || limit < 1 || limit > 12 ||
-        !Array.isArray(providers) || providers.length > 25) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
+        !Array.isArray(providers) || providers.length > 30) throw new Error("INVALID_MEDIA_SEARCH_REQUEST");
     const requested = [...new Set(providers)];
     const tasks = requested.map(async provider => {
       try {
