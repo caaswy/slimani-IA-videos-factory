@@ -83,8 +83,8 @@ function chooseMediaStrategy({ narrationText, sourceContext = "", frameCaptions 
     /theory|molecule|quantum|planet|galaxy|robot|algorithm|نظرية|جزيء|كوكب|مجرة|روبوت/.test(text);
 
   const candidates = [
-    { type: "licensed-real-video", provider: "wikimedia-commons", available: true, reason: "Search Wikimedia Commons for a relevant video and retain its per-file license and attribution metadata.", base: historical || natural || performance ? 0.82 : 0.58 },
-    { type: "licensed-real-image", provider: "wikimedia-commons", available: true, reason: "Search Wikimedia Commons for a relevant image and retain its per-file license and attribution metadata.", base: historical || natural ? 0.8 : 0.55 },
+    { type: "licensed-real-video", provider: "wikimedia-commons", available: true, reason: "Search multiple real-media libraries for a relevant video; verify the item-level rights and attribution before use.", base: historical || natural || performance ? 0.82 : 0.58 },
+    { type: "licensed-real-image", provider: "wikimedia-commons", available: true, reason: "Compare multiple real-media libraries for a relevant image; verify the item-level rights and attribution before use.", base: historical || natural ? 0.8 : 0.55 },
     { type: "ai-generated-image", provider: "worker-free-image-provider", available: true, reason: "Create an original still when real media is unavailable, unsuitable, or visually misleading; upstream free-service availability is not guaranteed.", base: abstract || performance ? 0.82 : 0.68 },
     { type: "ai-generated-video", provider: null, available: false, reason: "Video generation is not configured in the current worker; do not select or promise it yet.", base: abstract || performance ? 0.76 : 0.52 }
   ].map(item => ({
@@ -129,7 +129,7 @@ export function buildUniversalMediaPlan({ title = "", translatedText = "", origi
       subjectSummary: unique(words(narrationText + " " + sourceContext)).slice(0, 10).join(" "),
       ...strategy,
       sourceDiscovery: {
-        providers: ["wikimedia-commons"],
+        providers: ["wikimedia-commons", "openverse", "nasa", "met", "cleveland", "loc", "artic", "europeana"],
         query: (narrationText + " " + sourceContext).replace(/\\s+/g, " ").trim().slice(0, 180),
         requiresPerAssetLicenseReview: true,
         automaticAssetSelection: false
