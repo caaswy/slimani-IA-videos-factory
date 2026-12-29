@@ -94,13 +94,14 @@ test("aligns Arabic source clauses with the matching English narration segments 
   assert.match(plan.scenes[2].sourceTextContext, /توقفت عند نهر المارن/);
   assert.doesNotMatch(plan.scenes[2].sourceTextContext, /الخنادق/);
   assert.match(plan.scenes[3].sourceTextContext, /ودخلت الدولة العثمانية الحرب إلى جانب ألمانيا/);
-  assert.doesNotMatch(plan.scenes[3].sourceTextContext, /الدردنيل/);
-  assert.match(plan.scenes[4].sourceTextContext, /الدردنيل وفلسطين والعراق/);
+  assert.match(plan.scenes[3].sourceTextContext, /الدردنيل وفلسطين والعراق/);
+  assert.doesNotMatch(plan.scenes[4].sourceTextContext, /الدردنيل/);
   assert.match(plan.scenes[1].sourceTextContext, /التحالفات/);
   assert.match(plan.scenes[1].sourceTextContext, /ألمانيا والنمسا/);
   assert.match(plan.scenes[2].sourceTextContext, /بروكسل/);
   assert.match(plan.scenes[3].sourceTextContext, /الخنادق/);
   assert.match(plan.scenes[4].sourceTextContext, /الدبابات والطائرات والغاز السام/);
+  assert.doesNotMatch(plan.scenes[4].sourceTextContext, /الدردنيل وفلسطين والعراق/);
   assert.match(plan.scenes[5].sourceTextContext, /الحادي عشر من نوفمبر/);
   assert.match(plan.scenes[6].sourceTextContext, /أربع إمبراطوريات/);
   assert.ok(plan.scenes.every(scene => scene.sourceTextAlignment.reviewRequired));
