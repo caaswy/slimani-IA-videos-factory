@@ -8,7 +8,7 @@ const DOMAIN_SIGNALS = [
   { id: "animals", terms: ["animal","animals","wildlife","bird","birds","lion","whale","حيوان","حيوانات","طيور","أسد","حوت"] },
   { id: "ocean-nature", terms: ["ocean","sea","marine","coral","forest","nature","river","بحر","محيط","طبيعة","غابة","نهر"] },
   { id: "comedy", terms: ["comedy","funny","humor","joke","satire","كوميديا","فكاهة","مضحك","نكتة","ساخر"] },
-  { id: "science", terms: ["science","scientific","physics","chemistry","biology","experiment","علم","علوم","فيزياء","كيمياء","أحياء","تجربة"] },
+  { id: "science", terms: ["science","scientific","astronomy","physics","chemistry","biology","experiment","علم","علوم","فلك","فيزياء","كيمياء","أحياء","تجربة"] },
   { id: "space", terms: ["space","planet","planetary","galaxy","universe","astronomy","فضاء","كوكب","مجرة","كون","فلك"] },
   { id: "travel", terms: ["travel","journey","tourism","destination","city","country","سفر","رحلة","سياحة","مدينة","بلد"] },
   { id: "technology", terms: ["technology","artificial intelligence","robot","computer","software","تقنية","تكنولوجيا","ذكاء اصطناعي","روبوت","حاسوب"] },
