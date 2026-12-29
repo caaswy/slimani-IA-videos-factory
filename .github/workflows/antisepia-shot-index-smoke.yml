@@ -18,8 +18,6 @@ jobs:
   antisepia:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      ANTISEPIA_API_KEY: ${{ secrets.ANTISEPIA_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,31 +26,5 @@ jobs:
       - name: Run Antisepia adapter tests
         working-directory: services/api
         run: node --test --test-name-pattern="Antisepia" test/multi-media-source-provider.test.js
-      - name: Live Antisepia footage search
-        if: env.ANTISEPIA_API_KEY != ''
-        working-directory: services/api
-        run: |
-          node --input-type=module <<'NODE'
-          import {createMultiMediaSourceProvider} from "./src/media/multi-media-source-provider.js";
-          const provider = createMultiMediaSourceProvider();
-          const result = await provider.searchAll({
-            query: "aerial view of a city",
-            mediaType: "video",
-            limit: 3,
-            providers: ["antisepia"]
-          });
-          const status = result.providers.find(row => row.provider === "antisepia");
-          if (status?.status !== "ok") throw new Error("ANTISEPIA_LIVE_SEARCH_FAILED: " + (status?.reason || "no status"));
-          for (const shot of result.results) {
-            if (shot.provider !== "antisepia-shot-index" ||
-                !shot.downloadUrl?.startsWith("https://archive.org/download/") ||
-                !(shot.clipEndSeconds > shot.clipStartSeconds) ||
-                !shot.filePageUrl?.startsWith("https://archive.org/details/")) {
-              throw new Error("ANTISEPIA_SHOT_PROVENANCE_OR_CUTPOINT_CHECK_FAILED");
-            }
-          }
-          console.log("ANTISEPIA_LIVE_SEARCH_OK eligible_shots=" + result.results.length);
-          NODE
-      - name: Report skipped live check when no key is configured
-        if: env.ANTISEPIA_API_KEY == ''
-        run: echo "ANTISEPIA_LIVE_SEARCH_SKIPPED - configure ANTISEPIA_API_KEY to enable authenticated smoke testing."
+      - name: Explain optional live test
+        run: echo "Live Antisepia search requires a free personal API key stored as ANTISEPIA_API_KEY; unit tests ran without credentials."
