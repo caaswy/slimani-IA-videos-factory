@@ -703,11 +703,16 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
     },
     openAerialMap: async ({query, mediaType, limit}) => {
       if (mediaType === "video") return [];
+      const queryTokens = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])]
+        .filter(token => token.length > 2).slice(0, 8);
+      const textFilter = queryTokens.map(token =>
+        "title LIKE '%" + token.replace(/'/g, "''") + "%'"
+      ).join(" OR ");
       const payload = await getJson(fetchImpl, queryUrl(OPEN_AERIAL_MAP_STAC + "/search", {
-        collections: "openaerialmap", limit: Math.min(limit * 20, 100)
+        collections: "openaerialmap", limit: Math.min(limit * 8, 100),
+        filter: textFilter, "filter-lang": "cql2-text"
       }));
       const features = Array.isArray(payload.features) ? payload.features : [];
-      const queryTokens = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])].filter(token => token.length > 2);
       const results = [];
       for (const feature of features) {
         const properties = feature.properties || {};
@@ -717,7 +722,10 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
         if (!/^(?:CC-BY-4\.0|CC BY 4\.0|CC-BY 4\.0)$/i.test(license)) continue;
         const metadataText = [feature.id, feature.collection, properties.title, properties.description,
           ...(Array.isArray(properties.keywords) ? properties.keywords : [])].join(" ").toLowerCase();
-        if (queryTokens.length && !queryTokens.some(token => metadataText.includes(token))) continue;
+        const metadataTokens = metadataText.match(/[\p{L}\p{N}]+/gu) || [];
+        if (queryTokens.length && !queryTokens.some(token =>
+          metadataTokens.some(candidate => candidate.startsWith(token) || token.startsWith(candidate))
+        )) continue;
         const assets = feature.assets || {};
         const assetEntries = Object.entries(assets);
         const visual = assetEntries.find(([key, asset]) => key === "visual" || (asset.roles || []).includes("data")) ||
