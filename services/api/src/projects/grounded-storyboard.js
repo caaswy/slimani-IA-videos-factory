@@ -23,10 +23,11 @@ function safeCaption(value) {
  * Build a conservative storyboard directly from analysed source references.
  * This does not invent facts, rewrite the transcript, or generate media assets.
  */
-export function buildGroundedStoryboard({ title, durationSeconds, narration, frames }) {
+export function buildGroundedStoryboard({ title, durationSeconds, narration, sourceText, frames }) {
   if (typeof title !== "string" || !title.trim() ||
       !Number.isInteger(durationSeconds) || durationSeconds < 15 || durationSeconds > 900 ||
       typeof narration !== "string" || narration.trim().length < 20 ||
+      typeof sourceText !== "string" || sourceText.trim().length < 20 ||
       !Array.isArray(frames) || frames.length < 2) {
     throw new Error("GROUNDED_STORYBOARD_INPUT_INVALID");
   }
@@ -41,17 +42,22 @@ export function buildGroundedStoryboard({ title, durationSeconds, narration, fra
   if (references.length < 2) throw new Error("GROUNDED_STORYBOARD_REFERENCES_INSUFFICIENT");
 
   const sentences = splitNarration(narration);
+  const sourceSentences = splitNarration(sourceText);
   const sceneCount = Math.min(MAX_SCENES, references.length);
   const referenceGroups = distribute(references, sceneCount);
   const narrationParts = sentences.length >= sceneCount
     ? distribute(sentences, sceneCount).map(group => group.join(" "))
     : distribute(narration.trim().split(/\s+/), sceneCount).map(group => group.join(" "));
+  const sourceTextParts = sourceSentences.length >= sceneCount
+    ? distribute(sourceSentences, sceneCount).map(group => group.join(" "))
+    : distribute(sourceText.trim().split(/\s+/), sceneCount).map(group => group.join(" "));
   const narrationGroups = narrationParts;
   const sceneDuration = durationSeconds / sceneCount;
 
   const scenes = referenceGroups.map((group, index) => {
     const first = group[0];
     const captions = group.map(ref => `Source scene ${ref.sceneIndex} at ${ref.timestampSeconds}s: ${ref.caption}`);
+    const sourceTextContext = sourceTextParts[index];
     const visualPrompt = [
       "Generate one original 16:9 cinematic documentary-style still image for this exact storyboard scene.",
       "The source video is reference material only: never copy, trace, recreate pixel-for-pixel, crop, or reuse its footage.",
@@ -60,7 +66,8 @@ export function buildGroundedStoryboard({ title, durationSeconds, narration, fra
       "Keep the image visually simple and faithful when a detail is not established by the references.",
       "Do not add captions, subtitles, logos, watermarks, borders, collages, split screens, or unrelated characters and props.",
       ...captions,
-      `Narration context for this scene: ${narrationGroups[index]}`,
+      `Narration context from the user's translated TXT for this scene: ${narrationGroups[index]}`,
+      `Context from the user's original-language TXT for this scene (reference only; do not translate or rewrite): ${sourceTextContext}`,
       "Maintain visual continuity with neighbouring scenes while making this a genuinely new shot."
     ].join(" ");
 
@@ -70,6 +77,7 @@ export function buildGroundedStoryboard({ title, durationSeconds, narration, fra
       startSeconds: Math.round(index * sceneDuration),
       endSeconds: Math.round((index + 1) * sceneDuration),
       narrationPurpose: narrationGroups[index],
+      sourceTextContext,
       visualPrompt,
       sourceSceneIndices: group.map(ref => ref.sceneIndex),
       sourceTimestampsSeconds: group.map(ref => ref.timestampSeconds),
