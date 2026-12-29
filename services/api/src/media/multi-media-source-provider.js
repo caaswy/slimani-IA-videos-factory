@@ -76,22 +76,23 @@ async function getText(fetchImpl, url) {
 function decodeHtml(value) {
   return String(value || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&#(\\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
     .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)));
 }
 function htmlText(value) {
-  return decodeHtml(String(value || "").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ")).trim();
+  return decodeHtml(String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).trim();
 }
 function openImagesLicense(url) {
   const value = String(url || "").toLowerCase();
-  if (/publicdomain\\/(?:mark|zero)/.test(value) || /creativecommons\\.org\\/publicdomain\\/mark/.test(value)) {
+  if (/publicdomain\/(?:mark|zero)/.test(value) || /creativecommons\.org\/publicdomain\/mark/.test(value)) {
     return {name: /zero/.test(value) ? "CC0" : "Public Domain Mark", url};
   }
-  const match = value.match(/creativecommons\\.org\\/licenses\\/(by(?:-sa)?)\\/(2\\.0|3\\.0|4\\.0)(?:\\/|$)/);
-  if (!match || /-nc(?:-|\\/)|-nd(?:-|\\/)/.test(value)) return null;
+  const match = value.match(/creativecommons\.org\/licenses\/(by(?:-sa)?)\/(2\.0|3\.0|4\.0)(?:\/|$)/);
+  if (!match || /-nc(?:-|\/)|-nd(?:-|\/)/.test(value)) return null;
   return {name: "CC " + match[1].toUpperCase() + " " + match[2], url};
 }
-\nfunction queryUrl(base, params) {
+
+function queryUrl(base, params) {
   const url = new URL(base);
   for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
   return url.toString();
