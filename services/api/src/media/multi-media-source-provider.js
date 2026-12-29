@@ -247,10 +247,12 @@ export function createMultiMediaSourceProvider({fetchImpl = fetch, commonsProvid
       }
     });
     const statuses = await Promise.all(tasks);
-    const results = statuses.flatMap(row => row.results).map(result => scoreResult(query.trim(), result))\n      .sort((a, b) => b.rankingScore - a.rankingScore).slice(0, limit * 6);
+    const results = statuses.flatMap(row => row.results).map(result => scoreResult(query.trim(), result))
+      .sort((a, b) => b.rankingScore - a.rankingScore).slice(0, limit * 6);
     return {
       query: query.trim(), requestedMediaType: mediaType, providers: statuses.map(({provider, status, reason}) => ({provider, status, ...(reason ? {reason} : {})})),
-      results, reviewRequired: true, automaticAssetSelection: false,\n      rankingPolicy: "Scene-query relevance first, then item-level rights metadata and source provenance. Ranking is advisory; no asset is auto-selected.",
+      results, reviewRequired: true, automaticAssetSelection: false,
+      rankingPolicy: "Scene-query relevance first, then item-level rights metadata and source provenance. Ranking is advisory; no asset is auto-selected.",
       notice: "Discovery only. Verify each asset's item-level licence, attribution, privacy, trademark and other restrictions before production. No paid fallback is enabled."
     };
   }
