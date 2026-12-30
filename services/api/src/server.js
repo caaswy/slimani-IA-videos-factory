@@ -372,6 +372,7 @@ export const server = createServer(async (request, response) => {
         ["/", ["index.html", "text/html; charset=utf-8"]],
         ["/index.html", ["index.html", "text/html; charset=utf-8"]],
         ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
+        ["/ui-enhancements.js", ["ui-enhancements.js", "text/javascript; charset=utf-8"]],
         ["/styles.css", ["styles.css", "text/css; charset=utf-8"]]
       ]);
       const asset = staticFiles.get(url.pathname);
