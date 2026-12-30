@@ -67,6 +67,8 @@
     const expandButton = document.querySelector('[data-panel-action="expand"]');
     if (compactButton) compactButton.textContent = language === "ar" ? "طي الكل" : "Collapse all";
     if (expandButton) expandButton.textContent = language === "ar" ? "فتح الكل" : "Expand all";
+    const modeLabels = language === "ar" ? ["مختصر", "عادي", "موسع"] : ["Compact", "Standard", "Expanded"];
+    toolsLabel?.parentElement?.querySelectorAll("[data-view-mode]").forEach((button, index) => { button.textContent = modeLabels[index]; });
     document.title = "Slimani AI Videos Factory";
     savePreferences();
   }
