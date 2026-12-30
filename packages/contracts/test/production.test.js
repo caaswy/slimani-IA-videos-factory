@@ -42,3 +42,17 @@ test("duration boundaries are enforced", () => {
   assert.equal(validateCreateProject({ title: "Test", durationSeconds: 900 }).valid, true);
   assert.equal(validateCreateProject({ title: "Test", durationSeconds: 901 }).valid, false);
 });
+
+test("Arabic TXT requires one of the three supported dialect choices", () => {
+  const base = { title: "Arabic story", productionConfig: { sourceLanguage: "ar", sourceText: "نص عربي", subtitles: false, autoPublish: false } };
+  assert.equal(validateCreateProject({ ...base, productionConfig: { ...base.productionConfig, txtDialect: "ar-MA" } }).valid, true);
+  assert.equal(validateCreateProject({ ...base, productionConfig: { ...base.productionConfig, txtDialect: "ar-EG" } }).valid, true);
+  assert.equal(validateCreateProject({ ...base, productionConfig: { ...base.productionConfig, txtDialect: "ar" } }).valid, true);
+  assert.equal(validateCreateProject({ ...base, productionConfig: { ...base.productionConfig, txtDialect: "none" } }).valid, false);
+  assert.equal(validateCreateProject({ ...base, productionConfig: { ...base.productionConfig, txtDialect: "other" } }).valid, false);
+});
+
+test("non-Arabic and idea-only projects are not forced to choose an Arabic dialect", () => {
+  assert.equal(validateCreateProject({ title: "English story", productionConfig: { sourceLanguage: "en", sourceText: "Hello", txtDialect: "none", subtitles: false, autoPublish: false } }).valid, true);
+  assert.equal(validateCreateProject({ title: "Idea only", productionConfig: { topic: "An idea", subtitles: false, autoPublish: false } }).valid, true);
+});
