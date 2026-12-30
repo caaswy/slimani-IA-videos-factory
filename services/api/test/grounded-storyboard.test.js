@@ -34,3 +34,23 @@ test("grounded storyboard rejects missing visual evidence", () => {
     frames: []
   }), /GROUNDED_STORYBOARD_INPUT_INVALID/);
 });
+
+test("grounded storyboard carries uploaded original text as context while using translated narration", () => {
+  const plan = buildGroundedStoryboard({
+    title: "Bilingual source",
+    durationSeconds: 60,
+    narration: "The translated English narration is used for the voiceover and storyboard.",
+    frames: [
+      { sceneIndex: 1, timestampSeconds: 0, caption: "A busy old market" },
+      { sceneIndex: 2, timestampSeconds: 8, caption: "A merchant prepares goods" }
+    ],
+    sourceContext: "النص الأصلي باللغة العربية يشرح تفاصيل السوق والتاجر.",
+    sourceLanguage: "ar",
+    narrationSource: "user-uploaded-translated-text"
+  });
+
+  assert.equal(plan.narrationSource, "user-uploaded-translated-text");
+  assert.equal(plan.sourceLanguage, "ar");
+  assert.ok(plan.narration.startsWith("The translated English narration"));
+  assert.ok(plan.scenes.every(scene => scene.visualPrompt.includes("النص الأصلي باللغة العربية")));
+});
