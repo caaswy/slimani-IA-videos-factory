@@ -61,7 +61,7 @@ async function readJson(request) {
   let raw = "";
   for await (const chunk of request) {
     raw += chunk;
-    if (Buffer.byteLength(raw) > 160 * 1024) {
+    if (Buffer.byteLength(raw) > 512 * 1024) {
       const error = new Error("Request body is too large");
       error.statusCode = 413;
       throw error;
