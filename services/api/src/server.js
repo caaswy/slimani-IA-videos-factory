@@ -266,7 +266,8 @@ export const server = createServer(async (request, response) => {
           userId: identity.id,
           accessToken: identity.accessToken,
           title: body.title.trim(),
-          durationSeconds: body.durationSeconds ?? 60
+          durationSeconds: body.durationSeconds ?? 60,
+          productionConfig: body.productionConfig ?? {}
         });
         return json(response, 201, { project });
       }
@@ -277,6 +278,7 @@ export const server = createServer(async (request, response) => {
         title: body.title.trim(),
         language: "en",
         durationSeconds: body.durationSeconds ?? 60,
+        productionConfig: body.productionConfig ?? {},
         status: "created",
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
