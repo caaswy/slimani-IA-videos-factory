@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 
 test("Arabic RTL interface renders cleanly on mobile and desktop", async () => {
@@ -21,6 +22,10 @@ test("Arabic RTL interface renders cleanly on mobile and desktop", async () => {
     const mobileButtonHeight = await page.getByRole("button", { name: "تسجيل الدخول" }).evaluate(el => el.getBoundingClientRect().height);
     assert.ok(mobileButtonHeight >= 40, `Mobile sign-in button is too small: ${mobileButtonHeight}px`);
     assert.equal(await page.locator("#workspace").isVisible(), false);
+
+    mkdirSync("artifacts", { recursive: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: "artifacts/mobile-home.png", fullPage: true });
 
     // Exercise the signed-in project creation flow against deterministic API fixtures.
     let projects = [];
@@ -64,6 +69,7 @@ test("Arabic RTL interface renders cleanly on mobile and desktop", async () => {
     await page.getByLabel("اسم المشروع").fill("Browser smoke test project");
     await page.getByRole("button", { name: /إنشاء المشروع/i }).click();
     await page.getByRole("heading", { name: "Browser smoke test project" }).waitFor();
+    await page.screenshot({ path: "artifacts/mobile-workspace.png", fullPage: true });
     const sourceFileInput = page.getByLabel("اختر الفيديو المرجعي للمشروع Browser smoke test project");
     const acceptedVideoTypes = await sourceFileInput.getAttribute("accept");
     assert.match(acceptedVideoTypes, /video\/mp4/);
