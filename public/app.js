@@ -11,6 +11,14 @@ const workspace = document.querySelector("#workspace");
 const form = document.querySelector("#projectForm");
 const titleInput = document.querySelector("#projectTitle");
 const durationInput = document.querySelector("#duration");
+const sourceVideoInput = document.querySelector("#sourceVideoInput");
+const sourceTxtInput = document.querySelector("#sourceTxtInput");
+const sourceTextInput = document.querySelector("#sourceText");
+const txtDialectInput = document.querySelector("#txtDialect");
+const sourceLanguageInput = document.querySelector("#sourceLanguage");
+const customSourceLanguageInput = document.querySelector("#customSourceLanguage");
+const voiceLanguageInput = document.querySelector("#voiceLanguage");
+const customVoiceLanguageInput = document.querySelector("#customVoiceLanguage");
 const createButton = document.querySelector("#createButton");
 const refreshButton = document.querySelector("#refreshButton");
 const formStatus = document.querySelector("#formStatus");
@@ -629,37 +637,39 @@ signupButton.addEventListener("click", () => authenticate("signup"));
 logoutButton.addEventListener("click", () => showSignedOut("تم تسجيل خروجك."));
 refreshButton.addEventListener("click", loadProjects);
 
+sourceTxtInput?.addEventListener("change", async () => {
+  const file = sourceTxtInput.files?.[0];
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) { sourceTxtInput.value = ""; formStatus.textContent = "ملف TXT كبير جداً. الحد الأقصى 2 ميغابايت."; return; }
+  try { sourceTextInput.value = await file.text(); formStatus.textContent = "تمت قراءة ملف النص: " + file.name; }
+  catch { formStatus.textContent = "تعذرت قراءة ملف TXT. يمكنك لصق النص مباشرة في الخانة."; }
+});
+
 form.addEventListener("submit", async event => {
   event.preventDefault();
   const title = titleInput.value.trim();
-  if (!title) {
-    formStatus.textContent = "أدخل اسم المشروع أولاً.";
-    titleInput.focus();
-    return;
-  }
-
-  createButton.disabled = true;
-  createButton.textContent = "جارٍ الإنشاء…";
-  formStatus.textContent = "جارٍ حفظ مشروعك الخاص…";
+  const sourceText = sourceTextInput.value.trim();
+  const sourceVideo = sourceVideoInput.files?.[0] || null;
+  if (!title) { formStatus.textContent = "أدخل اسم المشروع أولاً."; titleInput.focus(); return; }
+  if (!sourceText && !sourceVideo) { formStatus.textContent = "أضف ملف TXT أو نصاً، أو ارفع الفيديو المرجعي على الأقل."; sourceTxtInput.focus(); return; }
+  if (sourceLanguageInput.value === "ar" && sourceText && !txtDialectInput.value) { formStatus.textContent = "حدد لهجة النص العربي: مغربية أو مصرية أو فصحى."; txtDialectInput.focus(); return; }
+  const productionConfig = {
+    topic: document.querySelector("#topic").value.trim(), sourceText,
+    sourceTextFileName: sourceTxtInput.files?.[0]?.name || "", txtDialect: txtDialectInput.value,
+    sourceLanguage: sourceLanguageInput.value, customSourceLanguage: customSourceLanguageInput.value.trim(),
+    voiceLanguage: voiceLanguageInput.value, customVoiceLanguage: customVoiceLanguageInput.value.trim(),
+    category: document.querySelector("#category").value, customCategory: document.querySelector("#customCategory").value.trim(),
+    aspectRatio: document.querySelector("#aspectRatio").value, visualStyle: document.querySelector("#visualStyle").value,
+    extraInstructions: document.querySelector("#extraInstructions").value.trim(), subtitles: false, autoPublish: false,
+    sourceVideoPurpose: "topic-understanding-only"
+  };
+  createButton.disabled = true; createButton.textContent = "جارٍ الإنشاء…"; formStatus.textContent = "جارٍ حفظ إعدادات المشروع والنص…";
   try {
-    const data = await api("/api/projects", {
-      method: "POST",
-      body: JSON.stringify({
-        title,
-        language: "en",
-        durationSeconds: Number(durationInput.value)
-      })
-    });
-    formStatus.textContent = "تم إنشاء المشروع بنجاح.";
-    form.reset();
-    durationInput.value = "60";
-    await loadProjects();
-  } catch (error) {
-    formStatus.textContent = `تعذّر إنشاء المشروع: ${error.message}`;
-  } finally {
-    createButton.disabled = false;
-    createButton.textContent = "إنشاء المشروع";
-  }
+    const data = await api("/api/projects", { method: "POST", body: JSON.stringify({ title, language: "en", durationSeconds: Number(durationInput.value), productionConfig }) });
+    if (sourceVideo && data.project) { formStatus.textContent = "تم إنشاء المشروع. جارٍ رفع الفيديو المرجعي…"; await uploadSourceVideo(data.project, sourceVideo, formStatus); }
+    formStatus.textContent = "تم إنشاء المشروع وحفظ إعداداته."; form.reset(); durationInput.value = "60"; await loadProjects();
+  } catch (error) { formStatus.textContent = "تعذّر إكمال إنشاء المشروع: " + error.message; }
+  finally { createButton.disabled = false; createButton.textContent = "إنشاء المشروع"; }
 });
 
 showSignedOut();
