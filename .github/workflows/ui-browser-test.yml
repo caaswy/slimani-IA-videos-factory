@@ -2,7 +2,7 @@ name: UI browser verification
 
 on:
   push:
-    branches: ["rebuild/ui-arabic-mobile"]
+    branches: ["ui/arabic-dashboard-2026-12-30"]
   workflow_dispatch:
 
 permissions:
