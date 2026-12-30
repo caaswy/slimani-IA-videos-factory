@@ -3,7 +3,7 @@ name: Clean rebuild CI
 on:
   workflow_dispatch:
   push:
-    branches: ["rebuild/**"]
+    branches: ["rebuild/**", "feature/separate-original-translated-text-uploads"]
   pull_request:
     branches: ["main"]
 
