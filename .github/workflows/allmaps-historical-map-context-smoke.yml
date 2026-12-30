@@ -1,0 +1,45 @@
+name: Allmaps historical map context checks
+
+on:
+  push:
+    branches:
+      - fix/london-place-name-translation-qa
+    paths:
+      - "services/api/src/media/historical-map-context-provider.js"
+      - "services/api/src/media/universal-media-intelligence.js"
+      - "services/api/test/historical-map-context-provider.test.js"
+      - ".github/workflows/allmaps-historical-map-context-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  allmaps-context:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run Allmaps contract tests
+        working-directory: services/api
+        run: node --test test/historical-map-context-provider.test.js
+      - name: Live Allmaps historical map discovery
+        working-directory: services/api
+        run: |
+          node --input-type=module <<'NODE'
+          import {createHistoricalMapContextProvider} from "./src/media/historical-map-context-provider.js";
+          const provider = createHistoricalMapContextProvider();
+          const result = await provider.search({limit:5});
+          if (result.status !== "ok") throw new Error("ALLMAPS_LIVE_SEARCH_FAILED");
+          for (const map of result.results) {
+            if (!map.iiifImageServiceUrl || map.dataLicense !== "CC0" ||
+                map.imageMayBeUsedAutomatically !== false ||
+                map.imageRightsStatus !== "external-institution-license-review-required") {
+              throw new Error("ALLMAPS_PROVENANCE_OR_RIGHTS_POLICY_FAILED");
+            }
+          }
+          console.log("ALLMAPS_LIVE_DISCOVERY_OK georeferenced_maps=" + result.resultCount);
+          NODE

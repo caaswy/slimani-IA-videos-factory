@@ -1,0 +1,57 @@
+name: NOAA GOES live media smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/london-place-name-translation-qa
+    paths:
+      - "services/api/src/media/multi-media-source-provider.js"
+      - ".github/workflows/noaa-media-source-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  noaa-goes-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify NOAA through the actual media provider adapter
+        run: |
+          node --input-type=module <<'NODE'
+          import { createMultiMediaSourceProvider } from "./services/api/src/media/multi-media-source-provider.js";
+          const provider = createMultiMediaSourceProvider();
+          const discovery = await provider.searchAll({
+            query: "weather satellite clouds storm",
+            mediaType: "image",
+            limit: 1,
+            providers: ["noaaSatelliteMaps"]
+          });
+          const status = discovery.providers.find(row => row.provider === "noaaSatelliteMaps");
+          if (!status || status.status !== "ok") {
+            throw new Error("NOAA_ADAPTER_UNAVAILABLE_" + (status?.reason || status?.status || "MISSING"));
+          }
+          const asset = discovery.results.find(row => row.provider === "noaa-goes-satellite-maps");
+          if (!asset || !asset.downloadUrl || !asset.filePageUrl || !asset.licenseUrl ||
+              !asset.creator || asset.attributionRequired !== true || asset.reviewRequired !== true) {
+            throw new Error("NOAA_ADAPTER_ASSET_METADATA_INCOMPLETE");
+          }
+          console.log("NOAA_ADAPTER_METADATA_OK", asset.title);
+
+          const response = await fetch(asset.downloadUrl, { signal: AbortSignal.timeout(60000) });
+          if (!response.ok) throw new Error("NOAA_IMAGE_HTTP_" + response.status);
+          const type = response.headers.get("content-type") || "";
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          if (!type.toLowerCase().includes("image/") || bytes.length < 1000 ||
+              bytes[0] !== 0xff || bytes[1] !== 0xd8) {
+            throw new Error("NOAA_IMAGE_BYTES_INVALID type=" + type + " length=" + bytes.length);
+          }
+          console.log("NOAA_ADAPTER_IMAGE_OK", "content_type=" + type, "bytes=" + bytes.length);
+          NODE

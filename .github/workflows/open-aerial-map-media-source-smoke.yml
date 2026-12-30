@@ -1,0 +1,58 @@
+name: OpenAerialMap media source checks
+
+on:
+  push:
+    branches:
+      - fix/london-place-name-translation-qa
+    paths:
+      - "services/api/src/media/multi-media-source-provider.js"
+      - "services/api/test/multi-media-source-provider.test.js"
+      - "services/api/src/media/universal-media-intelligence.js"
+      - ".github/workflows/open-aerial-map-media-source-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  open-aerial-map-adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run OpenAerialMap adapter contract tests
+        working-directory: services/api
+        run: node --test test/multi-media-source-provider.test.js
+      - name: Live OpenAerialMap STAC search
+        run: |
+          node --input-type=module <<'NODE'
+          import { createMultiMediaSourceProvider } from "./services/api/src/media/multi-media-source-provider.js";
+          const provider = createMultiMediaSourceProvider();
+          const rawResponse = await fetch("https://api.imagery.hotosm.org/stac/search?collections=openaerialmap&limit=5&filter=title%20LIKE%20%27%25forest%25%27&filter-lang=cql2-text");
+          if (!rawResponse.ok) throw new Error("OPEN_AERIAL_MAP_RAW_SEARCH_HTTP_" + rawResponse.status);
+          const raw = await rawResponse.json();
+          console.log("OPEN_AERIAL_MAP_RAW_FEATURES=" + (raw.features?.length || 0));
+          for (const feature of (raw.features || []).slice(0, 5)) {
+            console.log("OPEN_AERIAL_MAP_SAMPLE " + JSON.stringify({id:feature.id,collection:feature.collection,license:feature.license,propertyLicense:feature.properties?.license,title:feature.properties?.title,assets:Object.keys(feature.assets || {})}));
+          }
+          const result = await provider.searchAll({
+            query: "forest",
+            mediaType: "image",
+            limit: 3,
+            providers: ["openAerialMap"]
+          });
+          const status = result.providers.find(row => row.provider === "openAerialMap");
+          if (!status || status.status !== "ok") {
+            throw new Error("OPEN_AERIAL_MAP_LIVE_SEARCH_FAILED_" + (status?.reason || status?.status || "NO_STATUS"));
+          }
+          for (const asset of result.results) {
+            if (!asset.downloadUrl || !asset.filePageUrl || !asset.licenseUrl ||
+                !/CC BY 4.0/.test(asset.licenseName) || !asset.attributionText) {
+              throw new Error("OPEN_AERIAL_MAP_PROVENANCE_OR_RIGHTS_CHECK_FAILED");
+            }
+          }
+          console.log("OPEN_AERIAL_MAP_LIVE_SEARCH_OK explicit_cc_by_candidates=" + result.results.length);
+          NODE

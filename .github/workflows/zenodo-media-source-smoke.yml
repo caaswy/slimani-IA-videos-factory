@@ -1,0 +1,53 @@
+name: Zenodo media source checks
+
+on:
+  push:
+    branches:
+      - fix/london-place-name-translation-qa
+    paths:
+      - "services/api/src/media/multi-media-source-provider.js"
+      - "services/api/src/media/universal-media-intelligence.js"
+      - "services/api/test/multi-media-source-provider.test.js"
+      - ".github/workflows/zenodo-media-source-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zenodo-adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run media source adapter contract tests
+        working-directory: services/api
+        run: node --test test/multi-media-source-provider.test.js
+      - name: Live Zenodo open media search and rights check
+        working-directory: services/api
+        run: |
+          node --input-type=module <<'NODE'
+          import { createMultiMediaSourceProvider } from "./src/media/multi-media-source-provider.js";
+          const provider = createMultiMediaSourceProvider();
+          const result = await provider.searchAll({
+            query: "wildlife",
+            mediaType: "any",
+            limit: 3,
+            providers: ["zenodo"]
+          });
+          const status = result.providers.find(row => row.provider === "zenodo");
+          if (!status || status.status !== "ok") {
+            throw new Error("ZENODO_LIVE_SEARCH_FAILED_" + (status?.reason || status?.status || "NO_STATUS"));
+          }
+          for (const asset of result.results) {
+            if (!asset.downloadUrl || !asset.filePageUrl || !asset.licenseUrl ||
+                !asset.creator || !asset.licenseName ||
+                !/^(?:CC0 1\.0|CC BY 4\.0|CC BY-SA 4\.0|Public Domain Mark 1\.0)$/.test(asset.licenseName)) {
+              throw new Error("ZENODO_RIGHTS_OR_MEDIA_VALIDATION_FAILED");
+            }
+          }
+          console.log("ZENODO_LIVE_SEARCH_OK reusable_media_candidates=" + result.results.length);
+          NODE

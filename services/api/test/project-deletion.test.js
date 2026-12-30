@@ -23,12 +23,14 @@ test("project deletion removes all project storage objects before cascading data
       if (parsed.pathname === "/rest/v1/source_videos") {
         return new Response(JSON.stringify([{ storage_path: `${userId}/${projectId}/${videoObject}` }]), { status: 200 });
       }
+      if (parsed.pathname === "/rest/v1/source_texts") return new Response("[]", { status: 200 });
       if (parsed.pathname === "/rest/v1/production_jobs") {
         return new Response(JSON.stringify([{ id: jobId, status: "completed", output_storage_path: `outputs/${projectId}/${jobId}.mp4` }]), { status: 200 });
       }
       if (parsed.pathname === "/storage/v1/object/list/source-videos") {
         return new Response(JSON.stringify([{ name: videoObject, id: "storage-object-1" }]), { status: 200 });
       }
+      if (parsed.pathname === "/storage/v1/object/list/source-texts") return new Response("[]", { status: 200 });
       if (parsed.pathname === "/storage/v1/object/list/production-outputs") {
         return new Response(JSON.stringify([{ name: `${jobId}.mp4`, id: "storage-object-2" }]), { status: 200 });
       }
@@ -45,7 +47,7 @@ test("project deletion removes all project storage objects before cascading data
   const result = await store.deleteProject({ userId, accessToken: "verified-user-token", projectId });
 
   assert.deepEqual(result, { id: projectId, deletedSourceFiles: 1, deletedOutputFiles: 1 });
-  assert.equal(calls.length, 9);
+  assert.equal(calls.length, 11);
   assert.equal(calls[0].url.endsWith("/rest/v1/rpc/reserve_project_deletion"), true);
   const sourceRemoval = calls.find(call => call.url.endsWith("/storage/v1/object/source-videos"));
   const outputRemoval = calls.find(call => call.url.endsWith("/storage/v1/object/production-outputs"));
@@ -73,6 +75,7 @@ test("project deletion keeps database records when cloud storage listing fails",
         return new Response(JSON.stringify([{ id: projectId }]), { status: 200 });
       }
       if (parsed.pathname === "/rest/v1/source_videos") return new Response("[]", { status: 200 });
+      if (parsed.pathname === "/rest/v1/source_texts") return new Response("[]", { status: 200 });
       if (parsed.pathname === "/rest/v1/production_jobs") return new Response("[]", { status: 200 });
       if (parsed.pathname.startsWith("/storage/v1/object/list/")) return new Response("{}", { status: 503 });
       if (parsed.pathname === "/rest/v1/projects" && options.method === "DELETE") projectDeleteCalled = true;

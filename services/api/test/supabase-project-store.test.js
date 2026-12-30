@@ -62,6 +62,37 @@ test("project store rejects unverified identities and hides upstream response bo
 });
 
 
+test("uploaded original and translated TXT files are read from private owner storage", async () => {
+  const originalPath = `${userId}/${projectRow.id}/original-11111111-1111-4111-8111-111111111111.txt`;
+  const translatedPath = `${userId}/${projectRow.id}/translated-22222222-2222-4222-8222-222222222222.txt`;
+  const calls = [];
+  const store = createSupabaseProjectStore({
+    supabaseUrl: "https://example.supabase.co",
+    anonKey: "public-test-key",
+    fetchImpl: async (url, options = {}) => {
+      calls.push({ url: String(url), options });
+      if (calls.length === 1) return new Response(JSON.stringify([
+        { id: "33333333-3333-4333-8333-333333333333", kind: "original", language: "ar",
+          storage_path: originalPath, file_name: "original.txt", size_bytes: 48, created_at: "2026-12-28T12:00:00Z" },
+        { id: "44444444-4444-4444-8444-444444444444", kind: "translated", language: "en",
+          storage_path: translatedPath, file_name: "translated.txt", size_bytes: 54, created_at: "2026-12-28T12:01:00Z" }
+      ]), { status: 200 });
+      if (calls.length === 2) return new Response("النص الأصلي الذي قدمه المستخدم.", { status: 200 });
+      if (calls.length === 3) return new Response("The translation supplied by the user.", { status: 200 });
+      throw new Error("Unexpected extra request");
+    }
+  });
+  const result = await store.getSourceTexts({ userId, accessToken: "verified-user-token", projectId: projectRow.id });
+  assert.equal(calls.length, 3);
+  assert.match(calls[0].url, /source_texts\?/);
+  assert.equal(calls[0].options.headers.authorization, "Bearer verified-user-token");
+  assert.match(calls[1].url, /object\/authenticated\/source-texts/);
+  assert.equal(result.original.language, "ar");
+  assert.equal(result.original.text, "النص الأصلي الذي قدمه المستخدم.");
+  assert.equal(result.translated.language, "en");
+  assert.equal(result.translated.text, "The translation supplied by the user.");
+});
+
 test("source video metadata is registered under the verified owner and project", async () => {
   const sourceRow = {
     id: "a28e6d2a-9308-48db-8d2f-1d87d21e1a2a",

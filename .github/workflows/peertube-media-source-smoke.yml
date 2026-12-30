@@ -1,0 +1,60 @@
+name: PeerTube federated video source smoke test
+
+on:
+  push:
+    branches:
+      - fix/london-place-name-translation-qa
+    paths:
+      - "services/api/src/media/multi-media-source-provider.js"
+      - "services/api/test/multi-media-source-provider.test.js"
+      - "services/api/src/media/universal-media-intelligence.js"
+      - ".github/workflows/peertube-media-source-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  peertube-live-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Search live PeerTube instances through the actual project adapter
+        run: |
+          node --input-type=module <<'NODE'
+          import { createMultiMediaSourceProvider } from "./services/api/src/media/multi-media-source-provider.js";
+          const provider = createMultiMediaSourceProvider();
+          const result = await provider.searchAll({
+            query: "nature",
+            mediaType: "video",
+            limit: 3,
+            providers: ["peerTubeFederation"]
+          });
+          const status = result.providers.find(row => row.provider === "peerTubeFederation");
+          if (!status || status.status !== "ok") {
+            throw new Error("PEERTUBE_ADAPTER_UNAVAILABLE_" + (status?.reason || status?.status || "NO_STATUS"));
+          }
+          for (const asset of result.results) {
+            if (asset.provider !== "peertube-federation" || !asset.filePageUrl ||
+                !asset.licenseName || !asset.licenseUrl || !asset.downloadUrl) {
+              throw new Error("PEERTUBE_ASSET_PROVENANCE_INCOMPLETE");
+            }
+          }
+          console.log("PEERTUBE_ADAPTER_SEARCH_OK approved_reuse_candidates=" + result.results.length);
+          if (result.results.length) {
+            console.log("PEERTUBE_SAMPLE " + JSON.stringify({
+              title: result.results[0].title,
+              licence: result.results[0].licenseName,
+              source: result.results[0].filePageUrl
+            }));
+          } else {
+            console.log("PEERTUBE_NO_MATCHING_REUSABLE_VIDEO; unknown or restrictive licences were excluded");
+          }
+          NODE
+      - name: Run media source adapter tests
+        working-directory: services/api
+        run: node --test test/multi-media-source-provider.test.js

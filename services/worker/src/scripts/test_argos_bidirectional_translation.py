@@ -9,6 +9,7 @@ from translate_source_transcript import (  # noqa: E402
     normalize_language_code,
     protect_place_names,
     restore_place_names,
+    normalize_arabic_place_name_output,
     translate_dialogue_segments,
 )
 
@@ -47,6 +48,26 @@ def main():
     except RuntimeError as error:
         assert str(error) == "TRANSLATION_PLACE_NAME_TOKEN_LOST"
     print("PLACE_NAME_TOKEN_INTEGRITY_PASSED", flush=True)
+
+    observed_bad_names = {
+        "صحيفة الجارديان السفر": "غارديان ترافل",
+        "لندن جسر البرج": "جسر البرج",
+        "سوق بارا": "سوق بورو",
+        "سوق الرصاص والقاعة": "سوق ليدنهول",
+        "ساحة تريفالجار": "ميدان ترافالغار",
+        "حديقة العهد": "حدائق اليوبيل",
+        "سيرك بيكارديلي": "سيرك بيكاديللي",
+        "نهر تيمس كروبس": "رحلات نهر التايمز",
+        "وسط مدينة لندن": "وسط لندن",
+    }
+    for incorrect, canonical in observed_bad_names.items():
+        assert normalize_arabic_place_name_output(incorrect) == canonical, (
+            f"ARABIC_PLACE_NAME_OUTPUT_FIX_FAILED_{incorrect}"
+        )
+    assert normalize_arabic_place_name_output("شارع الكنيسة") == "شارع الكنيسة", (
+        "AMBIGUOUS_PLACE_NAME_WAS_GUESSED"
+    )
+    print("OBSERVED_LONDON_PLACE_NAME_QA_FIXES_PASSED", flush=True)
 
     class FakeTranslator:
         def translate(self, text):

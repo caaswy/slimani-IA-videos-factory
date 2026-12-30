@@ -106,6 +106,28 @@ def restore_place_names(translated_text, protected):
         output = output.replace(token, arabic_name)
     return output
 
+# Exact, evidence-based repairs for recurring London-name renderings observed in QA.
+# Keep this list narrow: ambiguous phrases are deliberately not auto-corrected.
+ARABIC_PLACE_NAME_OUTPUT_FIXES = {
+    "صحيفة الجارديان السفر": "غارديان ترافل",
+    "لندن جسر البرج": "جسر البرج",
+    "سوق بارا": "سوق بورو",
+    "سوق الرصاص والقاعة": "سوق ليدنهول",
+    "ساحة تريفالجار": "ميدان ترافالغار",
+    "حديقة العهد": "حدائق اليوبيل",
+    "سيرك بيكارديلي": "سيرك بيكاديللي",
+    "نهر تيمس كروبس": "رحلات نهر التايمز",
+    "وسط مدينة لندن": "وسط لندن",
+}
+
+def normalize_arabic_place_name_output(text):
+    """Repair only exact, previously observed London-name translation errors."""
+    output = text
+    for incorrect, canonical in ARABIC_PLACE_NAME_OUTPUT_FIXES.items():
+        output = output.replace(incorrect, canonical)
+    return output
+
+
 def translate_google_chunk(source_code, target_code, chunk):
     if (source_code, target_code) not in {("ar", "en"), ("en", "ar")}:
         raise RuntimeError("UNSUPPORTED_TRANSLATION_LANGUAGE")
@@ -170,6 +192,7 @@ def translate_dialogue_segments(source_code, target_code, source_segments):
             protected_text, protected_names = protect_place_names(source_text)
             translated_text = translate_chunk_with_retry(source_code, target_code, protected_text)
             translated_text = restore_place_names(translated_text, protected_names)
+            translated_text = normalize_arabic_place_name_output(translated_text)
         else:
             translated_text = translate_chunk_with_retry(source_code, target_code, source_text)
         translated_segments.append({**segment, "translatedText": translated_text})

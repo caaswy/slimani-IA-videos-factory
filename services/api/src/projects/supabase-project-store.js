@@ -58,6 +58,66 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
       return rows.map(mapSourceVideo);
     },
 
+    async getSourceTexts({ userId, accessToken, projectId }) {
+      if (typeof userId !== "string" || !UUID.test(userId) ||
+          typeof projectId !== "string" || !UUID.test(projectId)) {
+        const error = new Error("INVALID_PROJECT_TEXT_REFERENCE"); error.statusCode = 400; throw error;
+      }
+      const query = new URLSearchParams({
+        select: "id,kind,language,storage_path,file_name,size_bytes,created_at",
+        owner_id: `eq.${userId}`, project_id: `eq.${projectId}`, order: "created_at.desc"
+      });
+      const rows = await request("source_texts", `?${query}`, { accessToken });
+      if (!Array.isArray(rows)) throw new Error("DATABASE_INVALID_RESPONSE");
+      const latest = new Map();
+      for (const row of rows) {
+        if ((row.kind === "original" || row.kind === "translated") && !latest.has(row.kind)) latest.set(row.kind, row);
+      }
+      if (!latest.has("original") || !latest.has("translated")) {
+        const error = new Error("BOTH_USER_TEXT_FILES_REQUIRED"); error.statusCode = 409; throw error;
+      }
+      async function readText(row, kind) {
+        const expectedPath = new RegExp("^" + userId + "/" + projectId + "/" + kind + "-[0-9a-f-]{36}\\.txt$", "i");
+        if (typeof row.storage_path !== "string" || !expectedPath.test(row.storage_path)) {
+          throw new Error("INVALID_SOURCE_TEXT_STORAGE_PATH");
+        }
+        let response;
+        const objectPath = row.storage_path.split("/").map(encodeURIComponent).join("/");
+        try {
+          response = await fetchImpl(`${endpoint}/storage/v1/object/authenticated/source-texts/${objectPath}`, {
+            headers: { apikey: anonKey, authorization: `Bearer ${accessToken}`, accept: "text/plain" },
+            signal: AbortSignal.timeout(10000)
+          });
+        } catch {
+          const error = new Error("SOURCE_TEXT_STORAGE_UNAVAILABLE"); error.statusCode = 503; throw error;
+        }
+        if (!response.ok) {
+          const error = new Error(response.status >= 500 ? "SOURCE_TEXT_STORAGE_UNAVAILABLE" : "SOURCE_TEXT_FILE_NOT_FOUND");
+          error.statusCode = response.status >= 500 ? 503 : 404; throw error;
+        }
+        let content;
+        try {
+          const bytes = await response.arrayBuffer();
+          if (bytes.byteLength > 5242880) throw new Error("SOURCE_TEXT_FILE_TOO_LARGE");
+          content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        } catch (cause) {
+          const error = new Error(cause?.message === "SOURCE_TEXT_FILE_TOO_LARGE" ? "SOURCE_TEXT_FILE_TOO_LARGE" : "SOURCE_TEXT_FILE_INVALID_UTF8");
+          error.statusCode = cause?.message === "SOURCE_TEXT_FILE_TOO_LARGE" ? 413 : 422; throw error;
+        }
+        if (!content.trim()) { const error = new Error("SOURCE_TEXT_FILE_EMPTY"); error.statusCode = 422; throw error; }
+        if (content.length > 20000) { const error = new Error("SOURCE_TEXT_EXCEEDS_20000_CHARACTERS"); error.statusCode = 413; throw error; }
+        return {
+          id: row.id, kind, language: row.language, fileName: row.file_name,
+          sizeBytes: Number(row.size_bytes), text: content
+        };
+      }
+      const [original, translated] = await Promise.all([
+        readText(latest.get("original"), "original"),
+        readText(latest.get("translated"), "translated")
+      ]);
+      return { original, translated };
+    },
+
     async createSourceVideoAnalysis({ userId, accessToken, projectId, sourceVideoId }) {
       if (typeof userId !== "string" || !UUID.test(userId) ||
           typeof projectId !== "string" || !UUID.test(projectId) ||
@@ -323,9 +383,11 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
 
       const sourceQuery = new URLSearchParams({ select: "storage_path", project_id: `eq.${projectId}`, owner_id: `eq.${userId}` });
       const sourceRows = await request("source_videos", `?${sourceQuery}`, { accessToken });
+      const textQuery = new URLSearchParams({ select: "storage_path", project_id: `eq.${projectId}`, owner_id: `eq.${userId}` });
+      const textRows = await request("source_texts", `?${textQuery}`, { accessToken });
       const jobsQuery = new URLSearchParams({ select: "id,output_storage_path", project_id: `eq.${projectId}`, owner_id: `eq.${userId}` });
       const jobRows = await request("production_jobs", `?${jobsQuery}`, { accessToken });
-      if (!Array.isArray(sourceRows) || !Array.isArray(jobRows)) throw new Error("DATABASE_INVALID_RESPONSE");
+      if (!Array.isArray(sourceRows) || !Array.isArray(textRows) || !Array.isArray(jobRows)) throw new Error("DATABASE_INVALID_RESPONSE");
 
       const sourcePrefix = `${userId}/${projectId}`;
       const outputPrefix = `outputs/${projectId}`;
@@ -355,8 +417,9 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
         throw new Error("PROJECT_STORAGE_LIST_LIMIT_EXCEEDED");
       }
 
-      const [sourceObjects, outputObjects] = await Promise.all([
+      const [sourceObjects, textObjects, outputObjects] = await Promise.all([
         listStorageObjects("source-videos", sourcePrefix),
+        listStorageObjects("source-texts", sourcePrefix),
         listStorageObjects("production-outputs", outputPrefix)
       ]);
       const sourcePaths = sourceObjects.map(row => `${sourcePrefix}/${row.name}`);
@@ -364,6 +427,14 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
         if (!new RegExp(`^${userId}/${projectId}/[0-9a-f-]{36}\\.(mp4|webm|mov|3gp)$`, "i").test(objectPath)) {
           throw new Error("INVALID_SOURCE_VIDEO_STORAGE_PATH");
         }
+      }
+      const textPaths = textObjects.map(row => `${sourcePrefix}/${row.name}`);
+      for (const objectPath of textPaths) {
+        const expectedTextPath = userId + "/" + projectId + "/(original|translated)-[0-9a-f-]{36}\\.txt";
+        if (!new RegExp("^" + expectedTextPath + "$", "i").test(objectPath)) throw new Error("INVALID_SOURCE_TEXT_STORAGE_PATH");
+      }
+      for (const row of textRows) {
+        if (typeof row.storage_path !== "string" || !row.storage_path.startsWith(sourcePrefix + "/")) throw new Error("INVALID_SOURCE_TEXT_STORAGE_PATH");
       }
       const outputPaths = outputObjects.map(row => `${outputPrefix}/${row.name}`);
       for (const objectPath of outputPaths) {
@@ -398,6 +469,7 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
 
       // Remove cloud files first. If storage cleanup fails, keep the project and its database records for a safe retry.
       if (sourcePaths.length) await removeStorageObjects("source-videos", sourcePaths);
+      if (textPaths.length) await removeStorageObjects("source-texts", textPaths);
       if (outputPaths.length) await removeStorageObjects("production-outputs", outputPaths);
 
       const deleted = await request("projects", `?id=eq.${projectId}&owner_id=eq.${userId}`, { accessToken, method: "DELETE" });

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - rebuild/clean-foundation
+      - fix/london-place-name-translation-qa
   pull_request:
     branches:
       - rebuild/clean-foundation
@@ -22,5 +23,38 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Live Wellcome Collection image search and download smoke test
+        run: |
+          node --input-type=module <<'NODE'
+          import { createMultiMediaSourceProvider } from "./services/api/src/media/multi-media-source-provider.js";
+          const provider = createMultiMediaSourceProvider();
+          const discovery = await provider.searchAll({
+            query: "horse",
+            mediaType: "image",
+            limit: 4,
+            providers: ["wellcome"]
+          });
+          const status = discovery.providers.find(row => row.provider === "wellcome");
+          if (!status || status.status !== "ok") {
+            throw new Error("WELLCOME_ADAPTER_UNAVAILABLE_" + (status?.reason || status?.status || "MISSING"));
+          }
+          const asset = discovery.results.find(row => row.provider === "wellcome-collection");
+          if (!asset || !asset.downloadUrl || !asset.filePageUrl || !asset.licenseUrl ||
+              !asset.licenseName || !asset.creator || asset.reviewRequired !== true) {
+            throw new Error("WELLCOME_NO_LICENSED_IMAGE_RETURNED");
+          }
+          if (!/CC0|CC BY/i.test(asset.licenseName) || /NC|ND/i.test(asset.licenseName)) {
+            throw new Error("WELLCOME_LICENSE_NOT_APPROVED_" + asset.licenseName);
+          }
+          console.log("WELLCOME_ADAPTER_METADATA_OK", asset.title, asset.licenseName);
+          const response = await fetch(asset.downloadUrl, { signal: AbortSignal.timeout(60000) });
+          if (!response.ok) throw new Error("WELLCOME_IMAGE_HTTP_" + response.status);
+          const type = response.headers.get("content-type") || "";
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          if (!type.toLowerCase().includes("image/") || bytes.length < 1000) {
+            throw new Error("WELLCOME_IMAGE_BYTES_INVALID type=" + type + " length=" + bytes.length);
+          }
+          console.log("WELLCOME_ADAPTER_IMAGE_OK", "content_type=" + type, "bytes=" + bytes.length);
+          NODE
       - name: Check syntax and run tests
         run: npm run check

@@ -104,6 +104,22 @@ async function authenticate(mode) {
   }
 }
 
+const TEXT_LANGUAGES = [["en","English"],["ar","Arabic (Modern Standard)"],["ary","Moroccan Darija"],["arz","Egyptian Arabic"],["fr","French"],["es","Spanish"],["de","German"],["zh","Chinese"],["ja","Japanese"],["ko","Korean"],["other","Other"]];
+async function uploadProjectText(project,file,language,kind,status){
+ if(!accessToken||!userId)throw new Error("Please sign in again.");
+ if(!file||!file.name.toLowerCase().endsWith(".txt")||(file.type&&file.type!=="text/plain"))throw new Error("Please choose a TXT text file.");
+ if(!file.size||file.size>5242880)throw new Error("Each TXT file must be 5 MB or smaller.");
+ if(!language)throw new Error("Choose the language for this text.");
+ const config=await getUploadConfig(), name=kind+"-"+crypto.randomUUID()+".txt", path=userId+"/"+project.id+"/"+name;
+ const url=config.supabaseUrl+"/storage/v1/object/source-texts/"+path.split("/").map(encodeURIComponent).join("/");
+ status.textContent="Uploading your TXT file securely…";
+ const uploaded=await fetch(url,{method:"POST",headers:{apikey:config.supabaseAnonKey,authorization:"Bearer "+accessToken,"content-type":"text/plain","x-upsert":"false"},body:file});
+ if(!uploaded.ok){const e=await uploaded.json().catch(()=>({}));throw new Error(e.message||e.error||"Text upload failed ("+uploaded.status+").");}
+ const saved=await fetch(config.supabaseUrl+"/rest/v1/source_texts",{method:"POST",headers:{apikey:config.supabaseAnonKey,authorization:"Bearer "+accessToken,"content-type":"application/json",Prefer:"return=representation"},body:JSON.stringify({owner_id:userId,project_id:project.id,kind,language,storage_path:path,file_name:file.name,size_bytes:file.size})});
+ if(!saved.ok){const e=await saved.json().catch(()=>({}));await fetch(config.supabaseUrl+"/storage/v1/object/source-texts",{method:"DELETE",headers:{apikey:config.supabaseAnonKey,authorization:"Bearer "+accessToken,"content-type":"application/json"},body:JSON.stringify({prefixes:[path]})});throw new Error(e.message||e.code||"Could not save text details ("+saved.status+").");}
+ status.textContent=(kind==="original"?"Original Text":"Translated Text")+" uploaded successfully ("+(TEXT_LANGUAGES.find(x=>x[0]===language)?.[1]||language)+").";
+}
+
 async function uploadSourceVideo(project, file, status) {
   if (!accessToken || !userId) throw new Error("Please sign in again.");
   const config = await getUploadConfig();
@@ -185,6 +201,23 @@ function renderProjects(projects) {
     const meta = element("p", "project-meta",
       `${Math.round(project.durationSeconds / 60 * 10) / 10} min · English narration · Created ${new Date(project.createdAt).toLocaleString()}`);
     const note = element("p", "project-note", "The original video is used only to understand its topic. It will not be used as footage in the final video.");
+    const textUploads = element("div", "text-upload-grid");
+    function addTextUpload(kind,title){
+      const group=element("section","text-upload-card");group.append(element("h4","",title));
+      const languageLabel=element("label","upload-label","Text language"),language=element("select","text-language-select");
+      language.setAttribute("aria-label",title+" language");
+      for(const [value,label] of TEXT_LANGUAGES){const option=element("option","",label);option.value=value;language.append(option);}
+      const fileLabel=element("label","upload-label","Choose TXT file"),input=element("input","text-file-input");
+      input.type="file";input.accept=".txt,text/plain";input.setAttribute("aria-label",title+" TXT file");
+      const button=element("button","secondary upload-button","Upload "+title);button.type="button";button.disabled=true;
+      const status=element("p","status upload-status","Choose a TXT file and its language.");
+      input.addEventListener("change",()=>{button.disabled=!input.files?.[0];status.textContent=input.files?.[0]?.name||"Choose a TXT file and its language.";});
+      button.addEventListener("click",async()=>{const file=input.files?.[0];if(!file)return;button.disabled=true;input.disabled=true;language.disabled=true;
+       try{await uploadProjectText(project,file,language.value,kind,status);}catch(error){status.textContent="Upload failed: "+error.message;status.classList.add("error");}
+       finally{button.disabled=!input.files?.[0];input.disabled=false;language.disabled=false;}});
+      group.append(languageLabel,language,fileLabel,input,button,status);textUploads.append(group);
+    }
+    addTextUpload("original","Original Text");addTextUpload("translated","Translated Text");
     const uploadLabel = element("label", "upload-label", "Choose source video (MP4, WebM, MOV or 3GP · max 50 MB)");
     const fileInput = element("input", "source-video-input");
     fileInput.type = "file";
@@ -216,75 +249,41 @@ function renderProjects(projects) {
       finally { analysisRefreshButton.disabled = false; }
     });
     const analysisOutput = element("div", "plan-preview");
-    const translationTarget = element("select", "secondary upload-button");
-    translationTarget.setAttribute("aria-label", "Translation target language");
-    translationTarget.hidden = true;
-    const translationButton = element("button", "secondary upload-button", "Translate transcript");
-    translationButton.type = "button";
-    translationButton.hidden = true;
-    const translationStatus = element("p", "status", "Translation will be available after Arabic speech analysis is complete.");
-    const translationRunLink = element("a", "secondary upload-button", "Run free translation worker in GitHub Actions");
-    translationRunLink.href = "https://github.com/caaswy/slimani-IA-videos-factory/actions/workflows/run-free-video-worker.yml";
-    translationRunLink.target = "_blank";
-    translationRunLink.rel = "noopener noreferrer";
-    translationRunLink.hidden = true;
-    const translationRefreshButton = element("button", "secondary upload-button", "Refresh translation status");
-    translationRefreshButton.type = "button";
-    translationRefreshButton.hidden = true;
-    const translationOutput = element("div", "plan-preview");
-    const refreshTranslation = async () => {
-      const result = await api(`/api/projects/${project.id}/source-video/translation`);
-      const translation = result.translation;
-      if (!translation) return;
-      translationStatus.textContent = `Translation: ${translation.status}${translation.errorCode ? " · " + translation.errorCode : ""}`;
-      if (translation.status === "queued" || translation.status === "processing") {
-        translationRunLink.hidden = false;
-        translationRefreshButton.hidden = false;
-        translationButton.hidden = true;
-        updateStage("translation", "Transcript translation " + translation.status, false, "In progress");
-      }
-      if (translation.status === "failed") {
-        translationButton.disabled = false;
-        translationButton.hidden = false;
-        translationRunLink.hidden = true;
-        translationRefreshButton.hidden = true;
-        updateStage("translation", "Translation failed — retry available", true, "Retry translation", () => translationButton.click());
-      }
-      if (translation.status === "completed") {
-        translationRunLink.hidden = true;
-        translationRefreshButton.hidden = true;
-        translationButton.hidden = translation.targetLanguage !== "ar";
-        translationButton.disabled = false;
-        translationButton.textContent = "Re-translate Arabic with improved engine";
-        updateStage("translation", "Transcript translated into " + (translation.targetLanguage === "ar" ? "Arabic" : "English"), false, "Completed");
-        translationOutput.replaceChildren(element("h4", "", translation.targetLanguage === "ar" ? "Modern Standard Arabic translation" : "English translation"));
-        translationOutput.append(element("p", "plan-narration", translation.translatedText || ""));
-        translationStatus.textContent = translation.targetLanguage === "en" ? "English translation is ready. You can now create the source-grounded storyboard." : "Arabic translation is ready for review. You can request an improved translation below. Storyboard and production output still use English at this stage.";
-        planButton.disabled = translation.targetLanguage !== "en";
-        planButton.textContent = "Create scene-by-scene storyboard";
+    let uploadedTexts = null;
+    let analysisReady = false;
+    const textReviewStatus = element("p", "status", "Load your two uploaded TXT files to review their contents and language selections.");
+    const textReviewPanel = element("section", "text-review-panel");
+    const textReviewButton = element("button", "secondary upload-button", "Load and review uploaded TXT files");
+    textReviewButton.type = "button";
+    textReviewPanel.append(element("h4", "", "Review uploaded texts"), textReviewStatus, textReviewButton);
+    const refreshUploadedTexts = async () => {
+      textReviewButton.disabled = true;
+      textReviewStatus.textContent = "Reading your uploaded TXT files…";
+      uploadedTexts = null;
+      try {
+        const result = await api(`/api/projects/${project.id}/source-texts`);
+        uploadedTexts = result.texts;
+        const languageName = code => TEXT_LANGUAGES.find(item => item[0] === code)?.[1] || code;
+        textReviewPanel.replaceChildren(element("h4", "", "Review uploaded texts"), textReviewStatus, textReviewButton);
+        textReviewStatus.textContent = "Both files were read from private storage. The contents below are the files you supplied; no translation or rewriting has been performed.";
+        for (const [kind, label] of [["original", "Original text"], ["translated", "Your translation"]]) {
+          const file = uploadedTexts[kind];
+          const section = element("section", "plan-scene");
+          section.append(element("strong", "", `${label} · ${languageName(file.language)} · ${file.fileName}`));
+          section.append(element("pre", "plan-narration", file.text));
+          textReviewPanel.append(section);
+        }
+        planButton.disabled = !analysisReady;
+        if (analysisReady) planStatus.textContent = "Video analysis and both user-uploaded TXT files are ready. The storyboard will use your translation as narration.";
+      } catch (error) {
+        textReviewPanel.replaceChildren(element("h4", "", "Review uploaded texts"), textReviewStatus, textReviewButton);
+        textReviewStatus.textContent = "Could not read both uploaded TXT files: " + error.message;
+        planButton.disabled = true;
+      } finally {
+        textReviewButton.disabled = false;
       }
     };
-    translationRefreshButton.addEventListener("click", async () => {
-      translationRefreshButton.disabled = true;
-      try { await refreshTranslation(); }
-      catch (error) { translationStatus.textContent = "Could not refresh translation: " + error.message; }
-      finally { translationRefreshButton.disabled = false; }
-    });
-    translationButton.addEventListener("click", async () => {
-      translationButton.disabled = true;
-      translationStatus.textContent = "Queueing transcript translation…";
-      try {
-        const result = await api(`/api/projects/${project.id}/source-video/translation`, { method: "POST", body: JSON.stringify({ targetLanguage: translationTarget.value }) });
-        translationStatus.textContent = `Translation request ${result.translation.id} queued. Open the free worker below.`;
-        translationButton.hidden = true;
-        translationRunLink.hidden = false;
-        translationRefreshButton.hidden = false;
-        updateStage("translation", "Translation queued", false, "In progress");
-      } catch (error) {
-        translationStatus.textContent = "Could not queue translation: " + error.message;
-        translationButton.disabled = false;
-      }
-    });
+    textReviewButton.addEventListener("click", refreshUploadedTexts);
     const refreshAnalysis = async () => {
       const result = await api(`/api/projects/${project.id}/source-video/analysis`);
       const analysis = result.analysis;
@@ -297,29 +296,13 @@ function renderProjects(projects) {
       if (analysis.status === "completed") {
         updateStage("analysis", "Analysis completed successfully", false, "Completed");
         const detectedLanguage = (analysis.detectedLanguage || "").toLowerCase();
-        const sourceCode = detectedLanguage.startsWith("ar") ? "ar" : detectedLanguage.startsWith("en") ? "en" : null;
-        if (sourceCode) {
-          const targetCode = sourceCode === "ar" ? "en" : "ar";
-          translationTarget.replaceChildren();
-          const targetOption = element("option", "", targetCode === "en" ? "English" : "Modern Standard Arabic");
-          targetOption.value = targetCode;
-          translationTarget.append(targetOption);
-          translationTarget.hidden = false;
-          translationButton.textContent = sourceCode === "ar" ? "Translate Arabic to English" : "Translate English to Arabic";
-          updateStage("translation", (sourceCode === "ar" ? "Arabic" : "English") + " transcript ready to translate", true, "Translate to " + (targetCode === "en" ? "English" : "Arabic"), () => translationButton.click());
-          translationButton.hidden = false;
-          refreshTranslation().catch(error => { translationStatus.textContent = "Could not load translation status: " + error.message; });
-        } else {
-          updateStage("translation", "Detected language is not supported (" + (analysis.detectedLanguage || "unknown") + ")", false, "Not applicable");
-          translationTarget.hidden = true;
-          translationButton.hidden = true;
-          translationStatus.textContent = "The first translation stage supports English and Modern Standard Arabic only.";
-        }
+        updateStage("review", "Review the two uploaded TXT files and their selected languages", true, "Review uploaded texts", () => { textReviewPanel.scrollIntoView({ behavior: "smooth", block: "center" }); refreshUploadedTexts(); });
         analysisRunLink.hidden = true;
         analysisRefreshButton.hidden = true;
         analysisButton.hidden = true;
         analysisOutput.replaceChildren(element("h4", "", "Detected speech transcript"));
         analysisOutput.append(element("p", "plan-narration", analysis.transcript || ""));
+        analysisOutput.append(element("p", "muted", "This automatic speech transcript is diagnostic only. It is not used as your script or narration; your uploaded TXT files are authoritative."));
         analysisOutput.append(element("h4", "", "Speaker review"));
         analysisOutput.append(element("p", "muted", "Confirm each speaker category. This is a human-confirmed label, not an automatic age or gender prediction. Voice assignment and dubbing are not enabled yet."));
         const speakers = Array.isArray(analysis.speakers) ? analysis.speakers : [];
@@ -376,14 +359,10 @@ function renderProjects(projects) {
           analysisOutput.append(element("p", "muted",
             `Reference scene ${sceneNumber} · ${frame.timestampSeconds}s: ${frame.caption}. New scene must keep the same subject, action and setting, while using newly generated visuals.`));
         }
-        planStatus.textContent = "Speech and visual analysis are ready. The scene references can now be turned into a grounded storyboard.";
-        if (detectedLanguage.startsWith("en")) {
-          planButton.disabled = false;
-          planButton.textContent = "Create scene-by-scene storyboard";
-        } else if (!detectedLanguage.startsWith("ar")) {
-          planButton.disabled = true;
-          planStatus.textContent += " English speech or Arabic speech with completed English translation is required for this stage.";
-        }
+        analysisReady = true;
+        planStatus.textContent = "Visual analysis is ready. Load and review both uploaded TXT files before creating the storyboard.";
+        planButton.disabled = !uploadedTexts;
+        planButton.textContent = "Create scene-by-scene storyboard";
       }
     };
     analysisButton.addEventListener("click", async () => {
@@ -443,7 +422,7 @@ function renderProjects(projects) {
     const planButton = element("button", "secondary upload-button", "Create scene-by-scene storyboard");
     planButton.type = "button";
     planButton.disabled = true;
-    const planStatus = element("p", "status", "Complete source analysis first. Arabic speech also needs a completed English translation.");
+    const planStatus = element("p", "status", "Complete source video analysis and provide your original and translated TXT files first.");
     const planOutput = element("div", "plan-preview");
     const approvePlanButton = element("button", "primary upload-button", "Approve this production plan");
     approvePlanButton.type = "button";
@@ -500,13 +479,13 @@ function renderProjects(projects) {
       stageList.append(row);
       stageRows[key] = { state, button };
     };
-    addStage("upload", "1. Upload source video", "Waiting for source video", "Choose a video", false);
-    addStage("analysis", "2. Analyse original video", "Waiting for upload", "Analyse video");
-    addStage("translation", "3. Translate Arabic to English", "Waiting for speech analysis", "Translate");
-    addStage("script", "4. Create script and scenes", "Requires completed analysis", "Create storyboard");
-    addStage("approval", "5. Review and approve script", "Requires a generated script", "Review script");
-    addStage("production", "6. Generate original scenes and video", "Requires approved storyboard", "Start production");
-    addStage("watch", "7. Watch and download MP4", "Waiting for finished video", "Watch video");
+    addStage("upload", "1. Upload source video and both TXT files", "Waiting for your files", "Upload files", false);
+    addStage("analysis", "2. Analyse the source video", "Waiting for video upload", "Analyse video");
+    addStage("review", "3. Review original and translated texts", "Waiting for uploaded TXT files", "Review texts");
+    addStage("script", "4. Create script and scene-by-scene storyboard", "Requires analysis and text review", "Create storyboard");
+    addStage("approval", "5. Review and approve the production plan", "Requires a generated plan", "Review plan");
+    addStage("production", "6. Create original scenes, voices and edit", "Requires approved plan", "Start production");
+    addStage("watch", "7. Watch and download the final MP4", "Waiting for finished video", "Watch video");
     stagePanel.append(stageList);
     const updateStage = (key, detail, enabled, action, handler) => {
       const item = stageRows[key];
@@ -527,7 +506,7 @@ function renderProjects(projects) {
     outputPanel.append(outputVideo, downloadOutput);
     updateStage("upload", "Choose a source video to begin", true, "Choose a video", () => fileInput.click());
     updateStage("analysis", "Waiting for source video", false, "Analyse video");
-    updateStage("translation", "Ready after Arabic speech analysis", false, "Waiting");
+    updateStage("review", "Upload both TXT files with their own language selections", true, "Review texts", () => textReviewPanel.scrollIntoView({ behavior: "smooth", block: "center" }));
     updateStage("script", "Waiting for completed speech and visual analysis", false, "Waiting");
     updateStage("approval", "Waiting for script", false, "Review script");
     updateStage("production", "Waiting for approved storyboard", false, "Start production");
@@ -615,8 +594,8 @@ function renderProjects(projects) {
         approvePlanButton.disabled = false;
         approvePlanButton.hidden = false;
         planStatus.textContent = result.notice || plan.notice;
-        if (plan.generationMode) planStatus.textContent += " This stage uses the source transcript and visual captions; it does not generate images or video yet.";
-        planOutput.append(element("h4", "", "English narration draft"));
+        if (plan.generationMode) planStatus.textContent += " This stage uses your uploaded translation and original text with the visual references; it does not generate images or video yet.";
+        planOutput.append(element("h4", "", "Narration from your uploaded translated TXT"));
         planOutput.append(element("p", "plan-narration", plan.narration));
         planOutput.append(element("h4", "", "Original scene outline"));
         for (const scene of plan.scenes) {
@@ -624,6 +603,45 @@ function renderProjects(projects) {
           sceneCard.append(element("strong", "", `Scene ${scene.number}: ${scene.title} (${scene.startSeconds}–${scene.endSeconds}s)`));
           sceneCard.append(element("p", "", scene.narrationPurpose));
           sceneCard.append(element("p", "muted", scene.visualPrompt));
+          const mediaSelection = scene.mediaSelection;
+          if (mediaSelection?.sourceDiscovery?.query) {
+            const mediaSearchButton = element("button", "secondary upload-button", "Find real images and videos for this scene");
+            mediaSearchButton.type = "button";
+            const mediaSearchStatus = element("p", "muted", "Searches several real-media libraries. Compare relevance and quality, then check each item licence and attribution.");
+            const mediaResults = element("div", "media-search-results");
+            mediaSearchButton.addEventListener("click", async () => {
+              mediaSearchButton.disabled = true;
+              mediaSearchStatus.textContent = "Searching rights-labelled media…";
+              mediaResults.replaceChildren();
+              try {
+                const query = mediaSelection.sourceDiscovery.query;
+                const found = await api("/api/media/search?query=" + encodeURIComponent(query) + "&type=any&limit=8");
+                const items = found.discovery?.results || [];
+                if (!items.length) {
+                  mediaSearchStatus.textContent = "No suitable licence-labelled results were found. Do not substitute unrelated footage.";
+                } else {
+                  mediaSearchStatus.textContent = items.length + " candidate(s) found across connected sources. Compare scene relevance and visual quality; review each item licence before using it.";
+                  for (const item of items) {
+                    const resultCard = element("div", "media-search-result");
+                    resultCard.append(element("strong", "", item.title || "Untitled media"));
+                    resultCard.append(element("p", "muted", (item.provider || "source") + " · " + (item.mediaType || "media") + " · relevance " + (item.relevanceScore ?? "n/a") + "% · " + (item.licenseName || "Licence unavailable")));
+                    resultCard.append(element("p", "muted", "Creator: " + (item.creator || "Not identified") + (item.attributionRequired ? " · Attribution required" : "")));
+                    const sourceLink = element("a", "text-link", "Open source file and licence details");
+                    sourceLink.href = item.filePageUrl;
+                    sourceLink.target = "_blank";
+                    sourceLink.rel = "noopener noreferrer";
+                    resultCard.append(sourceLink);
+                    mediaResults.append(resultCard);
+                  }
+                }
+              } catch (error) {
+                mediaSearchStatus.textContent = "Media search failed: " + error.message;
+              } finally {
+                mediaSearchButton.disabled = false;
+              }
+            });
+            sceneCard.append(mediaSearchButton, mediaSearchStatus, mediaResults);
+          }
           planOutput.append(sceneCard);
         }
       } catch (error) {
@@ -632,7 +650,19 @@ function renderProjects(projects) {
         planButton.disabled = false;
       }
     });
-    card.append(heading, meta, note, stagePanel, uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, analysisButton, analysisStatus, analysisRunLink, analysisRefreshButton, analysisOutput, translationTarget, translationButton, translationStatus, translationRunLink, translationRefreshButton, translationOutput, planButton, planStatus, planOutput, approvePlanButton, queueProductionButton, productionRunLink, productionRefreshButton, jobStatus, outputPanel);
+    const inputPanel = element("section", "input-stage-panel");
+    inputPanel.append(element("h4", "", "Stage 1 · Upload your files"));
+    inputPanel.append(uploadLabel, fileInput, uploadButton, uploadStatus, deleteButton, textUploads, textReviewPanel);
+    const analysisPanel = element("section", "analysis-stage-panel");
+    analysisPanel.append(element("h4", "", "Stage 2 · Video analysis and text matching"));
+    analysisPanel.append(analysisButton, analysisStatus, analysisRunLink, analysisRefreshButton, analysisOutput);
+    const scriptPanel = element("section", "script-stage-panel");
+    scriptPanel.append(element("h4", "", "Stage 4 · Script and storyboard"));
+    scriptPanel.append(planButton, planStatus, planOutput, approvePlanButton);
+    const productionPanel = element("section", "production-stage-panel");
+    productionPanel.append(element("h4", "", "Stage 6 · Video production"));
+    productionPanel.append(queueProductionButton, productionRunLink, productionRefreshButton, jobStatus, outputPanel);
+    card.append(heading, meta, note, inputPanel, analysisPanel, stagePanel, scriptPanel, productionPanel);
     projectList.append(card);
     loadJobs();
     api(`/api/projects/${project.id}/source-videos`).then(data => {

@@ -1,0 +1,108 @@
+name: NOAA Ocean Exploration metadata API probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/london-place-name-translation-qa
+    paths:
+      - ".github/workflows/noaa-ocean-exploration-discovery-probe.yml"
+      - "services/api/src/media/multi-media-source-provider.js"
+      - "services/api/src/media/universal-media-intelligence.js"
+      - "services/api/test/multi-media-source-provider.test.js"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Probe official NCEI granule OpenSearch API
+        run: |
+          node --input-type=module <<'NODE'
+          const url = 'https://www.ncei.noaa.gov/metadata/granule/geoportal/opensearch?q=%22OER%22&f=pjson';
+          const response = await fetch(url, {headers:{accept:'application/json'}});
+          const body = await response.text();
+          console.log('NCEI_OER_OPENSEARCH_HTTP=' + response.status);
+          console.log('NCEI_OER_OPENSEARCH_CONTENT_TYPE=' + response.headers.get('content-type'));
+          if (!response.ok) throw new Error('NCEI_OER_OPENSEARCH_HTTP_' + response.status);
+          const data = JSON.parse(body);
+          const rows = data.results || data.Result || data.items || [];
+          console.log('NCEI_OER_OPENSEARCH_TOP_KEYS=' + Object.keys(data).join(','));
+          console.log('NCEI_OER_OPENSEARCH_RESULT_COUNT=' + rows.length);
+          if (!rows.length) throw new Error('NCEI_OER_NO_RESULTS');
+          const first = rows[0];
+          const xml = first._source?.sys_xml_clob || '';
+          const urls = [...xml.matchAll(/<(?:gmd:URL|gco:CharacterString)>(https?:[^<]+)</g)].map(m=>m[1]);
+          const plain = xml.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+          console.log('NCEI_OER_FIRST_ID=' + first.id);
+          console.log('NCEI_OER_FIRST_TITLE=' + first.title);
+          console.log('NCEI_OER_FIRST_URLS=' + JSON.stringify(urls.slice(0,40)));
+          console.log('NCEI_OER_FIRST_METADATA_TEXT=' + plain.slice(0,5000));
+          const landing = 'https://www.nodc.noaa.gov/oer/video/?oerkey=fileIdentifier:' + encodeURIComponent(first.id);
+          const pageResponse = await fetch(landing, {redirect:'follow'});
+          const page = await pageResponse.text();
+          console.log('NOAA_OER_LANDING_HTTP=' + pageResponse.status);
+          console.log('NOAA_OER_LANDING_FINAL_URL=' + pageResponse.url);
+          console.log('NOAA_OER_LANDING_CONTENT_TYPE=' + pageResponse.headers.get('content-type'));
+          const mediaUrls = [...page.matchAll(/https?:\/\/[^"'\s<>]+?\.(?:mp4|mov)(?:\?[^"'\s<>]*)?/gi)].map(m=>m[0].replace(/&amp;/g,'&'));
+          console.log('NOAA_OER_LANDING_MEDIA_URLS=' + JSON.stringify([...new Set(mediaUrls)].slice(0,30)));
+          console.log('NOAA_OER_LANDING_SNIPPET=' + page.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').slice(0,3000));
+          const requestBody = {
+            queries:[{type:"granuleName",value:first.id,allTermsMustMatch:true}],
+            sort:[{beginDate:"desc"}],
+            filters:[
+              {type:"facet",name:"projects",values:["NOAAOceanExploration"]},
+              {type:"facet",name:"dataFormats",values:["MP4 WRAPPED/.MP4, CODEC=H.264, 360P, 1.5MBPS","HIGH RESOLUTION FILE: MP4 (MPEG 4), CODEC=H.264, 720X480 PIXELS, 63MB/MIN, AUDIO 48 KHZ & 128 KBPS. LOW RESOLUTION: MP4 WRAPPED/.MP4, CODEC=H.264, 360P, 1.5MBPS."]}
+            ],
+            facets:false,page:{max:5,offset:0},summary:false
+          };
+          const apiResponse = await fetch('https://data.noaa.gov/onestop/api/search/search/granule',{
+            method:'POST',headers:{'content-type':'application/json',accept:'application/json'},body:JSON.stringify(requestBody)
+          });
+          const apiText = await apiResponse.text();
+          console.log('NOAA_OER_ONESTOP_HTTP='+apiResponse.status);
+          console.log('NOAA_OER_ONESTOP_CONTENT_TYPE='+apiResponse.headers.get('content-type'));
+          if(!apiResponse.ok) throw new Error('NOAA_OER_ONESTOP_HTTP_'+apiResponse.status+' '+apiText.slice(0,500));
+          const apiData=JSON.parse(apiText);
+          console.log('NOAA_OER_ONESTOP_TOTAL='+apiData.meta?.total);
+          const apiRows=apiData.data||[];
+          console.log('NOAA_OER_ONESTOP_ROWS='+apiRows.length);
+          for(const row of apiRows.slice(0,5)){
+            const attrs=row.attributes||{};
+            const links=attrs.links||[];
+            const media=links.filter(x=>/video:mp4|video:mov/i.test(x.linkProtocol||'') || /\.(mp4|mov)(?:\?|$)/i.test(x.linkUrl||''));
+            console.log('NOAA_OER_RECORD='+JSON.stringify({id:row.id,title:attrs.title,description:attrs.description,links:media}));
+            for(const item of media){
+              const u=item.linkUrl||item.uri||item.href;
+              if(!u) continue;
+              const probe=await fetch(u,{headers:{Range:'bytes=0-1023'}});
+              const chunk=await probe.arrayBuffer();
+              console.log('NOAA_OER_MEDIA_PROBE='+JSON.stringify({url:u,status:probe.status,type:probe.headers.get('content-type'),length:chunk.byteLength,range:probe.headers.get('content-range')}));
+            }
+          }
+          for (const name of ['js/config.js','js/search/queryString.js','js/display/callapi.js','js/placeorder/fulfillorder.js']) {
+            const endpoint = new URL(name, pageResponse.url).href;
+            const sr = await fetch(endpoint);
+            const js = await sr.text();
+            console.log('NOAA_OER_CORE_SCRIPT=' + JSON.stringify({name,status:sr.status,content:js.slice(0,18000)}));
+          }
+          const scripts = [...page.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)].map(m=>new URL(m[1], pageResponse.url).href);
+          const interesting = page.split(/\r?\n/).filter(line=>/download|order|media|video|granule|rest api|api\/search/i.test(line)).slice(0,100);
+          console.log('NOAA_OER_SCRIPT_URLS=' + JSON.stringify(scripts));
+          console.log('NOAA_OER_RELEVANT_HTML_LINES=' + JSON.stringify(interesting));
+          for (const scriptUrl of scripts) {
+            const sr = await fetch(scriptUrl);
+            const js = await sr.text();
+            if (/download|order|media|video|granule|api\/search/i.test(js)) {
+              const hits = [...js.matchAll(/.{0,100}(?:download|order|media|video|granule|api\/search).{0,180}/gi)].slice(0,50).map(m=>m[0]);
+              console.log('NOAA_OER_SCRIPT_HITS=' + JSON.stringify({url:scriptUrl,status:sr.status,hits}));
+            }
+          }
+          NODE

@@ -1,0 +1,53 @@
+name: Open Images media source checks
+
+on:
+  push:
+    branches:
+      - fix/london-place-name-translation-qa
+    paths:
+      - "services/api/src/media/multi-media-source-provider.js"
+      - "services/api/src/media/universal-media-intelligence.js"
+      - "services/api/test/multi-media-source-provider.test.js"
+      - ".github/workflows/open-images-media-source-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  open-images-adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run Open Images adapter contract tests
+        working-directory: services/api
+        run: node --test test/multi-media-source-provider.test.js
+      - name: Live Open Images video search and rights check
+        working-directory: services/api
+        run: |
+          node --input-type=module <<'NODE'
+          import { createMultiMediaSourceProvider } from "./src/media/multi-media-source-provider.js";
+          const provider = createMultiMediaSourceProvider();
+          const result = await provider.searchAll({
+            query: "Den Haag",
+            mediaType: "video",
+            limit: 3,
+            providers: ["openImages"]
+          });
+          const status = result.providers.find(row => row.provider === "openImages");
+          if (!status || status.status !== "ok") {
+            throw new Error("OPEN_IMAGES_LIVE_SEARCH_FAILED_" + (status?.reason || status?.status || "NO_STATUS"));
+          }
+          for (const asset of result.results) {
+            if (!asset.downloadUrl || !asset.filePageUrl || !asset.licenseUrl ||
+                !asset.creator || !asset.attributionText ||
+                !/^(?:CC0|Public Domain Mark|CC BY(?:-SA)? [234]\\.0)$/.test(asset.licenseName)) {
+              throw new Error("OPEN_IMAGES_RIGHTS_OR_MEDIA_VALIDATION_FAILED");
+            }
+          }
+          console.log("OPEN_IMAGES_LIVE_SEARCH_OK reusable_video_candidates=" + result.results.length);
+          NODE

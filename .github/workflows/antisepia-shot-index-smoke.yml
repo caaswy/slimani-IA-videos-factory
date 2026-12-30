@@ -1,0 +1,30 @@
+name: Antisepia archival shot index checks
+
+on:
+  push:
+    branches:
+      - fix/london-place-name-translation-qa
+    paths:
+      - "services/api/src/media/multi-media-source-provider.js"
+      - "services/api/src/media/universal-media-intelligence.js"
+      - "services/api/test/multi-media-source-provider.test.js"
+      - ".github/workflows/antisepia-shot-index-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  antisepia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run Antisepia adapter tests
+        working-directory: services/api
+        run: node --test --test-name-pattern="Antisepia" test/multi-media-source-provider.test.js
+      - name: Explain optional live test
+        run: echo "Live Antisepia search requires a free personal API key stored as ANTISEPIA_API_KEY; unit tests ran without credentials."
