@@ -19,7 +19,7 @@ test("API exposes health and project creation/list endpoints", async () => {
     try {
       const page = await fetch(`${base}/`);
       assert.equal(page.status, 200);
-      assert.match(await page.text(), /Create a project/);
+      assert.match(await page.text(), /إنشاء مشروع فيديو/);
 
       const script = await fetch(`${base}/app.js`);
       assert.equal(script.status, 200);
@@ -50,7 +50,7 @@ test("API exposes health and project creation/list endpoints", async () => {
       const oversized = await fetch(`${base}/api/projects`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title: "x".repeat(17 * 1024) })
+        body: JSON.stringify({ title: "x".repeat(161 * 1024) })
       });
       assert.equal(oversized.status, 413);
 
@@ -64,11 +64,13 @@ test("API exposes health and project creation/list endpoints", async () => {
       const created = await fetch(`${base}/api/projects`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title: "Smoke test project" })
+        body: JSON.stringify({ title: "Smoke test project", productionConfig: { topic: "TXT test", sourceText: "sample", txtDialect: "ar-MA", voiceLanguage: "en", subtitles: false, autoPublish: false } })
       });
       assert.equal(created.status, 201);
       const payload = await created.json();
       assert.equal(payload.project.status, "created");
+      assert.equal(payload.project.productionConfig.topic, "TXT test");
+      assert.equal(payload.project.productionConfig.txtDialect, "ar-MA");
 
       const listed = await fetch(`${base}/api/projects`);
       const listPayload = await listed.json();
