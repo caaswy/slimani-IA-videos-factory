@@ -20,6 +20,19 @@ let accessToken = null;
 let userId = null;
 let uploadConfig = null;
 
+function statusLabel(status) {
+  const labels = {
+    queued: "في قائمة الانتظار",
+    processing: "قيد المعالجة",
+    preparing: "جارٍ التحضير",
+    completed: "مكتمل",
+    failed: "فشل",
+    pending: "قيد الانتظار",
+    cancelled: "ملغى"
+  };
+  return labels[String(status || "").toLowerCase()] || status || "غير معروف";
+}
+
 function element(tag, className, value) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -38,7 +51,7 @@ async function api(path, options = {}) {
     }
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || data.error || `Request failed (${response.status})`);
+  if (!response.ok) throw new Error(data.message || data.error || `فشل الطلب (${response.status})`);
   return data;
 }
 
@@ -50,7 +63,7 @@ async function getUploadConfig() {
 function setBusy(busy) {
   loginButton.disabled = busy;
   signupButton.disabled = busy;
-  loginButton.textContent = busy ? "Please wait…" : "Sign in";
+  loginButton.textContent = busy ? "يرجى الانتظار…" : "تسجيل الدخول";
 }
 
 function showSignedIn(user) {
@@ -58,54 +71,54 @@ function showSignedIn(user) {
   authForm.hidden = true;
   signedInPanel.hidden = false;
   workspace.hidden = false;
-  signedInAs.textContent = `Signed in as ${user.email || "your account"}`;
-  authStatus.textContent = "Your project list is private to this account.";
+  signedInAs.textContent = `تم تسجيل الدخول: ${user.email || "حسابك"}`;
+  authStatus.textContent = "قائمة مشاريعك خاصة بهذا الحساب.";
   passwordInput.value = "";
   loadProjects();
 }
 
-function showSignedOut(message = "Sign in to access your private projects.") {
+function showSignedOut(message = "سجّل الدخول للوصول إلى مشاريعك الخاصة.") {
   accessToken = null;
   userId = null;
   authForm.hidden = false;
   signedInPanel.hidden = true;
   workspace.hidden = true;
   authStatus.textContent = message;
-  projectList.replaceChildren(element("p", "muted", "Sign in to load your projects."));
+  projectList.replaceChildren(element("p", "muted", "سجّل الدخول لعرض مشاريعك."));
 }
 
 async function authenticate(mode) {
   const email = emailInput.value.trim();
   const password = passwordInput.value;
   if (!email || !password || password.length < 8) {
-    authStatus.textContent = "Enter a valid email address and a password of at least 8 characters.";
+    authStatus.textContent = "أدخل بريداً إلكترونياً صحيحاً وكلمة مرور من 8 أحرف على الأقل.";
     return;
   }
 
   setBusy(true);
-  authStatus.textContent = mode === "signup" ? "Creating your account…" : "Signing in…";
+  authStatus.textContent = mode === "signup" ? "جارٍ إنشاء حسابك…" : "جارٍ تسجيل الدخول…";
   try {
     const result = await api(mode === "signup" ? "/api/auth/signup" : "/api/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password })
     });
     if (!result.accessToken) {
-      authStatus.textContent = "Account request received. Check your email to confirm the address, then sign in.";
+      authStatus.textContent = "تم استلام طلب إنشاء الحساب. تحقق من بريدك لتأكيد العنوان، ثم سجّل الدخول.";
       return;
     }
     accessToken = result.accessToken;
     showSignedIn(result.user || { email });
   } catch (error) {
     authStatus.textContent = mode === "signup"
-      ? `Could not create account: ${error.message}`
-      : `Could not sign in: ${error.message}`;
+      ? `تعذّر إنشاء الحساب: ${error.message}`
+      : `تعذّر تسجيل الدخول: ${error.message}`;
   } finally {
     setBusy(false);
   }
 }
 
 async function uploadSourceVideo(project, file, status) {
-  if (!accessToken || !userId) throw new Error("Please sign in again.");
+  if (!accessToken || !userId) throw new Error("يرجى تسجيل الدخول مجدداً.");
   const config = await getUploadConfig();
   const extension = file.name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || "";
   const supportedTypes = {
@@ -116,17 +129,17 @@ async function uploadSourceVideo(project, file, status) {
   };
   const mimeType = supportedTypes[extension];
   if (!mimeType) {
-    throw new Error("Supported formats: MP4, WebM, MOV and 3GP.");
+    throw new Error("الصيغ المدعومة: MP4 وWebM وMOV و3GP.");
   }
   if (!file.size || file.size > config.maxSourceVideoBytes) {
-    throw new Error("The video must be smaller than 50 MB on the free storage plan.");
+    throw new Error("يجب ألا يتجاوز حجم الفيديو 50 ميغابايت ضمن مساحة التخزين المجانية.");
   }
 
   const objectName = `${crypto.randomUUID()}.${extension}`;
   const storagePath = `${userId}/${project.id}/${objectName}`;
   const objectUrl = `${config.supabaseUrl}/storage/v1/object/${config.sourceVideoBucket}/${storagePath.split("/").map(encodeURIComponent).join("/")}`;
 
-  status.textContent = "Uploading video securely to private storage…";
+  status.textContent = "جارٍ رفع الفيديو بأمان إلى التخزين الخاص…";
   const uploaded = await fetch(objectUrl, {
     method: "POST",
     headers: {
@@ -142,19 +155,19 @@ async function uploadSourceVideo(project, file, status) {
     throw new Error(failure.message || failure.error || `Storage upload failed (${uploaded.status}).`);
   }
 
-  status.textContent = "Upload complete. Saving video details…";
+  status.textContent = "اكتمل الرفع. جارٍ حفظ بيانات الفيديو…";
   const result = await api(`/api/projects/${project.id}/source-video`, {
     method: "POST",
     body: JSON.stringify({ storagePath, fileName: file.name, mimeType, sizeBytes: file.size })
   });
-  status.textContent = "Video uploaded and linked to this project. It is stored as analysis input only.";
+  status.textContent = "تم رفع الفيديو وربطه بالمشروع. سيُستخدم مدخلاً للتحليل فقط.";
   return result.sourceVideo;
 }
 
 function renderProjects(projects) {
   projectList.replaceChildren();
   if (!projects.length) {
-    projectList.append(element("p", "muted", "No projects yet. Create your first project above."));
+    projectList.append(element("p", "muted", "لا توجد مشاريع بعد. أنشئ مشروعك الأول من الأعلى."));
     return;
   }
 
@@ -162,74 +175,74 @@ function renderProjects(projects) {
     const card = element("article", "project-card");
     const heading = element("div", "project-card-heading");
     heading.append(element("h3", "", project.title));
-    heading.append(element("span", "status-tag", project.status));
-    const deleteProjectButton = element("button", "danger-button", "Delete project");
+    heading.append(element("span", "status-tag", statusLabel(project.status)));
+    const deleteProjectButton = element("button", "danger-button", "حذف المشروع");
     deleteProjectButton.type = "button";
-    deleteProjectButton.setAttribute("aria-label", `Permanently delete project ${project.title} and all its files`);
+    deleteProjectButton.setAttribute("aria-label", `حذف المشروع ${project.title} وجميع ملفاته نهائياً`);
     deleteProjectButton.addEventListener("click", async () => {
-      const confirmed = window.confirm(`Permanently delete "${project.title}" and ALL associated cloud files, plans, jobs, generated MP4s and source videos? This cannot be undone.`);
+      const confirmed = window.confirm(`هل تريد حذف "${project.title}" نهائياً مع جميع ملفاته وخططه ومهامه وفيديوهاته الناتجة والمرجعية من السحابة؟ لا يمكن التراجع عن هذا الإجراء.`);
       if (!confirmed) return;
       deleteProjectButton.disabled = true;
-      deleteProjectButton.textContent = "Deleting…";
+      deleteProjectButton.textContent = "جارٍ الحذف…";
       try {
         await api(`/api/projects/${project.id}`, { method: "DELETE" });
         await loadProjects();
       } catch (error) {
         deleteProjectButton.disabled = false;
-        deleteProjectButton.textContent = "Delete project";
-        uploadStatus.textContent = `Project deletion failed: ${error.message}. No project record was intentionally removed before cloud cleanup completed.`;
+        deleteProjectButton.textContent = "حذف المشروع";
+        uploadStatus.textContent = `تعذّر حذف المشروع: ${error.message}. لم يُحذف سجل المشروع عمداً قبل اكتمال تنظيف ملفات السحابة.`;
         uploadStatus.classList.add("error");
       }
     });
     heading.append(deleteProjectButton);
     const meta = element("p", "project-meta",
-      `${Math.round(project.durationSeconds / 60 * 10) / 10} min · English narration · Created ${new Date(project.createdAt).toLocaleString()}`);
-    const note = element("p", "project-note", "The original video is used only to understand its topic. It will not be used as footage in the final video.");
-    const uploadLabel = element("label", "upload-label", "Choose source video (MP4, WebM, MOV or 3GP · max 50 MB)");
+      `${Math.round(project.durationSeconds / 60 * 10) / 10} دقيقة · تعليق صوتي إنجليزي · تاريخ الإنشاء ${new Date(project.createdAt).toLocaleString("ar")}`);
+    const note = element("p", "project-note", "يُستخدم الفيديو المرجعي لفهم موضوعه فقط، ولن تُستخدم لقطاته في الفيديو النهائي.");
+    const uploadLabel = element("label", "upload-label", "اختر الفيديو المرجعي (MP4 أو WebM أو MOV أو 3GP · بحد أقصى 50 ميغابايت)");
     const fileInput = element("input", "source-video-input");
     fileInput.type = "file";
     fileInput.accept = "video/mp4,video/webm,video/quicktime,video/3gpp,.mp4,.webm,.mov,.3gp";
-    fileInput.setAttribute("aria-label", `Choose source video for ${project.title}`);
-    const uploadButton = element("button", "secondary upload-button", "Upload source video");
+    fileInput.setAttribute("aria-label", `اختر الفيديو المرجعي للمشروع ${project.title}`);
+    const uploadButton = element("button", "secondary upload-button", "رفع الفيديو المرجعي");
     uploadButton.type = "button";
     uploadButton.disabled = true;
-    const uploadStatus = element("p", "status upload-status", "Step 1: choose your reference video, then upload it.");
+    const uploadStatus = element("p", "status upload-status", "الخطوة 1: اختر الفيديو المرجعي ثم ارفعه.");
     const sourcePanel = element("section", "source-panel");
     sourcePanel.setAttribute("aria-label", "Step 1: Upload source video");
-    sourcePanel.append(element("span", "eyebrow", "START HERE"), element("h4", "", "1. Upload your source video"),
-      element("p", "source-help", "Choose a video file. We use it to understand the topic and scene sequence only; it will not be used in your final video."));
-    const deleteButton = element("button", "secondary upload-button", "Delete source video");
+    sourcePanel.append(element("span", "eyebrow", "ابدأ من هنا"), element("h4", "", "1. ارفع الفيديو المرجعي"),
+      element("p", "source-help", "اختر ملف فيديو. سنستخدمه لفهم الموضوع وتسلسل المشاهد فقط، ولن نستخدمه ضمن الفيديو النهائي."));
+    const deleteButton = element("button", "secondary upload-button", "حذف الفيديو المرجعي");
     deleteButton.type = "button";
     deleteButton.hidden = true;
-    const analysisButton = element("button", "secondary upload-button", "Analyse original video");
+    const analysisButton = element("button", "secondary upload-button", "تحليل الفيديو المرجعي");
     analysisButton.type = "button";
     analysisButton.hidden = true;
-    const analysisStatus = element("p", "status", "Upload a source video before starting analysis.");
-    const analysisRunLink = element("a", "secondary upload-button", "Run free analysis worker in GitHub Actions");
+    const analysisStatus = element("p", "status", "ارفع فيديو مرجعياً قبل بدء التحليل.");
+    const analysisRunLink = element("a", "secondary upload-button", "تشغيل أداة التحليل المجانية عبر GitHub Actions");
     analysisRunLink.href = "https://github.com/caaswy/slimani-IA-videos-factory/actions/workflows/run-free-video-worker.yml";
     analysisRunLink.target = "_blank";
     analysisRunLink.rel = "noopener noreferrer";
     analysisRunLink.hidden = true;
-    const analysisRefreshButton = element("button", "secondary upload-button", "Refresh analysis status");
+    const analysisRefreshButton = element("button", "secondary upload-button", "تحديث حالة التحليل");
     analysisRefreshButton.type = "button";
     analysisRefreshButton.hidden = true;
     analysisRefreshButton.addEventListener("click", async () => {
       analysisRefreshButton.disabled = true;
       try { await refreshAnalysis(); }
-      catch (error) { analysisStatus.textContent = "Could not refresh analysis: " + error.message; }
+      catch (error) { analysisStatus.textContent = "تعذّر تحديث حالة التحليل: " + error.message; }
       finally { analysisRefreshButton.disabled = false; }
     });
     const analysisOutput = element("div", "plan-preview");
-    const translationButton = element("button", "secondary upload-button", "Translate Arabic transcript to English");
+    const translationButton = element("button", "secondary upload-button", "ترجمة النص العربي إلى الإنجليزية");
     translationButton.type = "button";
     translationButton.hidden = true;
-    const translationStatus = element("p", "status", "Translation will be available after Arabic speech analysis is complete.");
-    const translationRunLink = element("a", "secondary upload-button", "Run free translation worker in GitHub Actions");
+    const translationStatus = element("p", "status", "ستتوفر الترجمة بعد اكتمال تحليل الكلام العربي.");
+    const translationRunLink = element("a", "secondary upload-button", "تشغيل أداة الترجمة المجانية عبر GitHub Actions");
     translationRunLink.href = "https://github.com/caaswy/slimani-IA-videos-factory/actions/workflows/run-free-video-worker.yml";
     translationRunLink.target = "_blank";
     translationRunLink.rel = "noopener noreferrer";
     translationRunLink.hidden = true;
-    const translationRefreshButton = element("button", "secondary upload-button", "Refresh translation status");
+    const translationRefreshButton = element("button", "secondary upload-button", "تحديث حالة الترجمة");
     translationRefreshButton.type = "button";
     translationRefreshButton.hidden = true;
     const translationOutput = element("div", "plan-preview");
@@ -237,50 +250,50 @@ function renderProjects(projects) {
       const result = await api(`/api/projects/${project.id}/source-video/translation`);
       const translation = result.translation;
       if (!translation) return;
-      translationStatus.textContent = `Translation: ${translation.status}${translation.errorCode ? " · " + translation.errorCode : ""}`;
+      translationStatus.textContent = `حالة الترجمة: ${statusLabel(translation.status)}${translation.errorCode ? " · " + translation.errorCode : ""}`;
       if (translation.status === "queued" || translation.status === "processing") {
         translationRunLink.hidden = false;
         translationRefreshButton.hidden = false;
         translationButton.hidden = true;
-        updateStage("translation", "English translation " + translation.status, false, "In progress");
+        updateStage("translation", "الترجمة الإنجليزية: " + statusLabel(translation.status), false, "قيد التنفيذ");
       }
       if (translation.status === "failed") {
         translationButton.disabled = false;
         translationButton.hidden = false;
         translationRunLink.hidden = true;
         translationRefreshButton.hidden = true;
-        updateStage("translation", "Translation failed — retry available", true, "Retry translation", () => translationButton.click());
+        updateStage("translation", "فشلت الترجمة — يمكنك إعادة المحاولة", true, "إعادة الترجمة", () => translationButton.click());
       }
       if (translation.status === "completed") {
         translationButton.hidden = true;
         translationRunLink.hidden = true;
         translationRefreshButton.hidden = true;
-        updateStage("translation", "Arabic transcript translated into English", false, "Completed");
-        translationOutput.replaceChildren(element("h4", "", "English translation"));
+        updateStage("translation", "تمت ترجمة النص العربي إلى الإنجليزية", false, "مكتمل");
+        translationOutput.replaceChildren(element("h4", "", "الترجمة الإنجليزية"));
         translationOutput.append(element("p", "plan-narration", translation.translatedText || ""));
-        translationStatus.textContent = "English translation is ready. You can now create the source-grounded storyboard.";
+        translationStatus.textContent = "أصبحت الترجمة الإنجليزية جاهزة. يمكنك الآن إنشاء مخطط مشاهد يستند إلى الفيديو المرجعي.";
         planButton.disabled = false;
-        planButton.textContent = "Create scene-by-scene storyboard";
+        planButton.textContent = "إنشاء مخطط تفصيلي للمشاهد";
       }
     };
     translationRefreshButton.addEventListener("click", async () => {
       translationRefreshButton.disabled = true;
       try { await refreshTranslation(); }
-      catch (error) { translationStatus.textContent = "Could not refresh translation: " + error.message; }
+      catch (error) { translationStatus.textContent = "تعذّر تحديث حالة الترجمة: " + error.message; }
       finally { translationRefreshButton.disabled = false; }
     });
     translationButton.addEventListener("click", async () => {
       translationButton.disabled = true;
-      translationStatus.textContent = "Queueing Arabic-to-English translation…";
+      translationStatus.textContent = "جارٍ إرسال طلب الترجمة من العربية إلى الإنجليزية…";
       try {
         const result = await api(`/api/projects/${project.id}/source-video/translation`, { method: "POST" });
-        translationStatus.textContent = `Translation request ${result.translation.id} queued. Open the free worker below.`;
+        translationStatus.textContent = `تم وضع طلب الترجمة ${result.translation.id} في قائمة الانتظار. افتح أداة التنفيذ المجانية أدناه.`;
         translationButton.hidden = true;
         translationRunLink.hidden = false;
         translationRefreshButton.hidden = false;
-        updateStage("translation", "Translation queued", false, "In progress");
+        updateStage("translation", "الترجمة في قائمة الانتظار", false, "قيد التنفيذ");
       } catch (error) {
-        translationStatus.textContent = "Could not queue translation: " + error.message;
+        translationStatus.textContent = "تعذّر إرسال طلب الترجمة: " + error.message;
         translationButton.disabled = false;
       }
     });
@@ -288,39 +301,39 @@ function renderProjects(projects) {
       const result = await api(`/api/projects/${project.id}/source-video/analysis`);
       const analysis = result.analysis;
       if (!analysis) return;
-      analysisStatus.textContent = `Source analysis: ${analysis.status}${analysis.errorCode ? " · " + analysis.errorCode : ""}`;
+      analysisStatus.textContent = `حالة تحليل المصدر: ${statusLabel(analysis.status)}${analysis.errorCode ? " · " + analysis.errorCode : ""}`;
       if (analysis.status === "queued" || analysis.status === "processing") { analysisRunLink.hidden = false; analysisRefreshButton.hidden = false; analysisButton.hidden = true; }
       if (analysis.status === "failed") { analysisButton.hidden = true; analysisRefreshButton.hidden = true; analysisRunLink.hidden = true; }
-      if (analysis.status === "queued" || analysis.status === "processing") { updateStage("analysis", "Analysis " + analysis.status, false, "In progress"); }
-      if (analysis.status === "failed") { updateStage("analysis", "Analysis failed — retry available", true, "Retry analysis", () => analysisButton.click()); }
+      if (analysis.status === "queued" || analysis.status === "processing") { updateStage("analysis", "التحليل: " + statusLabel(analysis.status), false, "قيد التنفيذ"); }
+      if (analysis.status === "failed") { updateStage("analysis", "فشل التحليل — يمكنك إعادة المحاولة", true, "إعادة التحليل", () => analysisButton.click()); }
       if (analysis.status === "completed") {
-        updateStage("analysis", "Analysis completed successfully", false, "Completed");
+        updateStage("analysis", "اكتمل التحليل بنجاح", false, "مكتمل");
         const detectedLanguage = (analysis.detectedLanguage || "").toLowerCase();
         if (detectedLanguage.startsWith("ar")) {
-          updateStage("translation", "Arabic transcript ready to translate", true, "Translate to English", () => translationButton.click());
+          updateStage("translation", "النص العربي جاهز للترجمة", true, "ترجمة إلى الإنجليزية", () => translationButton.click());
           translationButton.hidden = false;
-          refreshTranslation().catch(error => { translationStatus.textContent = "Could not load translation status: " + error.message; });
+          refreshTranslation().catch(error => { translationStatus.textContent = "تعذّر تحميل حالة الترجمة: " + error.message; });
         } else {
-          updateStage("translation", "Detected language is not Arabic (" + (analysis.detectedLanguage || "unknown") + ")", false, "Not applicable");
+          updateStage("translation", "اللغة المكتشفة ليست العربية (" + (analysis.detectedLanguage || "غير معروفة") + ")", false, "غير مطلوب");
           translationButton.hidden = true;
-          translationStatus.textContent = "This stage currently accepts Arabic speech transcripts only.";
+          translationStatus.textContent = "تقبل هذه المرحلة حالياً النصوص المستخرجة من الكلام العربي فقط.";
         }
         analysisRunLink.hidden = true;
         analysisRefreshButton.hidden = true;
         analysisButton.hidden = true;
-        analysisOutput.replaceChildren(element("h4", "", "Detected speech transcript"));
+        analysisOutput.replaceChildren(element("h4", "", "النص المستخرج من الكلام"));
         analysisOutput.append(element("p", "plan-narration", analysis.transcript || ""));
-        analysisOutput.append(element("h4", "", "What appears in the video"));
+        analysisOutput.append(element("h4", "", "وصف ما يظهر في الفيديو"));
         analysisOutput.append(element("p", "", analysis.visualSummary || ""));
         for (const frame of analysis.frames || []) {
           const sceneNumber = frame.sceneIndex || (analysis.frames.indexOf(frame) + 1);
           analysisOutput.append(element("p", "muted",
-            `Reference scene ${sceneNumber} · ${frame.timestampSeconds}s: ${frame.caption}. New scene must keep the same subject, action and setting, while using newly generated visuals.`));
+            `المشهد المرجعي ${sceneNumber} · ${frame.timestampSeconds} ثانية: ${frame.caption}. يجب أن يحافظ المشهد الجديد على الموضوع والفعل والمكان نفسيهما مع استخدام صور جديدة.`));
         }
-        planStatus.textContent = "Speech and visual analysis are ready. The scene references can now be turned into a grounded storyboard.";
+        planStatus.textContent = "اكتمل تحليل الكلام والصورة. يمكن الآن تحويل مراجع المشاهد إلى مخطط مشاهد مترابط.";
         if (detectedLanguage.startsWith("en")) {
           planButton.disabled = false;
-          planButton.textContent = "Create scene-by-scene storyboard";
+          planButton.textContent = "إنشاء مخطط تفصيلي للمشاهد";
         } else if (!detectedLanguage.startsWith("ar")) {
           planButton.disabled = true;
           planStatus.textContent += " English speech or Arabic speech with completed English translation is required for this stage.";
@@ -331,39 +344,39 @@ function renderProjects(projects) {
       const sourceVideoId = analysisButton.dataset.sourceVideoId;
       if (!sourceVideoId) return;
       analysisButton.disabled = true;
-      analysisStatus.textContent = "Queueing speech and scene-by-scene visual analysis…";
+      analysisStatus.textContent = "جارٍ إرسال طلب تحليل الكلام والمشاهد واحداً تلو الآخر…";
       try {
         const result = await api(`/api/projects/${project.id}/source-video/analysis`, {
           method: "POST", body: JSON.stringify({ sourceVideoId })
         });
-        analysisStatus.textContent = `Analysis request ${result.analysis.id} queued. Open the worker workflow below.`;
+        analysisStatus.textContent = `تم وضع طلب التحليل ${result.analysis.id} في قائمة الانتظار. افتح أداة التنفيذ أدناه.`;
         analysisRunLink.hidden = false;
       } catch (error) {
-        analysisStatus.textContent = `Could not queue analysis: ${error.message}`;
+        analysisStatus.textContent = `تعذّر إرسال طلب التحليل: ${error.message}`;
       } finally { analysisButton.disabled = false; }
     });
 
     deleteButton.addEventListener("click", async () => {
       const sourceVideoId = deleteButton.dataset.sourceVideoId;
-      if (!sourceVideoId || !window.confirm("Delete the original source video from cloud storage? This cannot be undone.")) return;
+      if (!sourceVideoId || !window.confirm("هل تريد حذف الفيديو المرجعي الأصلي من التخزين السحابي؟ لا يمكن التراجع عن ذلك.")) return;
       deleteButton.disabled = true;
       uploadStatus.classList.remove("error");
-      uploadStatus.textContent = "Deleting original video from cloud storage…";
+      uploadStatus.textContent = "جارٍ حذف الفيديو المرجعي من التخزين السحابي…";
       try {
         await api(`/api/projects/${project.id}/source-video/${sourceVideoId}`, { method: "DELETE" });
         deleteButton.hidden = true;
         deleteButton.dataset.sourceVideoId = "";
-        uploadStatus.textContent = "Original source video deleted from cloud storage. Your project remains.";
+        uploadStatus.textContent = "تم حذف الفيديو المرجعي من التخزين السحابي. سيبقى مشروعك محفوظاً.";
         fileInput.value = "";
         uploadButton.disabled = true;
       } catch (error) {
-        uploadStatus.textContent = `Could not delete source video: ${error.message}`;
+        uploadStatus.textContent = `تعذّر حذف الفيديو المرجعي: ${error.message}`;
         uploadStatus.classList.add("error");
       } finally { deleteButton.disabled = false; }
     });
     fileInput.addEventListener("change", () => {
       uploadButton.disabled = !fileInput.files?.[0];
-      uploadStatus.textContent = fileInput.files?.[0]?.name || "Select a video to enable upload.";
+      uploadStatus.textContent = fileInput.files?.[0]?.name || "اختر فيديو لتفعيل زر الرفع.";
     });
     uploadButton.addEventListener("click", async () => {
       const file = fileInput.files?.[0];
@@ -372,21 +385,21 @@ function renderProjects(projects) {
       fileInput.disabled = true;
       try {
         const sourceVideo = await uploadSourceVideo(project, file, uploadStatus);
-        if (sourceVideo?.id) { deleteButton.dataset.sourceVideoId = sourceVideo.id; deleteButton.hidden = false; analysisButton.dataset.sourceVideoId = sourceVideo.id; analysisButton.hidden = true; updateStage("analysis", "Ready to analyse", true, "Analyse video", () => analysisButton.click()); }
+        if (sourceVideo?.id) { deleteButton.dataset.sourceVideoId = sourceVideo.id; deleteButton.hidden = false; analysisButton.dataset.sourceVideoId = sourceVideo.id; analysisButton.hidden = true; updateStage("analysis", "جاهز للتحليل", true, "تحليل الفيديو", () => analysisButton.click()); }
       } catch (error) {
-        uploadStatus.textContent = `Upload failed: ${error.message}`;
+        uploadStatus.textContent = `فشل رفع الفيديو: ${error.message}`;
         uploadStatus.classList.add("error");
       } finally {
         fileInput.disabled = false;
         uploadButton.disabled = !fileInput.files?.[0];
       }
     });
-    const planButton = element("button", "secondary upload-button", "Create scene-by-scene storyboard");
+    const planButton = element("button", "secondary upload-button", "إنشاء مخطط تفصيلي للمشاهد");
     planButton.type = "button";
     planButton.disabled = true;
-    const planStatus = element("p", "status", "Complete source analysis first. Arabic speech also needs a completed English translation.");
+    const planStatus = element("p", "status", "أكمل تحليل الفيديو أولاً. وإذا كان الكلام عربياً، فيجب إكمال ترجمته إلى الإنجليزية أيضاً.");
     const planOutput = element("div", "plan-preview");
-    const approvePlanButton = element("button", "primary upload-button", "Approve this production plan");
+    const approvePlanButton = element("button", "primary upload-button", "اعتماد خطة الإنتاج");
     approvePlanButton.type = "button";
     approvePlanButton.hidden = true;
     approvePlanButton.disabled = true;
@@ -394,38 +407,38 @@ function renderProjects(projects) {
       const planId = approvePlanButton.dataset.planId;
       if (!planId || !window.confirm("Approve this script and scene plan for the next production stage?")) return;
       approvePlanButton.disabled = true;
-      planStatus.textContent = "Saving your approval…";
+      planStatus.textContent = "جارٍ حفظ موافقتك…";
       try {
         await api(`/api/projects/${project.id}/plan/${planId}/approve`, { method: "POST" });
-        approvePlanButton.textContent = "Plan approved";
+        approvePlanButton.textContent = "تم اعتماد الخطة";
         approvePlanButton.hidden = false;
-        planStatus.textContent = "Your plan is approved. The free production worker can generate original scene images, create English narration audio and render the MP4. No paid provider is enabled.";
-        updateStage("approval", "Script approved", false, "Approved");
-        updateStage("production", "Approved script is ready", true, "Start production", () => queueProductionButton.click());
+        planStatus.textContent = "تم اعتماد خطتك. يمكن لأداة الإنتاج المجانية إنشاء صور أصلية للمشاهد والتعليق الصوتي الإنجليزي وإخراج MP4. لم يتم تفعيل أي خدمة مدفوعة.";
+        updateStage("approval", "تم اعتماد النص", false, "معتمد");
+        updateStage("production", "النص المعتمد جاهز", true, "بدء الإنتاج", () => queueProductionButton.click());
         queueProductionButton.dataset.planId = planId;
         queueProductionButton.disabled = false;
         queueProductionButton.hidden = false;
-        jobStatus.textContent = "Your approved plan is ready to be queued.";
+        jobStatus.textContent = "أصبحت خطتك المعتمدة جاهزة للإرسال إلى قائمة الإنتاج.";
       } catch (error) {
-        planStatus.textContent = `Could not save approval: ${error.message}`;
+        planStatus.textContent = `تعذّر حفظ الموافقة: ${error.message}`;
         approvePlanButton.disabled = false;
       }
     });
-    const queueProductionButton = element("button", "primary upload-button", "Start production");
+    const queueProductionButton = element("button", "primary upload-button", "بدء الإنتاج");
     queueProductionButton.type = "button";
     queueProductionButton.hidden = true;
     queueProductionButton.disabled = true;
     const jobStatus = element("p", "status", "");
-    const productionRunLink = element("a", "secondary upload-button", "Run free production worker in GitHub Actions");
+    const productionRunLink = element("a", "secondary upload-button", "تشغيل أداة الإنتاج المجانية عبر GitHub Actions");
     productionRunLink.href = "https://github.com/caaswy/slimani-IA-videos-factory/actions/workflows/run-free-video-worker.yml";
     productionRunLink.target = "_blank";
     productionRunLink.rel = "noopener noreferrer";
     productionRunLink.hidden = true;
-    const productionRefreshButton = element("button", "secondary upload-button", "Refresh production status");
+    const productionRefreshButton = element("button", "secondary upload-button", "تحديث حالة الإنتاج");
     productionRefreshButton.type = "button";
     productionRefreshButton.hidden = true;
     const stagePanel = element("section", "stage-panel");
-    stagePanel.append(element("h4", "", "What happens next"));
+    stagePanel.append(element("h4", "", "الخطوات التالية"));
     const stageList = element("ol", "stage-list");
     const stageRows = {};
     const addStage = (key, label, detail, action, disabled = true) => {
@@ -441,12 +454,12 @@ function renderProjects(projects) {
       stageList.append(row);
       stageRows[key] = { state, button };
     };
-    addStage("analysis", "2. Analyse the source video", "Available after upload", "Analyse video");
-    addStage("translation", "3. Translate Arabic speech", "Only when Arabic speech is detected", "Translate");
-    addStage("script", "4. Create script and scene plan", "Requires completed analysis", "Create storyboard");
-    addStage("approval", "5. Review and approve the plan", "Requires a generated script", "Review plan");
-    addStage("production", "6. Generate original scenes and video", "Requires approved storyboard", "Start production");
-    addStage("watch", "7. Watch and download your MP4", "Waiting for finished video", "Watch video");
+    addStage("analysis", "2. تحليل الفيديو المرجعي", "متاح بعد رفع الفيديو", "تحليل الفيديو");
+    addStage("translation", "3. ترجمة الكلام العربي", "عند اكتشاف كلام باللغة العربية فقط", "Translate");
+    addStage("script", "4. إعداد النص ومخطط المشاهد", "يتطلب اكتمال التحليل", "إنشاء مخطط المشاهد");
+    addStage("approval", "5. مراجعة الخطة واعتمادها", "يتطلب إنشاء النص", "مراجعة الخطة");
+    addStage("production", "6. إنشاء المشاهد والفيديو الأصلي", "يتطلب اعتماد مخطط المشاهد", "بدء الإنتاج");
+    addStage("watch", "7. مشاهدة وتنزيل فيديو MP4", "بانتظار الفيديو النهائي", "مشاهدة الفيديو");
     stagePanel.append(stageList);
     const updateStage = (key, detail, enabled, action, handler) => {
       const item = stageRows[key];
@@ -461,39 +474,39 @@ function renderProjects(projects) {
     outputVideo.controls = true;
     outputVideo.playsInline = true;
     outputVideo.preload = "metadata";
-    const downloadOutput = element("a", "secondary upload-button", "Download finished MP4");
-    downloadOutput.textContent = "Download finished MP4";
+    const downloadOutput = element("a", "secondary upload-button", "تنزيل الفيديو النهائي MP4");
+    downloadOutput.textContent = "تنزيل الفيديو النهائي MP4";
     downloadOutput.setAttribute("download", `${project.title.replace(/[^a-z0-9-_]+/gi, "-").slice(0, 60) || "slimani-video"}.mp4`);
     outputPanel.append(outputVideo, downloadOutput);
-    updateStage("analysis", "Waiting for source video upload", false, "Analyse video");
-    updateStage("translation", "Ready after Arabic speech analysis", false, "Waiting");
-    updateStage("script", "Waiting for completed speech and visual analysis", false, "Waiting");
-    updateStage("approval", "Waiting for script", false, "Review script");
-    updateStage("production", "Waiting for approved storyboard", false, "Start production");
-    updateStage("watch", "Waiting for rendered MP4", false, "Watch video");
+    updateStage("analysis", "بانتظار رفع الفيديو المرجعي", false, "تحليل الفيديو");
+    updateStage("translation", "يصبح متاحاً بعد تحليل الكلام العربي", false, "بانتظار المرحلة السابقة");
+    updateStage("script", "بانتظار اكتمال تحليل الكلام والصورة", false, "بانتظار المرحلة السابقة");
+    updateStage("approval", "بانتظار النص", false, "مراجعة النص");
+    updateStage("production", "بانتظار اعتماد مخطط المشاهد", false, "بدء الإنتاج");
+    updateStage("watch", "بانتظار إخراج ملف MP4", false, "مشاهدة الفيديو");
 
     productionRefreshButton.addEventListener("click", async () => {
       productionRefreshButton.disabled = true;
       try { await loadJobs(); }
-      catch (error) { jobStatus.textContent = "Could not refresh production status: " + error.message; }
+      catch (error) { jobStatus.textContent = "تعذّر تحديث حالة الإنتاج: " + error.message; }
       finally { productionRefreshButton.disabled = false; }
     });
     queueProductionButton.addEventListener("click", async () => {
       const planId = queueProductionButton.dataset.planId;
       if (!planId || !window.confirm("Queue this approved plan for production?")) return;
       queueProductionButton.disabled = true;
-      jobStatus.textContent = "Adding production job to the queue…";
+      jobStatus.textContent = "جارٍ إضافة مهمة الإنتاج إلى قائمة الانتظار…";
       try {
         const result = await api(`/api/projects/${project.id}/production-jobs`, {
           method: "POST", body: JSON.stringify({ planId })
         });
-        jobStatus.textContent = "Production job queued. Open the free worker below, choose the production task and press Run workflow.";
+        jobStatus.textContent = "أُضيفت مهمة الإنتاج إلى قائمة الانتظار. افتح أداة التنفيذ المجانية أدناه، واختر مهمة الإنتاج ثم اضغط تشغيل سير العمل.";
         productionRunLink.hidden = false;
         productionRefreshButton.hidden = false;
-        queueProductionButton.textContent = "Production queued";
-        updateStage("production", "Queued — waiting for the free worker", true, "Open production worker", () => productionRunLink.click());
+        queueProductionButton.textContent = "تم إدراج الإنتاج";
+        updateStage("production", "في قائمة الانتظار — بانتظار أداة التنفيذ المجانية", true, "فتح أداة الإنتاج", () => productionRunLink.click());
       } catch (error) {
-        jobStatus.textContent = `Could not queue production: ${error.message}`;
+        jobStatus.textContent = `تعذّر إرسال مهمة الإنتاج: ${error.message}`;
         queueProductionButton.disabled = false;
       }
     });
@@ -502,23 +515,23 @@ function renderProjects(projects) {
         const data = await api(`/api/projects/${project.id}/production-jobs`);
         const job = data.jobs?.[0];
         if (job) {
-          jobStatus.textContent = `Latest production job: ${job.status} · ${job.progress}% · ${job.currentStep}`;
+          jobStatus.textContent = `آخر مهمة إنتاج: ${statusLabel(job.status)} · ${job.progress}% · ${job.currentStep || ""}`;
           if (job.status === "queued") {
-            queueProductionButton.textContent = "Production queued";
+            queueProductionButton.textContent = "تم إدراج الإنتاج";
             productionRunLink.hidden = false;
             productionRefreshButton.hidden = false;
-            updateStage("production", "Queued — run the free worker", true, "Open production worker", () => productionRunLink.click());
+            updateStage("production", "في قائمة الانتظار — شغّل الأداة المجانية", true, "فتح أداة الإنتاج", () => productionRunLink.click());
           }
           if (job.status === "preparing") {
             productionRunLink.hidden = true;
             productionRefreshButton.hidden = false;
-            updateStage("production", `Generating scenes and video · ${job.progress}%`, false, "In progress");
+            updateStage("production", `جارٍ إنشاء المشاهد والفيديو · ${job.progress}%`, false, "قيد التنفيذ");
           }
           if (job.status === "completed" && job.outputUrl) {
             productionRunLink.hidden = true;
             productionRefreshButton.hidden = true;
-            updateStage("production", "Video rendered successfully", false, "Completed");
-            updateStage("watch", "MP4 is ready", true, "Watch video", () => outputPanel.scrollIntoView({ behavior: "smooth", block: "center" }));
+            updateStage("production", "اكتمل إخراج الفيديو بنجاح", false, "مكتمل");
+            updateStage("watch", "ملف MP4 جاهز", true, "مشاهدة الفيديو", () => outputPanel.scrollIntoView({ behavior: "smooth", block: "center" }));
             outputVideo.src = job.outputUrl;
             downloadOutput.href = job.outputUrl;
             outputPanel.hidden = false;
@@ -527,7 +540,7 @@ function renderProjects(projects) {
             if (job.status === "failed") {
               productionRunLink.hidden = true;
               productionRefreshButton.hidden = false;
-              updateStage("production", "Production failed: " + (job.errorCode || "worker error"), false, "Failed");
+              updateStage("production", "فشل الإنتاج: " + (job.errorCode || "خطأ في أداة التنفيذ"), false, "فشل");
             }
             outputVideo.removeAttribute("src");
             outputVideo.load();
@@ -536,37 +549,37 @@ function renderProjects(projects) {
         }
       } catch (error) {
         if (error.message !== "INVALID_OR_EXPIRED_TOKEN" && error.message !== "AUTHENTICATION_REQUIRED") {
-          jobStatus.textContent = `Could not load production status: ${error.message}`;
+          jobStatus.textContent = `تعذّر تحميل حالة الإنتاج: ${error.message}`;
         }
       }
     };
     planButton.addEventListener("click", async () => {
       planButton.disabled = true;
-      planStatus.textContent = "Preparing your draft plan…";
+      planStatus.textContent = "جارٍ إعداد مسودة الخطة…";
       planOutput.replaceChildren();
       try {
         const result = await api(`/api/projects/${project.id}/plan`, { method: "POST" });
         const plan = result.plan;
-        updateStage("script", "Draft script is ready for review", false, "Draft ready");
-        updateStage("approval", "Review the draft and approve it", true, "Approve script", () => approvePlanButton.click());
+        updateStage("script", "مسودة النص جاهزة للمراجعة", false, "المسودة جاهزة");
+        updateStage("approval", "راجع المسودة واعتمدها", true, "اعتماد النص", () => approvePlanButton.click());
         approvePlanButton.dataset.planId = plan.id;
-        approvePlanButton.textContent = "Approve this production plan";
+        approvePlanButton.textContent = "اعتماد خطة الإنتاج";
         approvePlanButton.disabled = false;
         approvePlanButton.hidden = false;
         planStatus.textContent = result.notice || plan.notice;
         if (plan.generationMode) planStatus.textContent += " This stage uses the source transcript and visual captions; it does not generate images or video yet.";
-        planOutput.append(element("h4", "", "English narration draft"));
+        planOutput.append(element("h4", "", "مسودة التعليق الصوتي الإنجليزي"));
         planOutput.append(element("p", "plan-narration", plan.narration));
-        planOutput.append(element("h4", "", "Original scene outline"));
+        planOutput.append(element("h4", "", "مخطط المشاهد الأصلية"));
         for (const scene of plan.scenes) {
           const sceneCard = element("section", "plan-scene");
-          sceneCard.append(element("strong", "", `Scene ${scene.number}: ${scene.title} (${scene.startSeconds}–${scene.endSeconds}s)`));
+          sceneCard.append(element("strong", "", `المشهد ${scene.number}: ${scene.title} (${scene.startSeconds}–${scene.endSeconds} ثانية)`));
           sceneCard.append(element("p", "", scene.narrationPurpose));
           sceneCard.append(element("p", "muted", scene.visualPrompt));
           planOutput.append(sceneCard);
         }
       } catch (error) {
-        planStatus.textContent = `Could not create a draft plan: ${error.message}`;
+        planStatus.textContent = `تعذّر إنشاء مسودة الخطة: ${error.message}`;
       } finally {
         planButton.disabled = false;
       }
@@ -582,13 +595,13 @@ function renderProjects(projects) {
         deleteButton.hidden = false;
         analysisButton.dataset.sourceVideoId = sourceVideo.id;
         analysisButton.hidden = true;
-        uploadStatus.textContent = `Uploaded source video: ${sourceVideo.fileName}`;
-        updateStage("analysis", "Ready to analyse", true, "Analyse video", () => analysisButton.click());
-        refreshAnalysis().catch(error => { analysisStatus.textContent = `Could not load analysis status: ${error.message}`; });
+        uploadStatus.textContent = `الفيديو المرجعي المرفوع: ${sourceVideo.fileName}`;
+        updateStage("analysis", "جاهز للتحليل", true, "تحليل الفيديو", () => analysisButton.click());
+        refreshAnalysis().catch(error => { analysisStatus.textContent = `تعذّر تحميل حالة التحليل: ${error.message}`; });
       }
     }).catch(error => {
       if (error.message !== "INVALID_OR_EXPIRED_TOKEN" && error.message !== "AUTHENTICATION_REQUIRED") {
-        uploadStatus.textContent = `Could not check source video: ${error.message}`;
+        uploadStatus.textContent = `تعذّر التحقق من الفيديو المرجعي: ${error.message}`;
       }
     });
   }
@@ -602,9 +615,9 @@ async function loadProjects() {
     renderProjects(data.projects || []);
   } catch (error) {
     if (error.message === "INVALID_OR_EXPIRED_TOKEN" || error.message === "AUTHENTICATION_REQUIRED") {
-      showSignedOut("Your session expired. Please sign in again.");
+      showSignedOut("انتهت صلاحية جلستك. يرجى تسجيل الدخول مجدداً.");
     } else {
-      projectList.replaceChildren(element("p", "error", `Could not load projects: ${error.message}`));
+      projectList.replaceChildren(element("p", "error", `تعذّر تحميل المشاريع: ${error.message}`));
     }
   } finally {
     refreshButton.disabled = false;
@@ -613,21 +626,21 @@ async function loadProjects() {
 
 loginButton.addEventListener("click", () => authenticate("login"));
 signupButton.addEventListener("click", () => authenticate("signup"));
-logoutButton.addEventListener("click", () => showSignedOut("You have signed out."));
+logoutButton.addEventListener("click", () => showSignedOut("تم تسجيل خروجك."));
 refreshButton.addEventListener("click", loadProjects);
 
 form.addEventListener("submit", async event => {
   event.preventDefault();
   const title = titleInput.value.trim();
   if (!title) {
-    formStatus.textContent = "Enter a project title first.";
+    formStatus.textContent = "أدخل اسم المشروع أولاً.";
     titleInput.focus();
     return;
   }
 
   createButton.disabled = true;
-  createButton.textContent = "Creating…";
-  formStatus.textContent = "Saving your private project…";
+  createButton.textContent = "جارٍ الإنشاء…";
+  formStatus.textContent = "جارٍ حفظ مشروعك الخاص…";
   try {
     const data = await api("/api/projects", {
       method: "POST",
@@ -637,15 +650,15 @@ form.addEventListener("submit", async event => {
         durationSeconds: Number(durationInput.value)
       })
     });
-    formStatus.textContent = "Project created successfully.";
+    formStatus.textContent = "تم إنشاء المشروع بنجاح.";
     form.reset();
     durationInput.value = "60";
     await loadProjects();
   } catch (error) {
-    formStatus.textContent = `Could not create project: ${error.message}`;
+    formStatus.textContent = `تعذّر إنشاء المشروع: ${error.message}`;
   } finally {
     createButton.disabled = false;
-    createButton.textContent = "Create project";
+    createButton.textContent = "إنشاء المشروع";
   }
 });
 
