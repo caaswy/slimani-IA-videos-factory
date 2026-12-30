@@ -14,6 +14,10 @@ const durationInput = document.querySelector("#duration");
 const sourceVideoInput = document.querySelector("#sourceVideoInput");
 const sourceTxtInput = document.querySelector("#sourceTxtInput");
 const sourceTextInput = document.querySelector("#sourceText");
+const translatedTxtInput = document.querySelector("#translatedTxtInput");
+const translatedTextInput = document.querySelector("#translatedText");
+const translatedLanguageInput = document.querySelector("#translatedLanguage");
+const customTranslatedLanguageInput = document.querySelector("#customTranslatedLanguage");
 const txtDialectInput = document.querySelector("#txtDialect");
 const sourceLanguageInput = document.querySelector("#sourceLanguage");
 const customSourceLanguageInput = document.querySelector("#customSourceLanguage");
@@ -645,10 +649,19 @@ sourceTxtInput?.addEventListener("change", async () => {
   catch { formStatus.textContent = "تعذرت قراءة ملف TXT. يمكنك لصق النص مباشرة في الخانة."; }
 });
 
+translatedTxtInput?.addEventListener("change", async () => {
+  const file = translatedTxtInput.files?.[0];
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) { translatedTxtInput.value = ""; formStatus.textContent = "ملف النص المترجم كبير جداً. الحد الأقصى 2 ميغابايت."; return; }
+  try { translatedTextInput.value = await file.text(); formStatus.textContent = "تمت قراءة ملف النص المترجم: " + file.name; }
+  catch { formStatus.textContent = "تعذرت قراءة ملف النص المترجم."; }
+});
+
 form.addEventListener("submit", async event => {
   event.preventDefault();
   const title = titleInput.value.trim();
   const sourceText = sourceTextInput.value.trim();
+  const translatedText = translatedTextInput.value.trim();
   const topic = document.querySelector("#topic").value.trim();
   const sourceVideo = sourceVideoInput.files?.[0] || null;
   if (!title) { formStatus.textContent = "أدخل اسم المشروع أولاً."; titleInput.focus(); return; }
@@ -658,6 +671,8 @@ form.addEventListener("submit", async event => {
     topic, sourceText,
     sourceTextFileName: sourceTxtInput.files?.[0]?.name || "", txtDialect: txtDialectInput.value,
     sourceLanguage: sourceLanguageInput.value, customSourceLanguage: customSourceLanguageInput.value.trim(),
+    translatedText, translatedTextFileName: translatedTxtInput.files?.[0]?.name || "",
+    translatedLanguage: translatedLanguageInput.value, customTranslatedLanguage: customTranslatedLanguageInput.value.trim(),
     voiceLanguage: voiceLanguageInput.value, customVoiceLanguage: customVoiceLanguageInput.value.trim(),
     category: document.querySelector("#category").value, customCategory: document.querySelector("#customCategory").value.trim(),
     aspectRatio: document.querySelector("#aspectRatio").value, visualStyle: document.querySelector("#visualStyle").value,
