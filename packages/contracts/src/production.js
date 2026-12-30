@@ -53,7 +53,18 @@ export function validateCreateProject(input) {
     errors.push("title must be 120 characters or fewer");
   }
   if (input.language !== undefined && input.language !== "en") {
-    errors.push("Only English narration is supported in the first release");
+    errors.push("The legacy project language field remains English; select narration language in productionConfig");
+  }
+  if (input.productionConfig !== undefined) {
+    if (!input.productionConfig || typeof input.productionConfig !== "object" || Array.isArray(input.productionConfig)) errors.push("productionConfig must be an object");
+    else {
+      if (JSON.stringify(input.productionConfig).length > 120000) errors.push("productionConfig is too large");
+      for (const key of ["topic", "sourceText", "extraInstructions"]) {
+        const limit = key === "sourceText" ? 100000 : 8000;
+        if (input.productionConfig[key] !== undefined && (typeof input.productionConfig[key] !== "string" || input.productionConfig[key].length > limit)) errors.push(key + " has an invalid type or is too long");
+      }
+      if (input.productionConfig.subtitles !== false || input.productionConfig.autoPublish !== false) errors.push("Subtitles and automatic publishing are disabled by project policy");
+    }
   }
   if (input.durationSeconds !== undefined &&
       (!Number.isInteger(input.durationSeconds) ||
