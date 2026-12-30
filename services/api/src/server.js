@@ -178,22 +178,50 @@ export const server = createServer(async (request, response) => {
         return json(response, 409, { error: "SOURCE_VIDEO_ANALYSIS_NOT_READY", analysisStatus: analysis?.status || "not_started",
           notice: "Complete speech and visual analysis before creating the storyboard." });
       }
-      let narration = analysis.transcript;
+      const config = project.productionConfig || {};
+      const originalText = typeof config.sourceText === "string" ? config.sourceText.trim() : "";
+      const uploadedTranslation = typeof config.translatedText === "string" ? config.translatedText.trim() : "";
+      const translatedLanguage = String(config.translatedLanguage || "").toLowerCase();
+      const sourceLanguage = String(config.sourceLanguage || analysis.detectedLanguage || "").toLowerCase();
       const detectedLanguage = String(analysis.detectedLanguage || "").toLowerCase();
-      if (detectedLanguage.startsWith("ar")) {
+      let narration = "";
+      let narrationSource = "";
+
+      if (uploadedTranslation) {
+        if (translatedLanguage !== "en") {
+          return json(response, 409, {
+            error: "UPLOADED_TRANSLATION_LANGUAGE_NOT_SUPPORTED",
+            translatedLanguage: config.translatedLanguage || "unspecified",
+            notice: "The current storyboard and voiceover pipeline is English-only. Select English for the uploaded translated text, or wait for multilingual narration support."
+          });
+        }
+        narration = uploadedTranslation;
+        narrationSource = "user-uploaded-translated-text";
+      } else if (originalText && sourceLanguage === "en") {
+        narration = originalText;
+        narrationSource = "user-uploaded-original-english-text";
+      } else if (detectedLanguage.startsWith("ar")) {
         const translation = await supabaseProjects.getSourceVideoTranslation({
           userId: identity.id, accessToken: identity.accessToken, projectId: project.id
         });
         if (!translation || translation.status !== "completed" || !translation.translatedText) {
           return json(response, 409, { error: "ENGLISH_TRANSLATION_NOT_READY", translationStatus: translation?.status || "not_started",
-            notice: "Complete Arabic-to-English translation before creating an English narration storyboard." });
+            notice: "Upload an English translated text, or complete the Arabic-to-English video transcript translation before creating the English storyboard." });
         }
         narration = translation.translatedText;
-      } else if (!detectedLanguage.startsWith("en")) {
+        narrationSource = "system-translated-video-transcript";
+      } else if (detectedLanguage.startsWith("en")) {
+        narration = originalText || analysis.transcript;
+        narrationSource = originalText ? "user-uploaded-original-english-text" : "analysed-video-transcript";
+      } else {
         return json(response, 409, { error: "SOURCE_LANGUAGE_NOT_SUPPORTED_FOR_ENGLISH_STORYBOARD", detectedLanguage,
-          notice: "This first storyboard stage currently accepts English speech or Arabic speech with a completed English translation." });
+          notice: "Provide an English translated text for this English-only storyboard stage." });
       }
-      const plan = buildGroundedStoryboard({ title: project.title, durationSeconds: project.durationSeconds, narration, frames: analysis.frames });
+      const plan = buildGroundedStoryboard({
+        title: project.title, durationSeconds: project.durationSeconds, narration, frames: analysis.frames,
+        sourceContext: originalText && originalText !== narration ? originalText : "",
+        sourceLanguage, narrationSource
+      });
       const savedPlan = await supabaseProjects.saveProductionPlan({
         userId: identity.id, accessToken: identity.accessToken, projectId: project.id, plan
       });
