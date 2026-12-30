@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
-test("English interface renders cleanly on mobile and desktop", async () => {
+test("Arabic RTL interface renders cleanly on mobile and desktop", async () => {
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
@@ -11,14 +11,14 @@ test("English interface renders cleanly on mobile and desktop", async () => {
 
     const response = await page.goto("http://127.0.0.1:8080/", { waitUntil: "networkidle" });
     assert.equal(response.status(), 200);
-    assert.equal(await page.locator("html").getAttribute("lang"), "en");
-    assert.equal(await page.locator("html").getAttribute("dir"), "ltr");
-    await page.getByRole("heading", { name: /turn your ideas into new videos/i }).waitFor();
-    await page.getByLabel("Email address").waitFor();
-    await page.getByLabel("Password").waitFor();
-    await page.getByRole("button", { name: "Sign in" }).waitFor();
-    await page.getByRole("button", { name: "Create account" }).waitFor();
-    const mobileButtonHeight = await page.getByRole("button", { name: "Sign in" }).evaluate(el => el.getBoundingClientRect().height);
+    assert.equal(await page.locator("html").getAttribute("lang"), "ar");
+    assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
+    await page.getByRole("heading", { name: /حوّل فكرتك إلى فيديو جديد/ }).waitFor();
+    await page.getByLabel("البريد الإلكتروني").waitFor();
+    await page.getByLabel("كلمة المرور").waitFor();
+    await page.getByRole("button", { name: "تسجيل الدخول" }).waitFor();
+    await page.getByRole("button", { name: "إنشاء حساب جديد" }).waitFor();
+    const mobileButtonHeight = await page.getByRole("button", { name: "تسجيل الدخول" }).evaluate(el => el.getBoundingClientRect().height);
     assert.ok(mobileButtonHeight >= 40, `Mobile sign-in button is too small: ${mobileButtonHeight}px`);
     assert.equal(await page.locator("#workspace").isVisible(), false);
 
@@ -57,14 +57,14 @@ test("English interface renders cleanly on mobile and desktop", async () => {
       return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ message: "Unexpected browser-test API request" }) });
     });
 
-    await page.getByLabel("Email address").fill("tester@example.com");
-    await page.getByLabel("Password").fill("test-password-123");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await page.getByRole("heading", { name: "My projects" }).waitFor();
-    await page.getByLabel("Project name").fill("Browser smoke test project");
-    await page.getByRole("button", { name: /create a project/i }).click();
+    await page.getByLabel("البريد الإلكتروني").fill("tester@example.com");
+    await page.getByLabel("كلمة المرور").fill("test-password-123");
+    await page.getByRole("button", { name: "تسجيل الدخول" }).click();
+    await page.getByRole("heading", { name: "مشاريعي" }).waitFor();
+    await page.getByLabel("اسم المشروع").fill("Browser smoke test project");
+    await page.getByRole("button", { name: /إنشاء المشروع/i }).click();
     await page.getByRole("heading", { name: "Browser smoke test project" }).waitFor();
-    const sourceFileInput = page.getByLabel("Choose source video for Browser smoke test project");
+    const sourceFileInput = page.getByLabel("اختر الفيديو المرجعي للمشروع Browser smoke test project");
     const acceptedVideoTypes = await sourceFileInput.getAttribute("accept");
     assert.match(acceptedVideoTypes, /video\/mp4/);
     assert.match(acceptedVideoTypes, /video\/webm/);
