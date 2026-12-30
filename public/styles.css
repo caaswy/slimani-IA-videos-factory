@@ -495,3 +495,23 @@ input:focus,select:focus,button:focus-visible { outline:2px solid #ffd21f;outlin
 @media(prefers-reduced-motion:reduce) {
  *,*::before,*::after { scroll-behavior:auto!important;transition:none!important;animation:none!important; }
 }
+
+
+.panel-tools-actions,.view-mode-control { display:flex;gap:6px;flex-wrap:wrap; }
+.view-mode-control { padding-inline-start:8px;border-inline-start:1px solid rgba(160,190,220,.2); }
+.view-mode-control button { min-height:32px;padding:5px 9px;background:transparent;border:1px solid #3c5877;color:#c8d7e8;border-radius:8px;font-size:10px; }
+.view-mode-control button[aria-pressed="true"] { color:#101a25;background:#ffd21f;border-color:#ffd21f; }
+.view-compact .panel-state-label { display:none; }
+.view-compact .workflow-list li div>span { display:none; }
+.view-compact .workflow-list li { padding:8px 0; }
+.view-compact .panel { padding-top:13px;padding-bottom:13px; }
+.view-expanded .panel { padding:25px; }
+.view-expanded .workflow-list li { padding:16px 0; }
+.view-expanded .workflow-list li div>span { font-size:12px; }
+@media(max-width:650px) {
+ .panel-tools { gap:9px; }
+ .panel-tools-actions,.view-mode-control { width:100%; }
+ .view-mode-control { padding:8px 0 0;border-inline-start:0;border-top:1px solid rgba(160,190,220,.2); }
+ .view-mode-control button { flex:1; }
+ .view-expanded .panel { padding:17px; }
+}
