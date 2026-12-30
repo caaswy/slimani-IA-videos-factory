@@ -63,7 +63,18 @@ export function validateCreateProject(input) {
         const limit = key === "sourceText" ? 100000 : 8000;
         if (input.productionConfig[key] !== undefined && (typeof input.productionConfig[key] !== "string" || input.productionConfig[key].length > limit)) errors.push(key + " has an invalid type or is too long");
       }
-      if (input.productionConfig.subtitles !== false || input.productionConfig.autoPublish !== false) errors.push("Subtitles and automatic publishing are disabled by project policy");
+      const config = input.productionConfig;
+      if (config.subtitles !== false || config.autoPublish !== false) errors.push("Subtitles and automatic publishing are disabled by project policy");
+      if (config.sourceLanguage === "ar" && typeof config.sourceText === "string" && config.sourceText.trim() &&
+          !["ar-MA", "ar-EG", "ar"].includes(config.txtDialect)) {
+        errors.push("Arabic TXT requires an explicit Moroccan, Egyptian, or Modern Standard Arabic dialect");
+      }
+      if (config.txtDialect !== undefined && !["ar-MA", "ar-EG", "ar", "other", "none"].includes(config.txtDialect)) {
+        errors.push("txtDialect is invalid");
+      }
+      for (const key of ["sourceTextFileName", "customSourceLanguage", "customVoiceLanguage", "category", "customCategory", "aspectRatio", "visualStyle", "sourceVideoPurpose"]) {
+        if (config[key] !== undefined && (typeof config[key] !== "string" || config[key].length > 180)) errors.push(key + " has an invalid type or is too long");
+      }
     }
   }
   if (input.durationSeconds !== undefined &&
