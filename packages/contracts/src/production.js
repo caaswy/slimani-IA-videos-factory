@@ -59,8 +59,8 @@ export function validateCreateProject(input) {
     if (!input.productionConfig || typeof input.productionConfig !== "object" || Array.isArray(input.productionConfig)) errors.push("productionConfig must be an object");
     else {
       if (JSON.stringify(input.productionConfig).length > 120000) errors.push("productionConfig is too large");
-      for (const key of ["topic", "sourceText", "extraInstructions"]) {
-        const limit = key === "sourceText" ? 100000 : 8000;
+      for (const key of ["topic", "sourceText", "translatedText", "extraInstructions"]) {
+        const limit = ["sourceText", "translatedText"].includes(key) ? 100000 : 8000;
         if (input.productionConfig[key] !== undefined && (typeof input.productionConfig[key] !== "string" || input.productionConfig[key].length > limit)) errors.push(key + " has an invalid type or is too long");
       }
       const config = input.productionConfig;
@@ -72,7 +72,7 @@ export function validateCreateProject(input) {
       if (config.txtDialect !== undefined && !["ar-MA", "ar-EG", "ar", "other", "none"].includes(config.txtDialect)) {
         errors.push("txtDialect is invalid");
       }
-      for (const key of ["sourceTextFileName", "customSourceLanguage", "customVoiceLanguage", "category", "customCategory", "aspectRatio", "visualStyle", "sourceVideoPurpose"]) {
+      for (const key of ["sourceTextFileName", "customSourceLanguage", "translatedTextFileName", "translatedLanguage", "customTranslatedLanguage", "customVoiceLanguage", "category", "customCategory", "aspectRatio", "visualStyle", "sourceVideoPurpose"]) {
         if (config[key] !== undefined && (typeof config[key] !== "string" || config[key].length > 180)) errors.push(key + " has an invalid type or is too long");
       }
     }
