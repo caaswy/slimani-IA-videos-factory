@@ -5,6 +5,7 @@ on:
     branches:
       - rebuild/clean-foundation
       - fix/london-place-name-translation-qa
+      - fix/ci-arabic-ui-and-offline-translation-tests
   pull_request:
     branches:
       - rebuild/clean-foundation
