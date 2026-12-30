@@ -19,7 +19,7 @@ test("API exposes health and project creation/list endpoints", async () => {
     try {
       const page = await fetch(`${base}/`);
       assert.equal(page.status, 200);
-      assert.match(await page.text(), /Create a project/);
+      assert.match(await page.text(), /data-i18n="createProject"/);
 
       const script = await fetch(`${base}/app.js`);
       assert.equal(script.status, 200);
