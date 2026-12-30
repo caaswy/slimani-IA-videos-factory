@@ -61,6 +61,12 @@
     });
     const toggle = document.querySelector("#languageToggle");
     if (toggle) { toggle.textContent = language === "ar" ? "EN" : "ع"; toggle.setAttribute("aria-label", language === "ar" ? "Switch to English" : "التبديل إلى العربية"); }
+    const toolsLabel = document.querySelector(".panel-tools-label");
+    if (toolsLabel) toolsLabel.textContent = language === "ar" ? "ترتيب مساحة العمل" : "Workspace layout";
+    const compactButton = document.querySelector('[data-panel-action="compact"]');
+    const expandButton = document.querySelector('[data-panel-action="expand"]');
+    if (compactButton) compactButton.textContent = language === "ar" ? "طي الكل" : "Collapse all";
+    if (expandButton) expandButton.textContent = language === "ar" ? "فتح الكل" : "Expand all";
     document.title = "Slimani AI Videos Factory";
     savePreferences();
   }
@@ -109,13 +115,26 @@
     const tools = document.createElement("div");
     tools.id = "panelTools";
     tools.className = "panel-tools";
-    tools.innerHTML = '<span class="panel-tools-label">ترتيب مساحة العمل</span><div><button type="button" data-panel-action="compact">طي الكل</button><button type="button" data-panel-action="expand">فتح الكل</button></div>';
+    tools.innerHTML = '<span class="panel-tools-label">ترتيب مساحة العمل</span><div class="panel-tools-actions"><button type="button" data-panel-action="compact">طي الكل</button><button type="button" data-panel-action="expand">فتح الكل</button></div><div class="view-mode-control" role="group" aria-label="Display density"><button type="button" data-view-mode="compact">مختصر</button><button type="button" data-view-mode="normal">عادي</button><button type="button" data-view-mode="expanded">موسع</button></div>';
     tools.addEventListener("click", event => {
+      const mode = event.target.closest("[data-view-mode]")?.dataset.viewMode;
+      if (mode) {
+        document.body.classList.remove("view-compact", "view-normal", "view-expanded");
+        document.body.classList.add("view-" + mode);
+        preferences.viewMode = mode;
+        savePreferences();
+        tools.querySelectorAll("[data-view-mode]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.viewMode === mode)));
+        return;
+      }
       const action = event.target.closest("[data-panel-action]")?.dataset.panelAction;
       if (!action) return;
       panelNodes().forEach(panel => setCollapsed(panel, action === "compact"));
     });
     workspace.insertBefore(tools, workspace.firstElementChild);
+    const mode = ["compact", "normal", "expanded"].includes(preferences.viewMode) ? preferences.viewMode : "normal";
+    document.body.classList.add("view-" + mode);
+    tools.querySelectorAll("[data-view-mode]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.viewMode === mode)));
+    applyLanguage();
   }
   document.addEventListener("DOMContentLoaded", () => {
     document.querySelector("#languageToggle")?.addEventListener("click", () => { language = language === "ar" ? "en" : "ar"; applyLanguage(); });
