@@ -2,7 +2,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const SOURCE_VIDEO_MIME_TYPES = Object.freeze({ "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov", "video/3gpp": "3gp" });
 
 function mapProject(row) {
-  return { id: row.id, title: row.title, language: row.language, durationSeconds: row.duration_seconds, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at };
+  return { id: row.id, title: row.title, language: row.language, durationSeconds: row.duration_seconds,
+    productionConfig: row.production_config || {}, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at };
 }
 
 function mapSourceVideo(row) {
@@ -33,16 +34,16 @@ export function createSupabaseProjectStore({ supabaseUrl, anonKey, fetchImpl = f
   }
 
   return Object.freeze({
-    async create({ userId, accessToken, title, durationSeconds = 60 }) {
+    async create({ userId, accessToken, title, durationSeconds = 60, productionConfig = {} }) {
       if (typeof userId !== "string" || !UUID.test(userId)) throw new Error("VERIFIED_USER_REQUIRED");
-      const rows = await request("projects", "", { accessToken, method: "POST", body: { owner_id: userId, title, language: "en", duration_seconds: durationSeconds, status: "created" } });
+      const rows = await request("projects", "", { accessToken, method: "POST", body: { owner_id: userId, title, language: "en", duration_seconds: durationSeconds, production_config: productionConfig, status: "created" } });
       if (!Array.isArray(rows) || rows.length !== 1) throw new Error("DATABASE_INVALID_RESPONSE");
       return mapProject(rows[0]);
     },
 
     async list({ userId, accessToken }) {
       if (typeof userId !== "string" || !UUID.test(userId)) throw new Error("VERIFIED_USER_REQUIRED");
-      const query = new URLSearchParams({ select: "id,title,language,duration_seconds,status,created_at,updated_at", owner_id: `eq.${userId}`, order: "created_at.desc" });
+      const query = new URLSearchParams({ select: "id,title,language,duration_seconds,production_config,status,created_at,updated_at", owner_id: `eq.${userId}`, order: "created_at.desc" });
       const rows = await request("projects", `?${query}`, { accessToken });
       if (!Array.isArray(rows)) throw new Error("DATABASE_INVALID_RESPONSE");
       return rows.map(mapProject);
