@@ -1,100 +1,49 @@
 <!doctype html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101827">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#071426">
+  <meta name="description" content="Slimani AI Videos Factory — private AI video production studio">
   <title>Slimani AI Videos Factory</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
+  <script src="/ui-enhancements.js" defer></script>
 </head>
 <body>
   <main class="shell">
-    <header class="top">
-      <div class="brand-mark" aria-hidden="true">S</div>
-      <div>
-        <p class="eyebrow">AI VIDEO STUDIO</p>
-        <h1>Slimani AI Videos Factory</h1>
-      </div>
+    <header class="top studio-header">
+      <div class="brand-lockup"><div class="brand-mark" aria-hidden="true">S</div><div><p class="eyebrow">SMART CREATIVE WORKSPACE</p><h1>Slimani <span>AI Videos Factory</span></h1><p class="brand-subtitle" data-i18n="brandSubtitle">استوديو صناعة الفيديوهات الذكي</p></div></div>
+      <div class="header-actions"><button id="languageToggle" class="icon-button" type="button" aria-label="Switch language">EN</button><span class="secure-indicator"><span class="secure-dot"></span><span data-i18n="privateWorkspace">مساحة خاصة وآمنة</span></span></div>
     </header>
-
-    <section class="intro">
-      <span class="pill">EARLY DEVELOPMENT</span>
-      <h2>Build a completely new video from your idea.</h2>
-      <p>The production platform is being built in stages. Your original video will be used only to understand its topic; new scenes and English narration will be created for the final production.</p>
+    <section class="intro hero-panel">
+      <div class="hero-copy"><span class="pill" data-i18n="development">نسخة تطويرية</span><p class="hero-kicker" data-i18n="heroKicker">من الفكرة إلى المشهد</p><h2 data-i18n="heroTitle">اصنع فيديوهات استثنائية<br>بخطوات واضحة وتحكم كامل.</h2><p data-i18n="heroDescription">مساحة إنتاج موحدة لتحليل المدخلات، مراجعة خطة المشاهد، إنشاء اللقطات الجديدة، الدبلجة، ثم مشاهدة الفيديو النهائي وتنزيله.</p></div>
+      <div class="hero-orbit" aria-hidden="true"><span class="orbit-ring"></span><span class="orbit-core">S</span><span class="orbit-spark spark-one"></span><span class="orbit-spark spark-two"></span></div>
+      <div class="hero-foot"><span><i class="hero-check"></i><span data-i18n="noAutoPublish">لا نشر تلقائي</span></span><span><i class="hero-check"></i><span data-i18n="userApproval">موافقتك قبل الإنتاج</span></span><span><i class="hero-check"></i><span data-i18n="cloudWorkflow">سير عمل سحابي</span></span></div>
     </section>
-
-    <section class="panel" aria-labelledby="account-heading">
-      <div class="section-heading">
-        <span class="step-number">01</span>
-        <h2 id="account-heading">Your secure account</h2>
-      </div>
-      <div id="authForm">
-        <label for="email">Email address</label>
-        <input id="email" type="email" autocomplete="email" maxlength="254" required placeholder="you@example.com">
-        <label for="password">Password</label>
-        <input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="At least 8 characters">
-        <div class="auth-actions">
-          <button id="loginButton" class="primary" type="button">Sign in</button>
-          <button id="signupButton" class="secondary" type="button">Create account</button>
-        </div>
-      </div>
-      <div id="signedInPanel" hidden>
-        <p id="signedInAs" class="status"></p>
-        <button id="logoutButton" class="secondary" type="button">Sign out</button>
-      </div>
-      <p id="authStatus" class="status" role="status" aria-live="polite">Create an account or sign in to access your private projects.</p>
+    <section class="panel account-panel collapsible-panel" data-panel-key="account" aria-labelledby="account-heading">
+      <div class="section-heading"><span class="step-number">01</span><h2 id="account-heading" data-i18n="accountTitle">حسابك ومساحتك الخاصة</h2><span class="heading-spacer"></span><span class="panel-state-label" data-i18n="accountAccess">الدخول</span></div>
+      <div id="authForm"><div class="form-grid"><div><label for="email" data-i18n="emailLabel">البريد الإلكتروني</label><input id="email" type="email" autocomplete="email" maxlength="254" required placeholder="you@example.com"></div><div><label for="password" data-i18n="passwordLabel">كلمة المرور</label><input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="8 characters or more"></div></div><div class="auth-actions"><button id="loginButton" class="primary" type="button" data-i18n="signIn">تسجيل الدخول</button><button id="signupButton" class="secondary" type="button" data-i18n="createAccount">إنشاء حساب</button></div></div>
+      <div id="signedInPanel" hidden><p id="signedInAs" class="status"></p><button id="logoutButton" class="secondary" type="button" data-i18n="signOut">تسجيل الخروج</button></div><p id="authStatus" class="status" role="status" aria-live="polite">أنشئ حساباً أو سجّل الدخول للوصول إلى مشاريعك الخاصة.</p>
     </section>
-
     <div id="workspace" hidden>
-      <section class="panel" aria-labelledby="create-heading">
-        <div class="section-heading">
-          <span class="step-number">02</span>
-          <h2 id="create-heading">Create a project</h2>
-        </div>
-        <form id="projectForm">
-          <label for="projectTitle">Project title</label>
-          <input id="projectTitle" name="title" maxlength="120" required placeholder="Example: The hidden history of the ocean">
-          <label for="duration">Target video length</label>
-          <select id="duration" name="durationSeconds">
-            <option value="30">30 seconds</option>
-            <option value="60" selected>1 minute</option>
-            <option value="180">3 minutes</option>
-            <option value="300">5 minutes</option>
-            <option value="600">10 minutes</option>
-          </select>
-          <button id="createButton" class="primary" type="submit">Create project</button>
-        </form>
-        <p id="formStatus" class="status" role="status" aria-live="polite">Projects are private to your authenticated account. Upload an MP4, WebM, MOV or 3GP source video to private storage for future topic analysis.</p>
-      </section>
-
-      <section class="panel" aria-labelledby="projects-heading">
-        <div class="section-heading">
-          <span class="step-number">03</span>
-          <h2 id="projects-heading">Your projects</h2>
-          <button id="refreshButton" class="secondary" type="button">Refresh</button>
-        </div>
-        <div id="projectList" class="project-list" aria-live="polite">
-          <p class="muted">Loading projects…</p>
-        </div>
-      </section>
-
-      <section class="panel pipeline">
-        <div class="section-heading">
-          <span class="step-number">04</span>
-          <h2>Production pipeline</h2>
-        </div>
-        <ol>
-          <li><strong>Video analysis</strong><span>Understand the speech and sample the visual progression of the source video.</span></li>
-          <li><strong>Plan and approval</strong><span>Create a script and storyboard for your approval.</span></li>
-          <li><strong>Original scenes</strong><span>Create a new original shot for each source-scene reference, preserving its subject, action, setting and mood without copying the original frame.</span></li>
-          <li><strong>Voice and editing</strong><span>Create English narration and render the final MP4.</span></li>
-        </ol>
-        <p class="notice">Source-video upload is available for MP4, WebM, MOV and 3GP files up to 50 MB. Topic analysis, AI scene generation, narration and final rendering are still under development.</p>
-      </section>
+      <section class="workspace-welcome"><div><p class="eyebrow" data-i18n="workspaceLabel">مساحة العمل</p><h2 data-i18n="workspaceTitle">مرحباً بعودتك إلى الاستوديو</h2><p data-i18n="workspaceText">كل مشروع ومراحله وملفاته في مكان واحد.</p></div><div class="workspace-emblem" aria-hidden="true">✦</div></section>
+      <section class="panel collapsible-panel create-panel" data-panel-key="create" aria-labelledby="create-heading"><div class="section-heading"><span class="step-number">02</span><h2 id="create-heading" data-i18n="createProject">إنشاء مشروع جديد</h2><span class="heading-spacer"></span><span class="panel-state-label" data-i18n="newProject">مشروع جديد</span></div><form id="projectForm"><label for="projectTitle" data-i18n="projectTitle">عنوان المشروع</label><input id="projectTitle" name="title" maxlength="120" required placeholder="مثال: التاريخ الخفي للمحيطات"><label for="duration" data-i18n="targetLength">مدة الفيديو المستهدفة</label><select id="duration" name="durationSeconds"><option value="30">30 seconds</option><option value="60" selected>1 minute</option><option value="180">3 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option></select><button id="createButton" class="primary create-project-button" type="submit"><span aria-hidden="true">＋</span> <span data-i18n="createProjectButton">إنشاء المشروع</span></button></form><p id="formStatus" class="status" role="status" aria-live="polite">مشاريعك خاصة بحسابك. الفيديو الأصلي يستخدم لفهم الموضوع فقط.</p></section>
+      <section class="panel collapsible-panel projects-panel" data-panel-key="projects" aria-labelledby="projects-heading"><div class="section-heading"><span class="step-number">03</span><h2 id="projects-heading" data-i18n="yourProjects">مشاريعك</h2><span class="heading-spacer"></span><button id="refreshButton" class="secondary refresh-button" type="button" data-i18n="refresh">تحديث</button></div><div id="projectList" class="project-list" aria-live="polite"><p class="muted">سجّل الدخول لعرض مشاريعك.</p></div></section>
+      <section class="panel pipeline collapsible-panel" data-panel-key="pipeline" aria-labelledby="pipeline-heading"><div class="section-heading"><span class="step-number">04</span><h2 id="pipeline-heading" data-i18n="productionJourney">رحلة الإنتاج</h2><span class="heading-spacer"></span><span class="panel-state-label" data-i18n="workflowMap">خريطة العمل</span></div>
+        <ol class="workflow-list">
+          <li><span class="workflow-index">01</span><div><strong data-i18n="stepInput">المدخلات الأساسية</strong><span data-i18n="stepInputText">رفع الفيديو الأصلي وملفي TXT وتحديد لغة كل نص.</span></div></li>
+          <li><span class="workflow-index">02</span><div><strong data-i18n="stepAnalysis">التحليل والفهم</strong><span data-i18n="stepAnalysisText">فهم الموضوع والمشاهد والسياق دون نسخ لقطات الفيديو الأصلي.</span></div></li>
+          <li><span class="workflow-index">03</span><div><strong data-i18n="stepPlan">خطة المشاهد</strong><span data-i18n="stepPlanText">إعداد خطة إنتاج مبنية على النص المترجم ومراجعتها.</span></div></li>
+          <li><span class="workflow-index">04</span><div><strong data-i18n="stepApproval">موافقتك</strong><span data-i18n="stepApprovalText">لا يبدأ الإنتاج قبل مراجعتك وموافقتك على الخطة.</span></div></li>
+          <li><span class="workflow-index">05</span><div><strong data-i18n="stepScenes">المشاهد الجديدة</strong><span data-i18n="stepScenesText">اختيار الوسائط المناسبة وإنشاء مشاهد أصلية.</span></div></li>
+          <li><span class="workflow-index">06</span><div><strong data-i18n="stepVoice">الصوت والدبلجة</strong><span data-i18n="stepVoiceText">إنتاج صوت باللغة المختارة دون ترجمة مكتوبة على الفيديو.</span></div></li>
+          <li><span class="workflow-index">07</span><div><strong data-i18n="stepRender">المونتاج والرندر</strong><span data-i18n="stepRenderText">دمج المشاهد والصوت في الفيديو النهائي.</span></div></li>
+          <li><span class="workflow-index">08</span><div><strong data-i18n="stepQuality">فحص الجودة</strong><span data-i18n="stepQualityText">التحقق من الصورة والصوت وسلامة ملف الفيديو.</span></div></li>
+          <li><span class="workflow-index">09</span><div><strong data-i18n="stepFinal">المشاهدة والتنزيل</strong><span data-i18n="stepFinalText">مشاهدة الناتج داخل المصنع وتنزيله إلى الهاتف.</span></div></li>
+        </ol><p class="notice" data-i18n="workflowNotice">هذه خريطة تجربة الإنتاج المستهدفة. بعض مراحل الإنتاج لا تزال قيد التطوير ولم تُفعّل بالكامل.</p></section>
     </div>
-
-    <footer>Private workspace · No automatic publishing · Development build</footer>
+    <footer class="studio-footer"><span class="footer-mark">S</span><span>Slimani AI Videos Factory</span><span class="footer-separator">·</span><span data-i18n="footerText">مساحة خاصة · لا نشر تلقائي · نسخة تطويرية</span></footer>
   </main>
 </body>
 </html>
