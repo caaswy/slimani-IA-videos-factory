@@ -67,6 +67,7 @@ test("Arabic RTL interface renders cleanly on mobile and desktop", async () => {
     await page.getByRole("button", { name: "تسجيل الدخول" }).click();
     await page.getByRole("heading", { name: "مشاريعي" }).waitFor();
     await page.getByLabel("اسم المشروع").fill("Browser smoke test project");
+    await page.getByLabel("موضوع الفيديو بالتفصيل").fill("A short educational video about ocean life.");
     await page.getByRole("button", { name: /إنشاء المشروع/i }).click();
     await page.getByRole("heading", { name: "Browser smoke test project" }).waitFor();
     await page.screenshot({ path: "artifacts/mobile-workspace.png", fullPage: true });
