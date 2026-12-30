@@ -208,7 +208,7 @@ function renderProjects(projects) {
     uploadButton.disabled = true;
     const uploadStatus = element("p", "status upload-status", "الخطوة 1: اختر الفيديو المرجعي ثم ارفعه.");
     const sourcePanel = element("section", "source-panel");
-    sourcePanel.setAttribute("aria-label", "Step 1: Upload source video");
+    sourcePanel.setAttribute("aria-label", "الخطوة 1: رفع الفيديو المرجعي");
     sourcePanel.append(element("span", "eyebrow", "ابدأ من هنا"), element("h4", "", "1. ارفع الفيديو المرجعي"),
       element("p", "source-help", "اختر ملف فيديو. سنستخدمه لفهم الموضوع وتسلسل المشاهد فقط، ولن نستخدمه ضمن الفيديو النهائي."));
     const deleteButton = element("button", "secondary upload-button", "حذف الفيديو المرجعي");
@@ -336,7 +336,7 @@ function renderProjects(projects) {
           planButton.textContent = "إنشاء مخطط تفصيلي للمشاهد";
         } else if (!detectedLanguage.startsWith("ar")) {
           planButton.disabled = true;
-          planStatus.textContent += " English speech or Arabic speech with completed English translation is required for this stage.";
+          planStatus.textContent += " تتطلب هذه المرحلة كلاماً إنجليزياً أو كلاماً عربياً اكتملت ترجمته إلى الإنجليزية.";
         }
       }
     };
@@ -405,7 +405,7 @@ function renderProjects(projects) {
     approvePlanButton.disabled = true;
     approvePlanButton.addEventListener("click", async () => {
       const planId = approvePlanButton.dataset.planId;
-      if (!planId || !window.confirm("Approve this script and scene plan for the next production stage?")) return;
+      if (!planId || !window.confirm("هل توافق على اعتماد النص ومخطط المشاهد للانتقال إلى المرحلة التالية؟")) return;
       approvePlanButton.disabled = true;
       planStatus.textContent = "جارٍ حفظ موافقتك…";
       try {
@@ -493,7 +493,7 @@ function renderProjects(projects) {
     });
     queueProductionButton.addEventListener("click", async () => {
       const planId = queueProductionButton.dataset.planId;
-      if (!planId || !window.confirm("Queue this approved plan for production?")) return;
+      if (!planId || !window.confirm("هل تريد إرسال الخطة المعتمدة إلى قائمة الإنتاج؟")) return;
       queueProductionButton.disabled = true;
       jobStatus.textContent = "جارٍ إضافة مهمة الإنتاج إلى قائمة الانتظار…";
       try {
