@@ -28,8 +28,7 @@ jobs:
     steps:
       - name: Check out worker code
         uses: actions/checkout@v4
-        with:
-          ref: rebuild/clean-foundation
+        # Use the branch selected when this workflow is dispatched.
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
