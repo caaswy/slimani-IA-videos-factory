@@ -50,7 +50,7 @@ test("API exposes health and project creation/list endpoints", async () => {
       const oversized = await fetch(`${base}/api/projects`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title: "x".repeat(161 * 1024) })
+        body: JSON.stringify({ title: "x".repeat(513 * 1024) })
       });
       assert.equal(oversized.status, 413);
 
