@@ -152,7 +152,7 @@ async function uploadSourceVideo(project, file, status) {
   });
   if (!uploaded.ok) {
     const failure = await uploaded.json().catch(() => ({}));
-    throw new Error(failure.message || failure.error || `Storage upload failed (${uploaded.status}).`);
+    throw new Error(failure.message || failure.error || `فشل رفع الملف إلى التخزين (${uploaded.status}).`);
   }
 
   status.textContent = "اكتمل الرفع. جارٍ حفظ بيانات الفيديو…";
@@ -447,7 +447,7 @@ function renderProjects(projects) {
       copy.append(element("strong", "", label));
       const state = element("span", "stage-state", detail);
       copy.append(state);
-      const button = element("button", "secondary stage-button", action || "Not ready");
+      const button = element("button", "secondary stage-button", action || "غير جاهز");
       button.type = "button";
       button.disabled = disabled;
       row.append(copy, button);
@@ -455,7 +455,7 @@ function renderProjects(projects) {
       stageRows[key] = { state, button };
     };
     addStage("analysis", "2. تحليل الفيديو المرجعي", "متاح بعد رفع الفيديو", "تحليل الفيديو");
-    addStage("translation", "3. ترجمة الكلام العربي", "عند اكتشاف كلام باللغة العربية فقط", "Translate");
+    addStage("translation", "3. ترجمة الكلام العربي", "عند اكتشاف كلام باللغة العربية فقط", "ترجمة");
     addStage("script", "4. إعداد النص ومخطط المشاهد", "يتطلب اكتمال التحليل", "إنشاء مخطط المشاهد");
     addStage("approval", "5. مراجعة الخطة واعتمادها", "يتطلب إنشاء النص", "مراجعة الخطة");
     addStage("production", "6. إنشاء المشاهد والفيديو الأصلي", "يتطلب اعتماد مخطط المشاهد", "بدء الإنتاج");
@@ -566,7 +566,7 @@ function renderProjects(projects) {
         approvePlanButton.textContent = "اعتماد خطة الإنتاج";
         approvePlanButton.disabled = false;
         approvePlanButton.hidden = false;
-        planStatus.textContent = result.notice || plan.notice;
+        planStatus.textContent = "تم إعداد مسودة النص ومخطط المشاهد. راجع المحتوى قبل اعتماد الخطة.";
         if (plan.generationMode) planStatus.textContent += " This stage uses the source transcript and visual captions; it does not generate images or video yet.";
         planOutput.append(element("h4", "", "مسودة التعليق الصوتي الإنجليزي"));
         planOutput.append(element("p", "plan-narration", plan.narration));
