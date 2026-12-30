@@ -65,6 +65,13 @@ export function validateCreateProject(input) {
       }
       const config = input.productionConfig;
       if (config.subtitles !== false || config.autoPublish !== false) errors.push("Subtitles and automatic publishing are disabled by project policy");
+      const sourceLanguages = ["auto", "ar", "en", "fr", "es", "de", "it", "pt", "tr", "zh", "ja", "ko", "ru", "hi", "other"];
+      const targetLanguages = ["ar", "en", "fr", "es", "de", "it", "pt", "tr", "zh", "ja", "ko", "ru", "hi", "other"];
+      if (config.sourceLanguage !== undefined && !sourceLanguages.includes(config.sourceLanguage)) errors.push("sourceLanguage is invalid");
+      if (config.translatedText && !config.translatedLanguage) errors.push("translatedLanguage is required when translatedText is provided");
+      if (config.translatedLanguage !== undefined && !targetLanguages.includes(config.translatedLanguage)) errors.push("translatedLanguage is invalid");
+      if (config.sourceLanguage === "other" && !(typeof config.customSourceLanguage === "string" && config.customSourceLanguage.trim())) errors.push("customSourceLanguage is required when sourceLanguage is other");
+      if (config.translatedLanguage === "other" && !(typeof config.customTranslatedLanguage === "string" && config.customTranslatedLanguage.trim())) errors.push("customTranslatedLanguage is required when translatedLanguage is other");
       if (config.sourceLanguage === "ar" && typeof config.sourceText === "string" && config.sourceText.trim() &&
           !["ar-MA", "ar-EG", "ar"].includes(config.txtDialect)) {
         errors.push("Arabic TXT requires an explicit Moroccan, Egyptian, or Modern Standard Arabic dialect");
