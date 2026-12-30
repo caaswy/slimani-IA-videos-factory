@@ -649,12 +649,13 @@ form.addEventListener("submit", async event => {
   event.preventDefault();
   const title = titleInput.value.trim();
   const sourceText = sourceTextInput.value.trim();
+  const topic = document.querySelector("#topic").value.trim();
   const sourceVideo = sourceVideoInput.files?.[0] || null;
   if (!title) { formStatus.textContent = "أدخل اسم المشروع أولاً."; titleInput.focus(); return; }
-  if (!sourceText && !sourceVideo) { formStatus.textContent = "أضف ملف TXT أو نصاً، أو ارفع الفيديو المرجعي على الأقل."; sourceTxtInput.focus(); return; }
+  if (!sourceText && !sourceVideo && !topic) { formStatus.textContent = "أدخل فكرة المشروع أو نصاً أو ارفع فيديو مرجعياً للبدء."; document.querySelector("#topic").focus(); return; }
   if (sourceLanguageInput.value === "ar" && sourceText && !txtDialectInput.value) { formStatus.textContent = "حدد لهجة النص العربي: مغربية أو مصرية أو فصحى."; txtDialectInput.focus(); return; }
   const productionConfig = {
-    topic: document.querySelector("#topic").value.trim(), sourceText,
+    topic, sourceText,
     sourceTextFileName: sourceTxtInput.files?.[0]?.name || "", txtDialect: txtDialectInput.value,
     sourceLanguage: sourceLanguageInput.value, customSourceLanguage: customSourceLanguageInput.value.trim(),
     voiceLanguage: voiceLanguageInput.value, customVoiceLanguage: customVoiceLanguageInput.value.trim(),
