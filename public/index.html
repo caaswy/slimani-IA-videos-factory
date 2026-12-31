@@ -46,6 +46,19 @@
           <p id="signedInAs" class="status"></p>
           <button id="logoutButton" class="secondary" type="button">Sign out</button>
         </div>
+        <section id="deviceSessionsPanel" class="device-sessions panel" hidden aria-labelledby="device-sessions-heading">
+          <div class="panel-heading">
+            <div class="heading-icon">SEC</div>
+            <div><span class="eyebrow">ACCOUNT SECURITY</span><h2 id="device-sessions-heading">Your signed-in devices</h2></div>
+            <button id="refreshSessionsButton" class="secondary refresh-button" type="button">Refresh</button>
+          </div>
+          <p class="session-intro">Each phone or computer has its own session. You can sign out a device without affecting the others.</p>
+          <div id="deviceSessionsList" class="device-sessions-list" aria-live="polite"><p class="muted">Loading your devices…</p></div>
+          <div class="session-actions">
+            <button id="revokeAllSessionsButton" class="danger-button" type="button">Sign out all devices</button>
+          </div>
+          <p id="deviceSessionsStatus" class="status" role="status" aria-live="polite"></p>
+        </section>
         <p id="authStatus" class="status" role="status" aria-live="polite">Only the owner can access this private workspace.</p>
       </section>
       <div id="workspace" hidden>
