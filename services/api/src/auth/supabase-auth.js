@@ -62,9 +62,27 @@ export function createSupabaseAuth({ supabaseUrl, anonKey, fetchImpl = fetch }) 
         throw new AuthenticationError(503, "AUTHENTICATION_SERVICE_INVALID_RESPONSE");
       }
       return {
-        accessToken: result.access_token,
+        accessToken: result.access_token, refreshToken: result.refresh_token,
+        expiresIn: Number.isFinite(result.expires_in) ? result.expires_in : 3600,
+        expiresAt: Number.isFinite(result.expires_at) ? result.expires_at * 1000 : null,
         user: { id: result.user.id, email: result.user.email || email }
       };
+    },
+
+    async refreshSession(refreshToken) {
+      if(typeof refreshToken!=="string"||!refreshToken||refreshToken.length>8192)throw new AuthenticationError(401,"INVALID_OR_EXPIRED_SESSION");
+      let response;try{response=await fetchImpl(`${endpoint}/auth/v1/token?grant_type=refresh_token`,{method:"POST",headers:{apikey:anonKey,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({refresh_token:refreshToken}),signal:AbortSignal.timeout(8000)});}catch{throw new AuthenticationError(503,"AUTHENTICATION_SERVICE_UNAVAILABLE");}
+      if(response.status===400||response.status===401)throw new AuthenticationError(401,"INVALID_OR_EXPIRED_SESSION");
+      if(!response.ok)throw new AuthenticationError(503,"AUTHENTICATION_SERVICE_UNAVAILABLE");
+      let r;try{r=await response.json();}catch{throw new AuthenticationError(503,"AUTHENTICATION_SERVICE_INVALID_RESPONSE");}
+      if(typeof r.access_token!=="string"||typeof r.refresh_token!=="string")throw new AuthenticationError(503,"AUTHENTICATION_SERVICE_INVALID_RESPONSE");
+      return {accessToken:r.access_token,refreshToken:r.refresh_token,expiresIn:Number.isFinite(r.expires_in)?r.expires_in:3600,expiresAt:Number.isFinite(r.expires_at)?r.expires_at*1000:null};
+    },
+
+    async signOut(accessToken) {
+      let response;try{response=await fetchImpl(`${endpoint}/auth/v1/logout?scope=global`,{method:"POST",headers:{apikey:anonKey,authorization:`Bearer ${accessToken}`,accept:"application/json"},signal:AbortSignal.timeout(8000)});}catch{throw new AuthenticationError(503,"AUTHENTICATION_SERVICE_UNAVAILABLE");}
+      if(!response.ok&&response.status!==401)throw new AuthenticationError(503,"AUTHENTICATION_SERVICE_UNAVAILABLE");
+      return true;
     },
 
     async authenticate(request) {
