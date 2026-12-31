@@ -1,0 +1,48 @@
+name: Storage Integrity Staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      require_clean:
+        description: "Fail if the isolated staging dataset contains any integrity findings"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: storage-integrity-staging
+  cancel-in-progress: false
+
+jobs:
+  staging-read-only-scan:
+    name: Isolated Supabase staging read-only scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_STAGING_URL: ${{ secrets.SUPABASE_STAGING_URL }}
+      SUPABASE_STAGING_ANON_KEY: ${{ secrets.SUPABASE_STAGING_ANON_KEY }}
+      SUPABASE_STAGING_OWNER_EMAIL: ${{ secrets.SUPABASE_STAGING_OWNER_EMAIL }}
+      SUPABASE_STAGING_OWNER_PASSWORD: ${{ secrets.SUPABASE_STAGING_OWNER_PASSWORD }}
+      SUPABASE_STAGING_OWNER_ID: ${{ secrets.SUPABASE_STAGING_OWNER_ID }}
+      STAGING_REQUIRE_CLEAN: ${{ inputs.require_clean }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate staging secrets are configured
+        shell: bash
+        run: |
+          for name in SUPABASE_STAGING_URL SUPABASE_STAGING_ANON_KEY SUPABASE_STAGING_OWNER_EMAIL SUPABASE_STAGING_OWNER_PASSWORD SUPABASE_STAGING_OWNER_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Required isolated staging secret is missing: $name"
+              exit 2
+            fi
+          done
+      - name: Run guarded read-only integrity scan
+        run: node scripts/run-storage-staging-scan.js
