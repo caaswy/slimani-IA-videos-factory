@@ -17,10 +17,11 @@ async function readAll(fetchPage, pageSize, maxPages, label) {
   throw new Error(`RECONCILIATION_${label.toUpperCase()}_LIMIT_EXCEEDED`);
 }
 
-function objectPath(prefix, row) {
-  if (!row || typeof row.name !== "string" || !row.name || row.name.includes("/") ||
-      row.name === "." || row.name === "..") return null;
-  return `${prefix}/${row.name}`;
+function objectPath(row) {
+  const path = row?.path ?? row?.fullPath;
+  return typeof path === "string" && path.length > 0 && !path.startsWith("/") &&
+    !path.split("/").some(part => !part || part === "." || part === "..")
+    ? path : null;
 }
 
 /**
@@ -73,11 +74,9 @@ export function createStorageIntegrityScanner({
 
         const sourceObjects = new Map();
         for (const row of sourceObjectsRaw) {
-          const path = objectPath("", row);
-          // Storage list is called with no prefix in the adapter; require a full
-          // object path in row.name so no path is guessed or silently normalized.
-          if (!path || !path.includes("/")) {
-            issues.push({ type: "malformed_source_object_path", storagePath: row?.name ?? null });
+          const path = objectPath(row);
+          if (!path) {
+            issues.push({ type: "malformed_source_object_path", storagePath: row?.path ?? row?.fullPath ?? null });
             continue;
           }
           if (!SOURCE_PATH_FROM_FULL.test(path)) {
