@@ -177,8 +177,7 @@ function renderProjects(projects) {
       element("p", "source-help", "Choose a video file. We use it to understand the topic and scene sequence only; it will not be used in your final video."));
     const deleteButton = element("button", "secondary upload-button", "Delete source video");
     deleteButton.type = "button";
-    deleteButton.hidden = true;
-    const analysisButton = element("button", "secondary upload-button", "Analyse original video");
+    deleteButton.hidden = true;    const analysisButton = element("button", "secondary upload-button", "Analyse original video");
     analysisButton.type = "button";
     analysisButton.hidden = true;
     const analysisStatus = element("p", "status", "Upload a source video before starting analysis.");
@@ -357,8 +356,7 @@ function renderProjects(projects) {
         fileInput.disabled = false;
         uploadButton.disabled = !fileInput.files?.[0];
       }
-    });
-    const planButton = element("button", "secondary upload-button", "Create scene-by-scene storyboard");
+    });    const planButton = element("button", "secondary upload-button", "Create scene-by-scene storyboard");
     planButton.type = "button";
     planButton.disabled = true;
     const planStatus = element("p", "status", "Complete source analysis first. Arabic speech also needs a completed English translation.");
@@ -537,8 +535,7 @@ function renderProjects(projects) {
         planOutput.append(element("h4", "", "Original scene outline"));
         for (const scene of plan.scenes) {
           const sceneCard = element("section", "plan-scene");
-          sceneCard.append(element("strong", "", `Scene ${scene.number}: ${scene.title} (${scene.startSeconds}–${scene.endSeconds}s)`));
-          sceneCard.append(element("p", "", scene.narrationPurpose));
+          sceneCard.append(element("strong", "", `Scene ${scene.number}: ${scene.title} (${scene.startSeconds}–${scene.endSeconds}s)`));          sceneCard.append(element("p", "", scene.narrationPurpose));
           sceneCard.append(element("p", "muted", scene.visualPrompt));
           planOutput.append(sceneCard);
         }
@@ -710,3 +707,115 @@ async function restoreSession() {
   catch { showSignedOut(); }
 }
 restoreSession();
+
+// Owner-only, read-only Storage Integrity report.
+const storageIntegrityButton = document.querySelector("#runStorageIntegrityScan");
+const storageIntegrityStatus = document.querySelector("#storageIntegrityStatus");
+const storageIntegritySummary = document.querySelector("#storageIntegritySummary");
+const storageIntegrityIssues = document.querySelector("#storageIntegrityIssues");
+
+function addIntegrityMetric(label, value) {
+  const metric = element("div", "integrity-metric");
+  metric.append(element("span", "integrity-metric-label", label));
+  metric.append(element("strong", "integrity-metric-value", String(value ?? 0)));
+  storageIntegritySummary.append(metric);
+}
+
+function renderStorageIntegrityReport(report) {
+  storageIntegritySummary.replaceChildren();
+  storageIntegrityIssues.replaceChildren();
+  const counts = report.counts || {};
+  addIntegrityMetric("Source metadata", counts.sourceMetadata);
+  addIntegrityMetric("Source objects", counts.sourceObjects);
+  addIntegrityMetric("Production jobs", counts.productionJobs);
+  addIntegrityMetric("Output objects", counts.outputObjects);
+  addIntegrityMetric("Issues found", counts.issues ?? report.issues?.length ?? 0);
+
+  const state = report.complete ? "Complete" : "Incomplete";
+  storageIntegrityStatus.textContent =
+    `Last scan: ${report.scannedAt ? new Date(report.scannedAt).toLocaleString() : "Unknown"} · ${state} · Read-only scan`;
+  storageIntegrityStatus.classList.toggle("error", !report.complete);
+
+  if (!report.complete) {
+    const explanation = element("p", "integrity-incomplete-note",
+      "The scan could not read every required data source. Missing/orphan findings are not reliable until a complete scan succeeds.");
+    storageIntegrityIssues.append(explanation);
+    if (report.error) {
+      storageIntegrityIssues.append(element("p", "muted", `Diagnostic code: ${String(report.error).replace(/[^A-Z0-9_]/gi, "").slice(0, 100)}`));
+    }
+  }
+
+  const issues = Array.isArray(report.issues) ? report.issues : [];
+  if (report.complete && issues.length === 0) {
+    storageIntegrityIssues.append(element("p", "integrity-clear", "No inconsistencies were found in the records and objects visible to this scan."));
+    return;
+  }
+  const categoryFor = type => {
+    if (type.startsWith("source_") || type.includes("source_object")) return "Source videos";
+    if (type.includes("output")) return "Generated outputs";
+    if (type.includes("job")) return "Production jobs";
+    return "Paths and metadata";
+  };
+  const groups = new Map();
+  for (const issue of issues) {
+    const category = categoryFor(String(issue.type || ""));
+    if (!groups.has(category)) groups.set(category, []);
+    groups.get(category).push(issue);
+  }
+  let shown = 0;
+  for (const [category, entries] of groups) {
+    const group = element("section", "integrity-issue-group");
+    group.append(element("h4", "", `${category} · ${entries.length}`));
+    for (const issue of entries.slice(0, 250 - shown)) {
+      const item = element("article", "integrity-issue");
+      item.append(element("strong", "", String(issue.type || "unknown_issue").replaceAll("_", " ")));
+      if (issue.recordId) item.append(element("p", "integrity-issue-detail", `Record ID: ${issue.recordId}`));
+      if (issue.storagePath) item.append(element("p", "integrity-issue-path", issue.storagePath));
+      if (issue.metadataSize !== undefined || issue.objectSize !== undefined) {
+        item.append(element("p", "integrity-issue-detail", `Database size: ${issue.metadataSize ?? "unknown"} bytes · Storage size: ${issue.objectSize ?? "unknown"} bytes`));
+      }
+      if (issue.metadataMimeType || issue.objectMimeType) {
+        item.append(element("p", "integrity-issue-detail", `Database type: ${issue.metadataMimeType || "unknown"} · Storage type: ${issue.objectMimeType || "unknown"}`));
+      }
+      group.append(item);
+      shown += 1;
+    }
+    storageIntegrityIssues.append(group);
+    if (shown >= 250) break;
+  }
+  if (issues.length > shown) {
+    storageIntegrityIssues.append(element("p", "muted", `Showing ${shown} of ${issues.length} findings. The full report remains available from the API response.`));
+  }
+}
+
+storageIntegrityButton?.addEventListener("click", async () => {
+  if (!userId) {
+    storageIntegrityStatus.textContent = "Sign in as the owner to run this scan.";
+    return;
+  }
+  storageIntegrityButton.disabled = true;
+  storageIntegrityButton.textContent = "Scanning…";
+  storageIntegrityStatus.textContent = "Reading database metadata and private Storage listings. No data will be changed.";
+  storageIntegritySummary.replaceChildren();
+  storageIntegrityIssues.replaceChildren();
+  try {
+    const response = await fetch("/api/admin/storage-integrity", {
+      method: "GET", cache: "no-store", credentials: "same-origin",
+      headers: { "accept": "application/json" }
+    });
+    const data = await response.json().catch(() => ({}));
+    if (data.report) {
+      renderStorageIntegrityReport(data.report);
+    } else {
+      const code = String(data.error || `HTTP_${response.status}`).replace(/[^A-Z0-9_]/gi, "").slice(0, 100);
+      storageIntegrityStatus.textContent = `Scan unavailable: ${code}. Check owner session and storage configuration.`;
+      storageIntegrityStatus.classList.add("error");
+    }
+  } catch {
+    storageIntegrityStatus.textContent = "Could not reach the scan endpoint. Check your connection and try again.";
+    storageIntegrityStatus.classList.add("error");
+  } finally {
+    storageIntegrityButton.disabled = false;
+    storageIntegrityButton.textContent = "Run Storage Integrity Scan";
+  }
+});
