@@ -82,6 +82,17 @@
           </div>
           <div id="projectList" class="project-list" aria-live="polite"><p class="muted">Loading projects…</p></div>
         </section>
+        <section class="panel storage-integrity-panel" aria-labelledby="storage-integrity-heading">
+          <div class="panel-heading">
+            <div class="heading-icon">05</div>
+            <div><span class="eyebrow">OWNER ADMIN · READ ONLY</span><h2 id="storage-integrity-heading">Storage Integrity</h2></div>
+          </div>
+          <p class="storage-integrity-intro">Compare source-video and generated-output records with private Storage objects. This scan only reads data; it cannot delete, repair or modify anything.</p>
+          <button id="runStorageIntegrityScan" class="primary" type="button">Run Storage Integrity Scan</button>
+          <p id="storageIntegrityStatus" class="status" role="status" aria-live="polite">No scan has been run in this session.</p>
+          <div id="storageIntegritySummary" class="integrity-summary" aria-live="polite"></div>
+          <div id="storageIntegrityIssues" class="integrity-issues" aria-live="polite"></div>
+        </section>
         <section class="panel pipeline" aria-labelledby="pipeline-heading">
           <div class="panel-heading"><div class="heading-icon">04</div><div><span class="eyebrow">WORKFLOW</span><h2 id="pipeline-heading">Video creation stages</h2></div></div>
           <ol>
