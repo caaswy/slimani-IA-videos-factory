@@ -10,6 +10,7 @@ import { createOwnerSessionStore } from "./auth/owner-session-store.js";
 import pg from "pg";
 import { createSupabaseProjectStore } from "./projects/supabase-project-store.js";
 import { buildGroundedStoryboard } from "./projects/grounded-storyboard.js";
+import { createSupabaseStorageIntegrityReport } from "./storage-integrity-supabase.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../");
 const dataDir = process.env.DATA_DIR || path.join(root, "data");
@@ -102,6 +103,20 @@ export function createApiServer() {
   return createServer(async (request, response) => {
   try {
     const url = new URL(request.url, "http://localhost");
+    if (request.method === "GET" && url.pathname === "/api/admin/storage-integrity") {
+      if (!supabaseAuth || !supabaseProjects) {
+        return json(response, 503, { error: "STORAGE_RECONCILIATION_NOT_CONFIGURED" });
+      }
+      const identity = await authenticateOwner(request, response);
+      const scanner = createSupabaseStorageIntegrityReport({
+        supabaseUrl: process.env.SUPABASE_URL,
+        anonKey: process.env.SUPABASE_ANON_KEY,
+        userId: identity.id,
+        accessToken: identity.accessToken
+      });
+      const report = await scanner.scan();
+      return json(response, report.complete ? 200 : 503, { report });
+    }
     if(request.method==="GET"&&url.pathname==="/api/config"){await authenticateOwner(request,response);return json(response,200,{maxSourceVideoBytes:52428800});}
     if(request.method==="GET"&&url.pathname==="/api/session"){const user=await authenticateOwner(request,response);return json(response,200,{user:{id:user.id,email:user.email}});}
     if(request.method==="POST"&&url.pathname==="/api/auth/login"){
