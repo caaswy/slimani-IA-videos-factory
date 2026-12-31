@@ -119,7 +119,7 @@ export function createStorageIntegrityScanner({
           if (job.status === "completed") {
             if (!job.output_storage_path) {
               issues.push({ type: "completed_job_output_path_missing", recordId: job.id, storagePath: expected });
-            } else {
+            } else if (job.output_storage_path === expected) {
               jobByOutput.set(expected, job);
             }
           }
@@ -127,9 +127,9 @@ export function createStorageIntegrityScanner({
 
         const outputObjects = new Map();
         for (const row of outputObjectsRaw) {
-          const path = objectPath("outputs", row);
+          const path = objectPath(row);
           if (!path || !/^outputs\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.mp4$/i.test(path)) {
-            issues.push({ type: "malformed_or_foreign_output_object_path", storagePath: row?.name ?? null });
+            issues.push({ type: "malformed_or_foreign_output_object_path", storagePath: row?.path ?? row?.fullPath ?? null });
             continue;
           }
           outputObjects.set(path, row);
