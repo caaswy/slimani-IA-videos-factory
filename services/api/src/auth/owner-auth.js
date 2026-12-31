@@ -171,7 +171,7 @@ export function createOwnerAuth({
           }
 
           return {
-            value: Object.freeze({ id: verified.id, email: undefined, accessToken, sessionId: row.id }),
+            value: Object.freeze({ id: verified.id, email: ownerEmail, accessToken, sessionId: row.id }),
             update: {
               encryptedAccessToken: encrypt(accessToken, key),
               encryptedRefreshToken: encrypt(refreshToken, key),
