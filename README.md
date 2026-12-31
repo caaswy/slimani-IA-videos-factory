@@ -19,7 +19,7 @@ This repository is being rebuilt on the `rebuild/phase-1-foundation-home-2026-12
 Implemented in the current branch:
 - Production state-machine contracts and validation.
 - Node.js API health and project create/list endpoints.
-- Supabase Auth signup/sign-in and bearer-token validation adapters.
+- Personal owner-only sign-in using Argon2id password verification and encrypted HttpOnly sessions; public signup is disabled.
 - Supabase Postgres project adapter using the authenticated user's token.
 - Owner-scoped Row Level Security migration for project records.
 - Local JSON persistence only for development when Supabase is not configured.
@@ -60,9 +60,9 @@ curl http://localhost:8080/api/health
 
 ## Configuration
 
-Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` together to enable Supabase authentication and project storage. The publishable/anon key is intended for client-side use; never use a Supabase `service_role` or secret key in this API configuration.
+Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` together, plus `OWNER_EMAIL`, `OWNER_PASSWORD_HASH` and `OWNER_SESSION_SECRET`, to enable owner-only login. The existing Supabase owner account must use the same password as the Argon2id hash. Generate the hash with `npm run hash:owner-password` by piping the password through standard input; never put plaintext passwords in command arguments. The session secret must contain at least 32 bytes. Never use a Supabase `service_role` key in this API configuration.
 
-Production startup refuses to run unless both Supabase settings are configured. The local JSON fallback is for development only.
+Production startup refuses to run unless Supabase and owner-auth settings are configured. Passwords are checked using Argon2id; sessions use encrypted HttpOnly, SameSite=Strict cookies, an eight-hour idle timeout and a seven-day absolute limit. The API refreshes Supabase tokens server-side, and sign-out requests global Supabase session revocation. Public signup is disabled. The local JSON fallback is for development only.
 
 ## Architecture and acceptance criteria
 

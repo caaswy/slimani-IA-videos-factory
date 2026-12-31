@@ -9,11 +9,15 @@
     "worker": "node services/worker/src/index.js",
     "test": "node --test",
     "test:watch": "node --test --watch",
-    "check": "node --check services/api/src/server.js && node --check services/api/src/app.js && node --check public/app.js && node --check services/worker/src/index.js && node --check services/worker/src/runtime.js && node --test",
+    "check": "node --check services/api/src/auth/owner-auth.js && node --check services/api/src/server.js && node --check services/api/src/app.js && node --check public/app.js && node --check services/worker/src/index.js && node --check services/worker/src/runtime.js && node --test",
     "start:api": "node services/api/src/server.js",
-    "start:worker": "node services/worker/src/index.js"
+    "start:worker": "node services/worker/src/index.js",
+    "hash:owner-password": "node scripts/hash-owner-password.js"
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "argon2": "0.41.1"
   }
 }
