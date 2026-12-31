@@ -1,34 +1,34 @@
 # Source video intake: security boundary
 
-## Status
+## Current implementation status
 
-This commit adds a tested upload-policy module and a local private-storage adapter. It does **not** expose an HTTP upload route and does not make the API safe for public deployment. The API currently has no user authentication or project ownership checks.
+The API has Supabase bearer-token authentication for project and source-video metadata operations. It does **not** accept the video bytes through an API multipart-upload route. The intended byte-transfer path is direct upload to the private Supabase Storage `source-videos` bucket using the authenticated user's token and Storage RLS policies.
 
-## Current safeguards in the foundation
+The API's `POST /api/projects/:projectId/source-video` route registers metadata only; it is not an upload endpoint. Production startup is blocked when Supabase authentication/database configuration is absent. Local JSON project storage and disabled authentication are development-only.
 
-- Accept only MP4 (ftyp container signature) and WebM (EBML signature).
-- Reject empty, unsupported, MIME-mismatched, and over-500-MiB files.
-- Generate opaque UUID storage keys; never use a client filename as a path.
-- Calculate SHA-256 and retain the detected MIME type and byte count.
-- Store source inputs under a dedicated source-inputs/ namespace with restrictive local permissions.
-- Create files exclusively (wx) to prevent accidental overwrite.
-- Mark source inputs as topic-analysis-only in metadata.
+## Implemented safeguards
 
-## Required before enabling upload over HTTP
+- The `source-videos` bucket is private and limits objects to 50 MiB with MP4/WebM MIME types.
+- Storage insert, read and delete policies require the first path segment to match the authenticated user and the second segment to identify a project owned by that user.
+- Source-video metadata is owner-scoped with RLS and is marked `topic-analysis-only`.
+- The API validates UUID-shaped references, filename length, MIME type, extension, and declared byte count before registering metadata.
+- The API passes the user's access token to Supabase rather than using a service-role key for user-owned project operations.
+- Final production outputs use a separate private bucket and owner-scoped policies.
+- Authenticated users cannot update worker-owned production-job state after the hardening migration; worker transitions are reserved for the service role.
+- Authenticated users may change only the approval status and update timestamp of their own production plans.
 
-1. Add authentication and authorization, including project ownership checks, before accepting bytes.
-2. Use streaming multipart parsing with byte limits, request timeouts, abort handling, and bounded concurrent uploads. Do not buffer a 500-MiB file in RAM.
-3. Validate the actual container with a maintained media probe in a resource-limited worker; a short signature check is only an initial filter, not proof that the video is healthy or safe.
-4. Store originals in a private object-storage bucket with encryption, lifecycle deletion, and no public URLs.
-5. Persist upload metadata transactionally and make retries idempotent.
-6. Pass only an analysis-scoped source reference to the topic-analysis worker.
-7. Make the renderer accept generated asset references only. Its interface must not accept source-video references or source bytes.
-8. Add malware scanning, quota/rate limits, audit events, retention controls, and tests for unauthorized access and cross-project isolation.
+## Remaining requirements before public production use
+
+1. Implement and verify the client-side direct-to-Storage upload flow, including progress, cancellation, retries and cleanup of orphaned objects.
+2. Verify actual media content with a maintained media probe in a resource-limited analysis worker; MIME and container signatures alone do not prove a file is healthy or safe.
+3. Add malware scanning, per-user quotas, rate limits, audit events, retention controls and operational alerts.
+4. Run the live two-account integration test against the configured Supabase project after applying every migration. The test must cover project rows, plan approval, worker-owned job state and private source-object access.
+5. Confirm storage lifecycle deletion, encryption and backup/restore procedures for the deployed Supabase project.
 
 ## Data flow
 
-Browser -> authenticated upload gateway -> private source-input storage -> analysis worker
+Browser -> authenticated direct upload -> private source-video bucket -> analysis-only worker
 
-Generated assets + approved narration -> renderer -> private final-output storage
+Generated assets + approved narration -> renderer -> separate private final-output bucket
 
-The two storage namespaces and worker permissions must remain separate. No source input may be copied into the renderer workspace.
+The source-video and final-output namespaces and worker permissions must remain separate. The renderer must accept generated asset references only and must never receive source-video bytes or source-video references.
