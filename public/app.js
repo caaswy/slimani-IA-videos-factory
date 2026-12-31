@@ -1,8 +1,6 @@
 const authForm = document.querySelector("#authForm");
-const emailInput = document.querySelector("#email");
 const passwordInput = document.querySelector("#password");
 const loginButton = document.querySelector("#loginButton");
-const signupButton = document.querySelector("#signupButton");
 const logoutButton = document.querySelector("#logoutButton");
 const signedInPanel = document.querySelector("#signedInPanel");
 const signedInAs = document.querySelector("#signedInAs");
@@ -16,7 +14,6 @@ const refreshButton = document.querySelector("#refreshButton");
 const formStatus = document.querySelector("#formStatus");
 const projectList = document.querySelector("#projectList");
 
-let accessToken = null;
 let userId = null;
 let uploadConfig = null;
 
@@ -30,10 +27,10 @@ function element(tag, className, value) {
 async function api(path, options = {}) {
   const response = await fetch(path, {
     cache: "no-store",
+    credentials: "same-origin",
     ...options,
     headers: {
       ...(options.body ? { "content-type": "application/json" } : {}),
-      ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
       ...options.headers
     }
   });
@@ -49,7 +46,6 @@ async function getUploadConfig() {
 
 function setBusy(busy) {
   loginButton.disabled = busy;
-  signupButton.disabled = busy;
   loginButton.textContent = busy ? "Please wait…" : "Sign in";
 }
 
@@ -65,7 +61,6 @@ function showSignedIn(user) {
 }
 
 function showSignedOut(message = "Sign in to access your private projects.") {
-  accessToken = null;
   userId = null;
   authForm.hidden = false;
   signedInPanel.hidden = true;
@@ -74,38 +69,20 @@ function showSignedOut(message = "Sign in to access your private projects.") {
   projectList.replaceChildren(element("p", "muted", "Sign in to load your projects."));
 }
 
-async function authenticate(mode) {
-  const email = emailInput.value.trim();
+async function authenticate() {
   const password = passwordInput.value;
-  if (!email || !password || password.length < 8) {
-    authStatus.textContent = "Enter a valid email address and a password of at least 8 characters.";
-    return;
-  }
-
+  if (!password || password.length > 128) { authStatus.textContent = "Enter your owner password."; return; }
   setBusy(true);
-  authStatus.textContent = mode === "signup" ? "Creating your account…" : "Signing in…";
+  authStatus.textContent = "Signing in securely…";
   try {
-    const result = await api(mode === "signup" ? "/api/auth/signup" : "/api/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email, password })
-    });
-    if (!result.accessToken) {
-      authStatus.textContent = "Account request received. Check your email to confirm the address, then sign in.";
-      return;
-    }
-    accessToken = result.accessToken;
-    showSignedIn(result.user || { email });
+    const result = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ password }) });
+    showSignedIn(result.user);
   } catch (error) {
-    authStatus.textContent = mode === "signup"
-      ? `Could not create account: ${error.message}`
-      : `Could not sign in: ${error.message}`;
-  } finally {
-    setBusy(false);
-  }
+    authStatus.textContent = error.message === "INVALID_CREDENTIALS" ? "The owner password is incorrect." : `Could not sign in: ${error.message}`;
+  } finally { setBusy(false); }
 }
-
 async function uploadSourceVideo(project, file, status) {
-  if (!accessToken || !userId) throw new Error("Please sign in again.");
+  if (!userId) throw new Error("Please sign in again.");
   const config = await getUploadConfig();
   const extension = file.name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || "";
   const supportedTypes = {
@@ -122,20 +99,13 @@ async function uploadSourceVideo(project, file, status) {
     throw new Error("The video must be smaller than 50 MB on the free storage plan.");
   }
 
-  const objectName = `${crypto.randomUUID()}.${extension}`;
-  const storagePath = `${userId}/${project.id}/${objectName}`;
-  const objectUrl = `${config.supabaseUrl}/storage/v1/object/${config.sourceVideoBucket}/${storagePath.split("/").map(encodeURIComponent).join("/")}`;
-
+  const ticket = await api(`/api/projects/${project.id}/source-video/upload-url`, {
+    method: "POST", body: JSON.stringify({ fileName: file.name, mimeType, sizeBytes: file.size })
+  });
+  const storagePath = ticket.storagePath;
   status.textContent = "Uploading video securely to private storage…";
-  const uploaded = await fetch(objectUrl, {
-    method: "POST",
-    headers: {
-      apikey: config.supabaseAnonKey,
-      authorization: `Bearer ${accessToken}`,
-      "content-type": mimeType,
-      "x-upsert": "false"
-    },
-    body: file
+  const uploaded = await fetch(ticket.uploadUrl, {
+    method: "POST", headers: { "content-type": mimeType, "x-upsert": "false" }, body: file
   });
   if (!uploaded.ok) {
     const failure = await uploaded.json().catch(() => ({}));
@@ -595,7 +565,7 @@ function renderProjects(projects) {
 }
 
 async function loadProjects() {
-  if (!accessToken) return;
+  if (!userId) return;
   refreshButton.disabled = true;
   try {
     const data = await api("/api/projects");
@@ -611,9 +581,13 @@ async function loadProjects() {
   }
 }
 
-loginButton.addEventListener("click", () => authenticate("login"));
-signupButton.addEventListener("click", () => authenticate("signup"));
-logoutButton.addEventListener("click", () => showSignedOut("You have signed out."));
+loginButton.addEventListener("click", () => authenticate());
+logoutButton.addEventListener("click", async () => {
+  logoutButton.disabled = true;
+  try { await api("/api/auth/logout", { method: "POST" }); showSignedOut("You have signed out from all active sessions."); }
+  catch (error) { authStatus.textContent = `Could not complete sign out: ${error.message}`; }
+  finally { logoutButton.disabled = false; }
+});
 refreshButton.addEventListener("click", loadProjects);
 
 form.addEventListener("submit", async event => {
@@ -649,4 +623,8 @@ form.addEventListener("submit", async event => {
   }
 });
 
-showSignedOut();
+async function restoreSession() {
+  try { const result = await api("/api/session"); showSignedIn(result.user); }
+  catch { showSignedOut(); }
+}
+restoreSession();

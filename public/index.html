@@ -39,18 +39,14 @@
           <div><span class="eyebrow">GET STARTED</span><h2 id="account-heading">Your account</h2></div>
         </div>
         <div id="authForm" class="auth-form">
-          <div class="field"><label for="email">Email address</label><input id="email" type="email" autocomplete="email" maxlength="254" required placeholder="name@example.com" dir="ltr"></div>
-          <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="At least 8 characters" dir="ltr"></div>
-          <div class="auth-actions">
-            <button id="loginButton" class="primary" type="button">Sign in</button>
-            <button id="signupButton" class="secondary" type="button">Create account</button>
-          </div>
+          <div class="field"><label for="password">Owner password</label><input id="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required placeholder="Enter your private owner password" dir="ltr"></div>
+          <div class="auth-actions"><button id="loginButton" class="primary" type="button">Sign in</button></div>
         </div>
         <div id="signedInPanel" class="signed-in" hidden>
           <p id="signedInAs" class="status"></p>
           <button id="logoutButton" class="secondary" type="button">Sign out</button>
         </div>
-        <p id="authStatus" class="status" role="status" aria-live="polite">Create an account or sign in to access your private projects.</p>
+        <p id="authStatus" class="status" role="status" aria-live="polite">Only the owner can access this private workspace.</p>
       </section>
       <div id="workspace" hidden>
         <section class="panel create-panel" aria-labelledby="create-heading">
