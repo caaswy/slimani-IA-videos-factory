@@ -20,3 +20,10 @@ test("tampered session cookies are rejected and cleared",async()=>{const f=await
 test("sessions expire after eight idle hours",async()=>{const f=await fixture(),r=response();await f.auth.login({password},r);f.setTime(1800000000000+8*60*60*1000+1);const next=response();await assert.rejects(f.auth.authenticate({headers:{cookie:cookie(r)}},next),e=>e.code==="AUTHENTICATION_REQUIRED");assert.match(next.headers["set-cookie"],/Max-Age=0/);});
 test("sign-out clears the cookie and requests global session revocation",async()=>{const f=await fixture(),r=response();await f.auth.login({password},r);const next=response(),out=await f.auth.logout({headers:{cookie:cookie(r)}},next);assert.equal(out.signedOut,true);assert.equal(f.calls.logout,1);assert.match(next.headers["set-cookie"],/Max-Age=0/);});
 test("owner auth refuses bcrypt hashes and weak session secrets",async()=>{const a={signIn:async()=>({})};assert.throws(()=>createOwnerAuth({supabaseAuth:a,ownerEmail:"owner@example.com",passwordHash:"$2b$bcrypt",sessionSecret:secret}),/ARGON2ID/);assert.throws(()=>createOwnerAuth({supabaseAuth:a,ownerEmail:"owner@example.com",passwordHash:"$argon2id$hash",sessionSecret:"short"}),/32_BYTES/);});
+
+test("Supabase password rejection is presented as invalid owner credentials",async()=>{
+ const hash=await argon2.hash(password,{type:argon2.argon2id});
+ const adapter={async signIn(){throw new AuthenticationError(400,"SIGN_IN_REJECTED");}};
+ const auth=createOwnerAuth({supabaseAuth:adapter,ownerEmail:"owner@example.com",passwordHash:hash,sessionSecret:secret});
+ await assert.rejects(auth.login({password},response()),e=>e.statusCode===401&&e.code==="INVALID_CREDENTIALS");
+});
