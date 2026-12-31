@@ -3,12 +3,13 @@ services:
     name: slimani-video-worker
     runtime: docker
     repo: https://github.com/caaswy/slimani-IA-videos-factory
-    branch: rebuild/clean-foundation
+    branch: rebuild/phase-1-foundation-home-2026-12-31
     region: oregon
     plan: starter
     dockerfilePath: ./services/worker/Dockerfile
     dockerContext: .
-    autoDeploy: true
+    # Manual deployment only. Do not provision this paid worker without explicit owner approval.
+    autoDeploy: false
     envVars:
       - key: SUPABASE_URL
         value: https://dcdgdbqgfmyaavubdpor.supabase.co
