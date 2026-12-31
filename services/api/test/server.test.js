@@ -11,6 +11,8 @@ test("API exposes health and project creation/list endpoints", async () => {
   const previousDataDir = process.env.DATA_DIR;
   process.env.DATA_DIR = temp;
   try {
+    const { createApiServer } = await import("../src/app.js");
+    assert.equal(typeof createApiServer, "function");
     const { server } = await import(`../src/server.js?test=${Date.now()}`);
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
