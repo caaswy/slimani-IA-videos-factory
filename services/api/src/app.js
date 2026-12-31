@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { validateCreateProject } from "../../../packages/contracts/src/production.js";
 import { createSupabaseAuth, AuthenticationError } from "./auth/supabase-auth.js";
 import { createOwnerAuth } from "./auth/owner-auth.js";
+import { createOwnerSessionStore } from "./auth/owner-session-store.js";
+import pg from "pg";
 import { createSupabaseProjectStore } from "./projects/supabase-project-store.js";
 import { buildGroundedStoryboard } from "./projects/grounded-storyboard.js";
 
@@ -24,7 +26,7 @@ if(ownerAuthValues.some(Boolean)&&!ownerAuthConfigured)throw new Error("OWNER_EM
 if(process.env.NODE_ENV==="production"&&!ownerAuthConfigured)throw new Error("Production startup blocked: personal owner authentication is not configured");
 if(ownerAuthConfigured&&!hasSupabaseUrl)throw new Error("Owner authentication requires Supabase configuration");
 const supabaseAuth=hasSupabaseUrl?createSupabaseAuth({supabaseUrl:process.env.SUPABASE_URL,anonKey:process.env.SUPABASE_ANON_KEY}):null;
-const ownerAuth=ownerAuthConfigured?createOwnerAuth({supabaseAuth,ownerEmail:process.env.OWNER_EMAIL,passwordHash:process.env.OWNER_PASSWORD_HASH,sessionSecret:process.env.OWNER_SESSION_SECRET}):null;
+const ownerAuth=ownerAuthConfigured?createOwnerAuth({supabaseAuth,sessionStore:ownerSessionStore,ownerEmail:process.env.OWNER_EMAIL,passwordHash:process.env.OWNER_PASSWORD_HASH,sessionSecret:process.env.OWNER_SESSION_SECRET}):null;
 const supabaseProjects=hasSupabaseUrl?createSupabaseProjectStore({supabaseUrl:process.env.SUPABASE_URL,anonKey:process.env.SUPABASE_ANON_KEY}):null;
 const loginAttempts=new Map(),LOGIN_WINDOW_MS=900000,LOGIN_MAX_ATTEMPTS=5;
 function assertSameOrigin(req){
@@ -102,8 +104,23 @@ export function createApiServer() {
     if(request.method==="POST"&&url.pathname==="/api/auth/login"){
       assertSameOrigin(request);if(!ownerAuth)return json(response,503,{error:"OWNER_AUTH_NOT_CONFIGURED"});
       if(!request.headers["content-type"]?.toLowerCase().includes("application/json"))return json(response,415,{error:"UNSUPPORTED_MEDIA_TYPE"});
-      checkLoginRateLimit(request);const body=await readJson(request),user=await ownerAuth.login({password:body.password},response);
+      checkLoginRateLimit(request);const body=await readJson(request),user=await ownerAuth.login({password:body.password},request,response);
       loginAttempts.delete(request.socket?.remoteAddress||"unknown");return json(response,200,{user});
+    }
+    if(request.method==="GET"&&url.pathname==="/api/sessions"){
+      const identity=await authenticateOwner(request,response);
+      return json(response,200,{sessions:await ownerAuth.listSessions(identity)});
+    }
+    const revokeSessionRoute=/^\\/api\\/sessions\\/([0-9a-f-]{36})$/i.exec(url.pathname);
+    if(request.method==="DELETE"&&revokeSessionRoute){
+      const identity=await authenticateOwner(request,response);
+      const revoked=await ownerAuth.revokeSession(identity,revokeSessionRoute[1]);
+      return json(response,revoked?200:404,{revoked});
+    }
+    if(request.method==="POST"&&url.pathname==="/api/sessions/revoke-all"){
+      const identity=await authenticateOwner(request,response);
+      const revokedCount=await ownerAuth.revokeAll(identity,response);
+      return json(response,200,{revokedCount});
     }
     if(request.method==="POST"&&url.pathname==="/api/auth/logout"){
       assertSameOrigin(request);if(!ownerAuth)return json(response,503,{error:"OWNER_AUTH_NOT_CONFIGURED"});
