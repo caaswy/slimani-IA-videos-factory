@@ -10,6 +10,7 @@ A mobile-first, cloud-based AI video production platform. The Android experience
 - Users will be able to preview and download completed MP4 files.
 - Nothing is automatically published to YouTube or other platforms.
 - Production must require explicit user approval before expensive generation stages.
+- Paid services and infrastructure must not be provisioned or used without the owner's explicit cost approval.
 
 ## Current implementation status
 
@@ -28,12 +29,14 @@ Not implemented or not verified:
 - Real two-account authorization/RLS isolation tests against the configured Supabase project.
 - Production-grade rate limiting, abuse controls, monitoring and operational alerting.
 - Secure video upload endpoint, private object storage and deletion lifecycle.
-- Durable background worker/queue and job recovery.
+- Deployed durable background worker/queue and job recovery. Worker source code exists in the repository, but no Render background-worker service is currently configured by this repository's deployment files.
 - AI provider orchestration, script/storyboard generation, generated visual assets, voiceover, rendering and media quality checks.
 - Complete browser production UI, preview/download flow and Windows client.
 - End-to-end testing on a physical Android device.
 
-**Deployment warning:** Do not use this service for real users or upload personal videos. A temporary staging deployment, if performed, is only for a limited health/authentication smoke test and is not approval for production use. Do not sync or apply the worker Blueprint in `render.yaml` without the owner's separate cost approval: it declares a paid `starter` worker plan. Do not expose real user data until the security release gates in [Security and storage baseline](docs/SECURITY_AND_STORAGE.md) are completed.
+**Deployment and cost warning:** The repository's `render.yaml` worker Blueprint has been removed. Do not assume that a background worker is deployed or provisioned. Worker source code in the repository is not a running service. Any future worker or other paid infrastructure must be reviewed for its actual plan and estimated cost, then explicitly approved by the owner before creation, configuration, or deployment. Existing Render services are managed separately and are not removed by deleting a repository Blueprint.
+
+Do not use this service for real users or upload personal videos. Any temporary staging deployment is only for a limited health/authentication smoke test and is not approval for production use. Do not expose real user data until the security release gates in [Security and storage baseline](docs/SECURITY_AND_STORAGE.md) are completed.
 
 ## Requirements
 
