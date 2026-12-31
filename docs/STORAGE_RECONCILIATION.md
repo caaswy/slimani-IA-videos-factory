@@ -7,7 +7,7 @@ This module compares PostgreSQL metadata with the two private Supabase Storage b
 The scanner is adapter-driven. Its adapters must use authenticated, least-privilege read-only access and return pages for:
 - `source_videos` metadata (including `id`, `owner_id`, `project_id`, `storage_path`, `mime_type`, `size_bytes`);
 - `production_jobs` (including `id`, `project_id`, `status`, `output_storage_path`);
-- Storage object listings from `source-videos` and `production-outputs`, including object name and, when available, trusted size/content-type metadata.
+- Storage object listings from `source-videos` and `production-outputs`, including an adapter-resolved **full bucket-relative path** (`path`), and, when available, trusted size/content-type metadata. The adapter is responsible for recursively traversing Storage folders and must not synthesize a path from an ambiguous leaf name.
 
 Do not pass a service-role key to a browser or expose it in reports. If the current owner's JWT cannot list all required records and objects under RLS, run the scanner only in a protected server/worker environment with a dedicated read-only credential. Never broaden access by changing live RLS policies as part of this feature.
 
