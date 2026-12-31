@@ -58,3 +58,42 @@ cleanup, repair, delete, or write controls in this panel. The panel is hidden wi
 workspace until the owner signs in; the API independently enforces owner authentication.
 
 This is repository UI only. It has not been deployed or run against a live database.
+
+
+## Isolated Supabase staging execution
+
+A manually triggered GitHub Actions workflow, `.github/workflows/storage-integrity-staging.yml`,
+runs the real adapter against a **separate Supabase staging project**. It is not part
+of normal CI and cannot select the production URL through its inputs. The runner
+requires these GitHub Actions secrets:
+
+- `SUPABASE_STAGING_URL`
+- `SUPABASE_STAGING_ANON_KEY`
+- `SUPABASE_STAGING_OWNER_EMAIL`
+- `SUPABASE_STAGING_OWNER_PASSWORD`
+- `SUPABASE_STAGING_OWNER_ID`
+
+Use a dedicated staging-only test owner and staging-only password. Never reuse the
+production owner's credentials. The runner verifies the authenticated user ID matches
+the configured staging owner ID. It accepts only the staging project's HTTPS
+`*.supabase.co` URL and enforces an allowlist of operations: password sign-in,
+GET reads from `source_videos` and `production_jobs`, and POST requests to the
+read-only Storage object-list endpoint for `source-videos` and
+`production-outputs`. Any other URL, bucket, table, or HTTP method is blocked.
+The workflow uses only the public anon key and the staging user's access token; it
+does not accept or use a service-role key.
+
+The workflow reports aggregate counts and issue-type totals only; it does not print
+object paths, record identifiers, tokens, passwords, or response bodies. Enable
+`require_clean` only after seeding a known-good staging fixture. A complete report
+with findings is still a successful read of the system, but indicates the fixture
+needs investigation. An incomplete report always fails the workflow.
+
+### Staging setup boundary
+
+The workflow and runner are repository code only. No Supabase project has been
+created, no secrets have been configured, and no real staging scan has run. Before
+running it, create a separate staging project, apply reviewed migrations there only,
+configure a dedicated test owner, and seed known-good records/objects. Do not point
+these secrets at production. Staging project creation may have quota or billing
+implications and is intentionally left to the owner.
