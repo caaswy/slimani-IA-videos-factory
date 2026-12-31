@@ -128,3 +128,46 @@ test("processor refuses missing provider functions at startup", () => {
   delete deps.renderMp4;
   assert.throws(() => createProductionProcessor(deps), /PRODUCTION_PROVIDER_MISSING_RENDERMP4/);
 });
+
+
+test("processor accepts a dynamically planned storyboard with more than ten scenes", async () => {
+  const scenes = Array.from({ length: 12 }, (_, index) => ({
+    number: index + 1,
+    startSeconds: index * 2.5,
+    endSeconds: (index + 1) * 2.5,
+    visualPrompt: `Original scene ${index + 1}`
+  }));
+  const dynamicPlan = { ...plan, scenes };
+  const deps = dependencies({ loadApprovedPlan: async () => dynamicPlan });
+  const processJob = createProductionProcessor(deps);
+
+  const result = await processJob(job, {
+    reportProgress: async () => {},
+    heartbeat: async () => {}
+  });
+
+  assert.equal(result.outputStoragePath, `outputs/${job.projectId}/${job.id}.mp4`);
+  assert.equal(deps.calls.filter(call => call[0] === "visual").length, 12);
+});
+
+test("processor rejects an excessive storyboard above the defensive safety limit", async () => {
+  const scenes = Array.from({ length: 301 }, (_, index) => ({
+    number: index + 1,
+    startSeconds: index,
+    endSeconds: index + 1,
+    visualPrompt: `Original scene ${index + 1}`
+  }));
+  const deps = dependencies({
+    loadApprovedPlan: async () => ({ ...plan, durationSeconds: 301, scenes })
+  });
+  const processJob = createProductionProcessor(deps);
+
+  await assert.rejects(
+    processJob(job, {
+      reportProgress: async () => {},
+      heartbeat: async () => {}
+    }),
+    /APPROVED_SOURCE_FREE_PLAN_REQUIRED/
+  );
+  assert.equal(deps.calls.some(call => call[0] === "visual"), false);
+});
