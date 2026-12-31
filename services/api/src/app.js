@@ -25,6 +25,9 @@ const ownerAuthValues=[process.env.OWNER_EMAIL,process.env.OWNER_PASSWORD_HASH,p
 if(ownerAuthValues.some(Boolean)&&!ownerAuthConfigured)throw new Error("OWNER_EMAIL, OWNER_PASSWORD_HASH and OWNER_SESSION_SECRET must be configured together");
 if(process.env.NODE_ENV==="production"&&!ownerAuthConfigured)throw new Error("Production startup blocked: personal owner authentication is not configured");
 if(ownerAuthConfigured&&!hasSupabaseUrl)throw new Error("Owner authentication requires Supabase configuration");
+if(ownerAuthConfigured&&!process.env.DATABASE_URL)throw new Error("OWNER_SESSION_DATABASE_URL_REQUIRED");
+const sessionPool=ownerAuthConfigured?new pg.Pool({connectionString:process.env.DATABASE_URL,max:5,connectionTimeoutMillis:5000,idleTimeoutMillis:30000,application_name:"slimani-owner-sessions"}):null;
+const ownerSessionStore=sessionPool?createOwnerSessionStore(sessionPool):null;
 const supabaseAuth=hasSupabaseUrl?createSupabaseAuth({supabaseUrl:process.env.SUPABASE_URL,anonKey:process.env.SUPABASE_ANON_KEY}):null;
 const ownerAuth=ownerAuthConfigured?createOwnerAuth({supabaseAuth,sessionStore:ownerSessionStore,ownerEmail:process.env.OWNER_EMAIL,passwordHash:process.env.OWNER_PASSWORD_HASH,sessionSecret:process.env.OWNER_SESSION_SECRET}):null;
 const supabaseProjects=hasSupabaseUrl?createSupabaseProjectStore({supabaseUrl:process.env.SUPABASE_URL,anonKey:process.env.SUPABASE_ANON_KEY}):null;
