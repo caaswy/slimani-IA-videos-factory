@@ -192,3 +192,51 @@ footer { display: flex; justify-content: space-between; gap: 12px; padding: 20px
   .device-session-card { padding: 12px; }
   .session-actions, .session-actions button { width: 100%; }
 }
+
+
+/* Owner Storage Integrity report — project identity palette. */
+.storage-integrity-panel {
+  border-color: #29466d;
+  background: linear-gradient(145deg, #102c54, #071b3a);
+}
+.storage-integrity-panel .heading-icon {
+  border-color: #8a6a18;
+  background: #243d60;
+  color: #f0c34b;
+}
+.storage-integrity-panel .eyebrow { color: #e2b43c; }
+.storage-integrity-intro { color: #d2dced; font-size: 12px; line-height: 1.8; }
+.storage-integrity-panel .primary {
+  background: #b8860b;
+  color: #071b3a;
+}
+.storage-integrity-panel .primary:hover:not(:disabled) { background: #d09c18; }
+.integrity-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 16px;
+}
+.integrity-metric {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #35547b;
+  border-radius: 12px;
+  background: #102448;
+}
+.integrity-metric-label { display: block; color: #b9c9df; font-size: 10px; line-height: 1.5; }
+.integrity-metric-value { display: block; margin-top: 5px; color: #fff; font-size: 21px; overflow-wrap: anywhere; }
+.integrity-issues { display: grid; gap: 12px; margin-top: 13px; }
+.integrity-issue-group { padding: 13px; border: 1px solid #35547b; border-radius: 13px; background: #0b2142; }
+.integrity-issue-group h4 { margin: 0 0 9px; color: #f0c34b; font-size: 12px; }
+.integrity-issue { padding: 10px 0; border-top: 1px solid #29466d; }
+.integrity-issue:first-of-type { border-top: 0; }
+.integrity-issue strong { color: #fff; font-size: 12px; text-transform: capitalize; }
+.integrity-issue-detail, .integrity-issue-path { margin: 5px 0 0; color: #c2d0e2; font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
+.integrity-issue-path { color: #f0c34b; direction: ltr; text-align: left; }
+.integrity-clear { padding: 13px; border: 1px solid #416a62; border-radius: 11px; color: #d5f3e9; background: #123b3a; font-size: 12px; }
+.integrity-incomplete-note { padding: 12px; border: 1px solid #9b7330; border-radius: 11px; color: #ffe5aa; background: #463719; font-size: 11px; line-height: 1.7; }
+@media (max-width: 680px) {
+  .integrity-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .integrity-metric:last-child { grid-column: 1 / -1; }
+}
