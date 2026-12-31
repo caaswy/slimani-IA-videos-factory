@@ -26,7 +26,7 @@ test("reports missing source object, orphan object, missing completed output and
     sources: [{ id: sourceId, owner_id: owner, project_id: project, storage_path: sourcePath, mime_type: "video/mp4", size_bytes: 42 }],
     jobs: [{ id: jobId, project_id: project, status: "completed", output_storage_path: outputPath }],
     sourceObjects: [{ path: `${owner}/${project}/${"55555555-5555-4555-8555-555555555555"}.mp4` }],
-    outputObjects: [{ path: `${project}/${"66666666-6666-4666-8666-666666666666"}.mp4` }]
+    outputObjects: [{ path: `outputs/${project}/${"66666666-6666-4666-8666-666666666666"}.mp4` }]
   }).scan();
   assert.equal(result.complete, true);
   const types = result.issues.map(x => x.type);
@@ -72,8 +72,8 @@ test("rejects malformed and foreign paths without attempting repairs", async () 
   const result = await scanner({
     sources: [{ id: "bad", owner_id: owner, project_id: project, storage_path: "../../private/file.mp4" }],
     jobs: [{ id: jobId, project_id: project, status: "completed", output_storage_path: "outputs/foreign/file.mp4" }],
-    sourceObjects: [{ name: "foreign/project/file.mp4" }],
-    outputObjects: [{ name: "foreign/file.mp4" }]
+    sourceObjects: [{ path: "foreign/project/file.mp4" }],
+    outputObjects: [{ path: "foreign/file.mp4" }]
   }).scan();
   assert.equal(result.complete, true);
   assert.ok(result.issues.some(x => x.type === "malformed_or_foreign_source_path"));
