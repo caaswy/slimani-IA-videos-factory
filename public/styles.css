@@ -174,3 +174,21 @@ footer { display: flex; justify-content: space-between; gap: 12px; padding: 20px
   .source-panel { padding: 14px 12px; margin-top: 11px; }
   .source-panel h4 { font-size: 15px; }
 }
+
+
+/* Owner device sessions */
+.device-sessions { margin-top: 12px; }
+.session-intro { margin: -5px 0 14px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.device-sessions-list { display: grid; gap: 10px; }
+.device-session-card { min-width: 0; padding: 14px; border: 1px solid #354a3e; border-radius: 13px; background: #111d17; }
+.device-session-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.device-session-heading strong { font-size: 13px; }
+.current-session-tag { padding: 4px 8px; border: 1px solid #45634e; border-radius: 99px; color: #bce8c7; background: #20372a; font-size: 10px; font-weight: 700; }
+.device-session-meta { margin: 8px 0 0; color: #b5c5ba; font-size: 11px; line-height: 1.7; }
+.device-session-agent { margin: 5px 0 0; color: #82958a; font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
+.device-revoke-button { margin-top: 10px; }
+.session-actions { display: flex; justify-content: flex-end; margin-top: 13px; }
+@media (max-width: 520px) {
+  .device-session-card { padding: 12px; }
+  .session-actions, .session-actions button { width: 100%; }
+}
