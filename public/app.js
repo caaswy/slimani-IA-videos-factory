@@ -105,7 +105,7 @@ async function uploadSourceVideo(project, file, status) {
   const storagePath = ticket.storagePath;
   status.textContent = "Uploading video securely to private storage…";
   const uploaded = await fetch(ticket.uploadUrl, {
-    method: "POST", headers: { "content-type": mimeType, "x-upsert": "false" }, body: file
+    method: "PUT", headers: { "content-type": mimeType }, body: file
   });
   if (!uploaded.ok) {
     const failure = await uploaded.json().catch(() => ({}));

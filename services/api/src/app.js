@@ -273,7 +273,7 @@ export function createApiServer() {
       if(!ext||!Number.isSafeInteger(body.sizeBytes)||body.sizeBytes<1||body.sizeBytes>52428800||typeof body.fileName!=="string"||body.fileName.length<1||body.fileName.length>180)return json(response,400,{error:"INVALID_SOURCE_VIDEO_UPLOAD"});
       const storagePath=identity.id+"/"+projectId+"/"+randomUUID()+"."+ext,encoded=storagePath.split("/").map(encodeURIComponent).join("/");
       let signedResponse;
-      try{signedResponse=await fetch(new URL(process.env.SUPABASE_URL).origin+"/storage/v1/object/upload/sign/source-videos/"+encoded,{method:"POST",headers:{apikey:process.env.SUPABASE_ANON_KEY,authorization:"Bearer "+identity.accessToken,"content-type":"application/json"},body:JSON.stringify({upsert:false}),signal:AbortSignal.timeout(10000)});}
+      try{signedResponse=await fetch(new URL(process.env.SUPABASE_URL).origin+"/storage/v1/object/upload/sign/source-videos/"+encoded,{method:"POST",headers:{apikey:process.env.SUPABASE_ANON_KEY,authorization:"Bearer "+identity.accessToken,"x-upsert":"false"},signal:AbortSignal.timeout(10000)});}
       catch{return json(response,503,{error:"UPLOAD_URL_SERVICE_UNAVAILABLE"});}
       if(!signedResponse.ok)return json(response,signedResponse.status>=500?503:400,{error:"UPLOAD_URL_REJECTED"});
       const signed=await signedResponse.json(),signedPath=typeof signed.signedURL==="string"?signed.signedURL:(typeof signed.url==="string"?signed.url:null);
