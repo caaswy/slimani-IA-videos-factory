@@ -20,7 +20,7 @@ function validatePlan(plan, job) {
       typeof plan.narration !== "string" || !plan.narration.trim() ||
       !Number.isInteger(plan.durationSeconds) || plan.durationSeconds < 15 ||
       plan.durationSeconds > 900 || !Array.isArray(plan.scenes) ||
-      plan.scenes.length < 1 || plan.scenes.length > 10) {
+      plan.scenes.length < 1 || plan.scenes.length > 300) {
     throw new Error("APPROVED_SOURCE_FREE_PLAN_REQUIRED");
   }
 
