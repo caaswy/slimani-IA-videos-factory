@@ -13,7 +13,8 @@
     "start:api": "node services/api/src/server.js",
     "start:worker": "node services/worker/src/index.js",
     "hash:owner-password": "node scripts/hash-owner-password.js",
-    "check:migrations": "node scripts/check-migration-versions.js"
+    "check:migrations": "node scripts/check-migration-versions.js",
+    "check:storage-staging-script": "node --check scripts/run-storage-staging-scan.js"
   },
   "engines": {
     "node": ">=20"
