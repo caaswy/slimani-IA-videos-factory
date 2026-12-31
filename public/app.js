@@ -4,6 +4,11 @@ const loginButton = document.querySelector("#loginButton");
 const logoutButton = document.querySelector("#logoutButton");
 const signedInPanel = document.querySelector("#signedInPanel");
 const signedInAs = document.querySelector("#signedInAs");
+const deviceSessionsPanel = document.querySelector("#deviceSessionsPanel");
+const deviceSessionsList = document.querySelector("#deviceSessionsList");
+const deviceSessionsStatus = document.querySelector("#deviceSessionsStatus");
+const refreshSessionsButton = document.querySelector("#refreshSessionsButton");
+const revokeAllSessionsButton = document.querySelector("#revokeAllSessionsButton");
 const authStatus = document.querySelector("#authStatus");
 const workspace = document.querySelector("#workspace");
 const form = document.querySelector("#projectForm");
@@ -58,12 +63,14 @@ function showSignedIn(user) {
   authStatus.textContent = "Your project list is private to this account.";
   passwordInput.value = "";
   loadProjects();
+  loadDeviceSessions();
 }
 
 function showSignedOut(message = "Sign in to access your private projects.") {
   userId = null;
   authForm.hidden = false;
   signedInPanel.hidden = true;
+  deviceSessionsPanel.hidden = true;
   workspace.hidden = true;
   authStatus.textContent = message;
   projectList.replaceChildren(element("p", "muted", "Sign in to load your projects."));
@@ -581,10 +588,85 @@ async function loadProjects() {
   }
 }
 
+
+function formatSessionDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString();
+}
+
+async function loadDeviceSessions() {
+  if (!userId) return;
+  deviceSessionsPanel.hidden = false;
+  refreshSessionsButton.disabled = true;
+  deviceSessionsList.replaceChildren(element("p", "muted", "Loading your devices…"));
+  try {
+    const data = await api("/api/sessions");
+    const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+    deviceSessionsList.replaceChildren();
+    if (!sessions.length) {
+      deviceSessionsList.append(element("p", "muted", "No active device sessions were found."));
+      return;
+    }
+    for (const session of sessions) {
+      const card = element("article", "device-session-card");
+      const heading = element("div", "device-session-heading");
+      heading.append(element("strong", "", session.device_label || "Unknown device"));
+      if (session.is_current) heading.append(element("span", "current-session-tag", "This device"));
+      card.append(heading);
+      const details = element("p", "device-session-meta",
+        `Signed in: ${formatSessionDate(session.created_at)} · Last activity: ${formatSessionDate(session.last_activity_at)}`);
+      card.append(details);
+      if (session.user_agent) {
+        const agent = element("p", "device-session-agent", session.user_agent);
+        card.append(agent);
+      }
+      if (!session.is_current) {
+        const revokeButton = element("button", "danger-button device-revoke-button", "Sign out this device");
+        revokeButton.type = "button";
+        revokeButton.addEventListener("click", async () => {
+          if (!window.confirm("Sign out this device now? Its next request will be rejected. Other devices will stay signed in.")) return;
+          revokeButton.disabled = true;
+          revokeButton.textContent = "Signing out…";
+          try {
+            await api(`/api/sessions/${encodeURIComponent(session.id)}`, { method: "DELETE" });
+            deviceSessionsStatus.textContent = "That device has been signed out.";
+            await loadDeviceSessions();
+          } catch (error) {
+            deviceSessionsStatus.textContent = `Could not sign out this device: ${error.message}`;
+            revokeButton.disabled = false;
+            revokeButton.textContent = "Sign out this device";
+          }
+        });
+        card.append(revokeButton);
+      }
+      deviceSessionsList.append(card);
+    }
+  } catch (error) {
+    deviceSessionsList.replaceChildren(element("p", "error", `Could not load signed-in devices: ${error.message}`));
+  } finally {
+    refreshSessionsButton.disabled = false;
+  }
+}
+
+refreshSessionsButton.addEventListener("click", loadDeviceSessions);
+revokeAllSessionsButton.addEventListener("click", async () => {
+  if (!window.confirm("Sign out every device, including this one? You will need to enter your owner password again.")) return;
+  revokeAllSessionsButton.disabled = true;
+  deviceSessionsStatus.textContent = "Signing out all devices…";
+  try {
+    await api("/api/sessions/revoke-all", { method: "POST" });
+    showSignedOut("All device sessions have been signed out. Sign in again to continue.");
+  } catch (error) {
+    deviceSessionsStatus.textContent = `Could not sign out all devices: ${error.message}`;
+  } finally {
+    revokeAllSessionsButton.disabled = false;
+  }
+});
+
 loginButton.addEventListener("click", () => authenticate());
 logoutButton.addEventListener("click", async () => {
   logoutButton.disabled = true;
-  try { await api("/api/auth/logout", { method: "POST" }); showSignedOut("You have signed out from all active sessions."); }
+  try { await api("/api/auth/logout", { method: "POST" }); showSignedOut("You have signed out from this device."); }
   catch (error) { authStatus.textContent = `Could not complete sign out: ${error.message}`; }
   finally { logoutButton.disabled = false; }
 });
