@@ -1,6 +1,6 @@
 # Web Frontend Technology Decision
 
-Status: Proposed for owner confirmation  
+Status: Approved by owner on 2026-12-31  
 Date: 2026-12-31  
 Target branch: rebuild/phase-1-foundation-home-2026-12-31
 
