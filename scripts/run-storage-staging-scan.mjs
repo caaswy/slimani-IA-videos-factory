@@ -39,7 +39,7 @@ async function guardedFetch(input, options = {}) {
     throw new Error("STAGING_GUARD_BLOCKED_UNAPPROVED_REQUEST");
   }
   audit.push(authRequest ? "auth" : tableRead ? "database_read" : "storage_list");
-  return fetch(input, options);
+  return fetch(input, { ...options, redirect: "error" });
 }
 
 const authResponse = await guardedFetch(
