@@ -8,7 +8,7 @@ const userId = "7c8e8d1a-0f42-4b2a-8e31-10a6a5a9f321";
 const password = "correct horse battery staple";
 const secret = "test-session-secret-that-is-longer-than-thirty-two-bytes";
 const response = () => ({ headers: {}, setHeader(key, value) { this.headers[key] = value; } });
-const cookie = res => res.headers["set-cookie"].split(";")[0];
+const cookie = res => res.headers["set-cookie"].split(";")[0].split("=")[1];
 const request = (token, userAgent = "Mozilla/5.0 (Linux; Android 15)") => ({
   headers: { cookie: token ? `slimani_owner_session=${token}` : "", "user-agent": userAgent },
   socket: { remoteAddress: "127.0.0.1" }
