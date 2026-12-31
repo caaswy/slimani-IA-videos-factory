@@ -13,7 +13,7 @@ A mobile-first, cloud-based AI video production platform. The Android experience
 
 ## Current implementation status
 
-This repository is being rebuilt on the `rebuild/clean-foundation` branch. It is an early engineering foundation, **not a usable AI video factory yet**.
+This repository is being rebuilt on the `rebuild/phase-1-foundation-home-2026-12-31` branch. It is an early engineering foundation, **not a usable AI video factory yet**.
 
 Implemented in the current branch:
 - Production state-machine contracts and validation.
@@ -33,7 +33,7 @@ Not implemented or not verified:
 - Complete browser production UI, preview/download flow and Windows client.
 - End-to-end testing on a physical Android device.
 
-**Deployment warning:** Do not use this service for real users or upload personal videos. A temporary staging deployment, if performed, is only for a limited health/authentication smoke test and is not approval for production use. Do not expose real user data until the security release gates in [Security and storage baseline](docs/SECURITY_AND_STORAGE.md) are completed.
+**Deployment warning:** Do not use this service for real users or upload personal videos. A temporary staging deployment, if performed, is only for a limited health/authentication smoke test and is not approval for production use. Do not sync or apply the worker Blueprint in `render.yaml` without the owner's separate cost approval: it declares a paid `starter` worker plan. Do not expose real user data until the security release gates in [Security and storage baseline](docs/SECURITY_AND_STORAGE.md) are completed.
 
 ## Requirements
 
