@@ -74,7 +74,7 @@ test("builds a complete report using owner-scoped DB reads and recursive Storage
   assert.equal(report.counts.outputObjects, 1);
   assert.equal(report.issues.length, 0);
   assert.ok(calls.every(call => call.options.headers.authorization === "Bearer owner-access-token"));
-  assert.ok(calls.filter(call => call.url.pathname.startsWith("/rest/v1/")).every(call => call.options.method === undefined));
+  assert.ok(calls.filter(call => call.url.pathname.startsWith("/rest/v1/")).every(call => (call.options.method === undefined || call.options.method === "GET")));
   assert.ok(calls.some(call => call.url.pathname.endsWith("/source-videos") && JSON.parse(call.options.body).prefix === ""));
 });
 
