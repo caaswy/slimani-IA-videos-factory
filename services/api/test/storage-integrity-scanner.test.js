@@ -25,8 +25,8 @@ test("reports missing source object, orphan object, missing completed output and
   const result = await scanner({
     sources: [{ id: sourceId, owner_id: owner, project_id: project, storage_path: sourcePath, mime_type: "video/mp4", size_bytes: 42 }],
     jobs: [{ id: jobId, project_id: project, status: "completed", output_storage_path: outputPath }],
-    sourceObjects: [{ name: `${owner}/${project}/${"55555555-5555-4555-8555-555555555555"}.mp4` }],
-    outputObjects: [{ name: `${project}/${"66666666-6666-4666-8666-666666666666"}.mp4` }]
+    sourceObjects: [{ path: `${owner}/${project}/${"55555555-5555-4555-8555-555555555555"}.mp4` }],
+    outputObjects: [{ path: `${project}/${"66666666-6666-4666-8666-666666666666"}.mp4` }]
   }).scan();
   assert.equal(result.complete, true);
   const types = result.issues.map(x => x.type);
@@ -39,7 +39,7 @@ test("reports missing source object, orphan object, missing completed output and
 test("compares trusted Storage size and content type metadata", async () => {
   const result = await scanner({
     sources: [{ id: sourceId, owner_id: owner, project_id: project, storage_path: sourcePath, mime_type: "video/mp4", size_bytes: 42 }],
-    sourceObjects: [{ name: sourcePath, metadata: { size: 99, mimetype: "video/webm" } }]
+    sourceObjects: [{ path: sourcePath, metadata: { size: 99, mimetype: "video/webm" } }]
   }).scan();
   assert.ok(result.issues.some(x => x.type === "source_size_mismatch"));
   assert.ok(result.issues.some(x => x.type === "source_content_type_mismatch"));
