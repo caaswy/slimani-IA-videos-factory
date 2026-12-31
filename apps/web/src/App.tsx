@@ -5,7 +5,7 @@ type Language = "ar" | "en" | "fr";
 const content = {
   ar: {
     nav: ["المميزات", "كيف يعمل", "عن المصنع"],
-    login: "تسجيل الدخول",
+    login: "تسجيل الدخول قريباً",
     eyebrow: "استوديو صناعة الفيديو بالذكاء الاصطناعي",
     title: "حوّل أفكارك إلى",
     accent: "قصص مرئية مميزة",
@@ -41,7 +41,7 @@ const content = {
   },
   en: {
     nav: ["Features", "How it works", "About"],
-    login: "Sign in",
+    login: "Sign-in coming soon",
     eyebrow: "AI video creation studio",
     title: "Turn your ideas into",
     accent: "remarkable visual stories",
@@ -77,7 +77,7 @@ const content = {
   },
   fr: {
     nav: ["Fonctionnalités", "Comment ça marche", "À propos"],
-    login: "Connexion",
+    login: "Connexion bientôt",
     eyebrow: "Studio de création vidéo IA",
     title: "Transformez vos idées en",
     accent: "histoires visuelles remarquables",
@@ -143,7 +143,7 @@ export default function App() {
               <option value="ar">العربية</option><option value="en">English</option><option value="fr">Français</option>
             </select>
           </label>
-          <a className="login-link" href="#start">{copy.login}</a>
+          <span className="login-link" aria-disabled="true">{copy.login}</span>
         </div>
       </header>
 
