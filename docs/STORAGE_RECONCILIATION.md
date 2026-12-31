@@ -1,0 +1,43 @@
+# Storage Integrity & Reconciliation
+
+## Purpose and safety boundary
+
+This module compares PostgreSQL metadata with the two private Supabase Storage buckets and emits an inventory report. It is **read-only by design**: it contains no Storage delete, database insert/update/delete, repair, or cleanup operation. A scan must never be interpreted as permission to remove an object.
+
+The scanner is adapter-driven. Its adapters must use authenticated, least-privilege read-only access and return pages for:
+- `source_videos` metadata (including `id`, `owner_id`, `project_id`, `storage_path`, `mime_type`, `size_bytes`);
+- `production_jobs` (including `id`, `project_id`, `status`, `output_storage_path`);
+- Storage object listings from `source-videos` and `production-outputs`, including object name and, when available, trusted size/content-type metadata.
+
+Do not pass a service-role key to a browser or expose it in reports. If the current owner's JWT cannot list all required records and objects under RLS, run the scanner only in a protected server/worker environment with a dedicated read-only credential. Never broaden access by changing live RLS policies as part of this feature.
+
+## Findings
+
+- `source_metadata_object_missing`: a valid source metadata path has no listed object.
+- `source_object_orphan`: a valid source object has no metadata row.
+- `completed_job_output_missing`: a completed job's expected output object is absent.
+- `completed_job_output_path_missing`: completed job has no output path recorded.
+- `output_object_unreferenced`: output object is not referenced by a completed job.
+- `source_size_mismatch` / `source_content_type_mismatch`: trusted Storage metadata differs from the database metadata.
+- malformed/foreign path and duplicate metadata findings are reported separately.
+
+A scan is `complete: false` if any data source errors, returns an invalid page, or reaches the configured pagination ceiling without a short final page. Incomplete reports must not be used to infer that an object is orphaned or missing.
+
+## Path rules
+
+Source objects must match `{owner UUID}/{project UUID}/{file UUID}.{mp4|webm|mov|3gp}`. Output objects must match `outputs/{project UUID}/{job UUID}.mp4`. The scanner reports paths outside these forms; it does not normalize or follow them.
+
+## Staging runbook (not executed)
+
+1. Obtain explicit approval for a separate staging project and confirm any quota or cost implications.
+2. Create isolated staging buckets and apply the branch migrations to staging only.
+3. Seed known-good source metadata/objects and completed-job/output pairs.
+4. Seed controlled test cases: missing source object, orphan source object, missing completed output, unreferenced output, MIME/size mismatch, duplicate metadata, and malformed path.
+5. Run the scanner with bounded page size and page ceiling; verify complete pagination and all expected classifications.
+6. Simulate Storage and database read failures and pagination ceiling exhaustion; verify the report is incomplete and no absence/orphan conclusion is emitted.
+7. Verify credentials are server-only and least-privilege; confirm no write/delete request is issued.
+8. Preserve the report, scan timestamp, app commit, migration version, and staging dataset manifest.
+
+## Current implementation boundary
+
+The scanner core and mock tests are repository code only. The production API/worker adapters, owner-facing report UI, live database access, staging project, migrations, scheduled scans, and cleanup/repair workflows are not included or executed by this change. No live data is changed.
