@@ -114,7 +114,7 @@ export function createApiServer() {
       const identity=await authenticateOwner(request,response);
       return json(response,200,{sessions:await ownerAuth.listSessions(identity)});
     }
-    const revokeSessionRoute=/^\\/api\\/sessions\\/([0-9a-f-]{36})$/i.exec(url.pathname);
+    const revokeSessionRoute=/^\/api\/sessions\/([0-9a-f-]{36})$/i.exec(url.pathname);
     if(request.method==="DELETE"&&revokeSessionRoute){
       const identity=await authenticateOwner(request,response);
       const revoked=await ownerAuth.revokeSession(identity,revokeSessionRoute[1]);
