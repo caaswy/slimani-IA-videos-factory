@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import argon2 from "argon2";
 import { createOwnerAuth } from "../src/auth/owner-auth.js";
 import { AuthenticationError } from "../src/auth/supabase-auth.js";
@@ -20,7 +21,7 @@ function memoryStore() {
     rows,
     async create(session) {
       const key = Buffer.from(session.tokenHash).toString("hex");
-      rows.set(key, { id: crypto.randomUUID(), owner_id: session.ownerId,
+      rows.set(key, { id: randomUUID(), owner_id: session.ownerId,
         encrypted_access_token: session.encryptedAccessToken,
         encrypted_refresh_token: session.encryptedRefreshToken,
         access_expires_at: session.accessExpiresAt, created_at: new Date(),
