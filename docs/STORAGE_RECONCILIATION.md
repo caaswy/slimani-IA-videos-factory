@@ -4,7 +4,7 @@
 
 This module compares PostgreSQL metadata with the two private Supabase Storage buckets and emits an inventory report. It is **read-only by design**: it contains no Storage delete, database insert/update/delete, repair, or cleanup operation. A scan must never be interpreted as permission to remove an object.
 
-The scanner is adapter-driven. Its adapters must use authenticated, least-privilege read-only access and return pages for:
+The scanner is adapter-driven. The API now includes an owner-scoped Supabase adapter and a protected `GET /api/admin/storage-integrity` endpoint. It uses the authenticated owner's access token and public anon key for PostgREST reads and recursive Storage listings; it does not use the service-role key. Its adapters must use authenticated, least-privilege read-only access and return pages for:
 - `source_videos` metadata (including `id`, `owner_id`, `project_id`, `storage_path`, `mime_type`, `size_bytes`);
 - `production_jobs` (including `id`, `project_id`, `status`, `output_storage_path`);
 - Storage object listings from `source-videos` and `production-outputs`, including an adapter-resolved **full bucket-relative path** (`path`), and, when available, trusted size/content-type metadata. The adapter is responsible for recursively traversing Storage folders and must not synthesize a path from an ambiguous leaf name.
@@ -40,4 +40,4 @@ Source objects must match `{owner UUID}/{project UUID}/{file UUID}.{mp4|webm|mov
 
 ## Current implementation boundary
 
-The scanner core and mock tests are repository code only. The production API/worker adapters, owner-facing report UI, live database access, staging project, migrations, scheduled scans, and cleanup/repair workflows are not included or executed by this change. No live data is changed.
+The scanner core, owner-scoped Supabase read adapter, protected API endpoint, and mock tests are repository code only. No owner-facing report UI, live database scan, staging project, new migration, scheduled scan, or cleanup/repair workflow has been executed or enabled. Storage list permissions and the exact deployed schema must be verified in staging first. No live data is changed.
