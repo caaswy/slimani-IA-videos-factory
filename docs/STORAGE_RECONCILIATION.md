@@ -41,3 +41,20 @@ Source objects must match `{owner UUID}/{project UUID}/{file UUID}.{mp4|webm|mov
 ## Current implementation boundary
 
 The scanner core, owner-scoped Supabase read adapter, protected API endpoint, and mock tests are repository code only. No owner-facing report UI, live database scan, staging project, new migration, scheduled scan, or cleanup/repair workflow has been executed or enabled. Storage list permissions and the exact deployed schema must be verified in staging first. No live data is changed.
+
+
+## Owner-facing report UI
+
+The authenticated owner workspace includes a **Storage Integrity** panel with a manual
+"Run Storage Integrity Scan" action. It calls the protected read-only API endpoint and
+renders the scan timestamp, complete/incomplete state, record/object counts, and
+findings grouped by source videos, generated outputs, production jobs, and paths or
+metadata. Values are inserted as text (not HTML); the UI caps rendered findings at
+250 to keep mobile rendering responsive.
+
+An incomplete scan is explicitly marked as inconclusive. The UI warns that missing or
+orphan findings must not be acted on until a complete scan succeeds. There are no
+cleanup, repair, delete, or write controls in this panel. The panel is hidden with the
+workspace until the owner signs in; the API independently enforces owner authentication.
+
+This is repository UI only. It has not been deployed or run against a live database.
