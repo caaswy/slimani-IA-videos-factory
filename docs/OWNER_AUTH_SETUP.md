@@ -39,6 +39,7 @@ The API uses the PostgreSQL `pg` driver and the `DATABASE_URL` connection. The d
 - `DELETE /api/sessions/:sessionId` revokes one session. The next request using that device's cookie is rejected.
 - `POST /api/sessions/revoke-all` revokes all owner sessions and clears the current cookie.
 - `POST /api/auth/logout` revokes only the current device session. It deliberately does not call Supabase global logout, which would affect other devices.
+- The signed-in account area includes a device panel that lists active sessions, marks the current device, refreshes the list, and provides individual or all-device sign-out controls.
 
 Device labels are derived coarsely from the user-agent string. A keyed IP fingerprint may be stored for security context; raw IP addresses are not stored in this table.
 
